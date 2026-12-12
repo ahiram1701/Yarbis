@@ -1,5 +1,7 @@
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -174,6 +176,25 @@ class CommandTests(unittest.TestCase):
             updater.launch_detached_update("v0.2.0; rm -rf /", "stable")
         with self.assertRaises(ValueError):
             updater.launch_detached_update("v0.2.0", "nightly")
+
+    def test_windows_launcher_uses_native_quoting(self):
+        command = ["powershell.exe", "-File", r"C:\Program Files\Y\update.ps1", "-Tag", "v1.0.0"]
+        launcher = updater.build_windows_launcher(command, Path(r"C:\tmp\u.log"))
+        self.assertIn(r"""-ArgumentList '-File "C:\Program Files\Y\update.ps1" -Tag v1.0.0'""", launcher)
+        self.assertNotIn("'-File'", launcher)
+
+    @unittest.skipUnless(sys.platform == "win32", "Start-Process solo existe en Windows")
+    def test_windows_launcher_runs_child_with_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "child.log"
+            command = ["powershell.exe", "-NoProfile", "-Command", "Write-Output 'hola mundo'"]
+            launcher = updater.build_windows_launcher(command, log, wait=True)
+            subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", launcher],
+                check=True,
+                timeout=60,
+            )
+            self.assertEqual(log.read_text(errors="replace").strip(), "hola mundo")
 
     def test_current_version_prefers_newest_of_tag_and_pyproject(self):
         with mock.patch.object(updater, "pyproject_version", return_value="0.2.0"), mock.patch.object(
