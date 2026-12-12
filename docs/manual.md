@@ -74,7 +74,10 @@ yarbis service uninstall
 
 - **Cómo se instala**: en Windows es una Tarea programada; en Linux, `systemd --user`; en macOS, un LaunchAgent. Nunca se ejecuta como administrador.
 - **App y servicio a la vez**: comparten los datos, y solo uno de los dos ejecuta las tareas.
-- **Dónde está `yarbis`**: en la app instalada, la CLI es `<carpeta de instalación>\engine\python.exe -m yarbis`, y la carpeta por defecto es `%LOCALAPPDATA%\Yarbis`.
+- **Dónde está `yarbis`**: la CLI de la app instalada es el Python empaquetado con `-m yarbis`:
+  - Windows: `%LOCALAPPDATA%\Yarbis\engine\python.exe -m yarbis` (carpeta de instalación por defecto).
+  - macOS: `/Applications/Yarbis.app/Contents/Resources/engine/bin/python3 -m yarbis`.
+  - Linux (`.deb`): `/usr/lib/Yarbis/engine/bin/python3 -m yarbis`. El AppImage no expone la CLI: para el servicio usa el `.deb` o instala el motor con `uv tool install ./engine`.
 
 ## 11. CLI
 | Comando | Para qué |
@@ -92,4 +95,6 @@ yarbis service uninstall
 - **"No hay proveedor" o no responde**: revisa Ajustes → Modelo y ejecuta `yarbis doctor`. Con Ollama, comprueba que está abierto y que el modelo está descargado.
 - **El modelo no usa herramientas**: elige un modelo con *tool calling*. El catálogo de Ajustes lo indica.
 - **El navegador no arranca**: hace falta Edge o Chrome instalado.
+- **macOS dice que la app está dañada o no se puede abrir**: no está notarizada por Apple. Ejecuta `xattr -dr com.apple.quarantine /Applications/Yarbis.app` o ábrela con clic derecho → Abrir.
+- **El AppImage no arranca en Linux**: algunas distribuciones necesitan `libfuse2` (`sudo apt install libfuse2`). También puedes usar el `.deb`.
 - **Linux sin escritorio**: sin keyring, Yarbis arranca igual, pero no puede guardar claves (Telegram, acceso móvil). Instala un backend de keyring (p. ej. `gnome-keyring`) o usa variables de entorno con los proveedores.
