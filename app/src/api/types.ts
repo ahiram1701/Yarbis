@@ -45,6 +45,7 @@ export type ScheduledTask = Out<S["ScheduledTask"]>;
 export type ScheduledTaskStatus = Out<S["ScheduledTaskStatus"]>;
 export type TelegramStatus = Out<S["TelegramStatus"]>;
 export type RemoteStatus = Out<S["RemoteStatus"]>;
+export type ImportReport = Out<S["ImportReport"]>;
 export type ArtifactDetail = Out<S["ArtifactDetail"]>;
 export type ProjectInfo = Omit<Out<S["ProjectInfo"]>, "files"> & { files: AttachmentInfo[] };
 export type PluginInfo = Out<S["PluginInfo"]>;

@@ -1737,7 +1737,6 @@ wheels = [
 
 [[package]]
 name = "yarbis"
-version = "2.0.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },

@@ -3,11 +3,11 @@ name: Release Please
 # CD automatico: cada push a main actualiza un PR de release (changelog +
 # version en pyproject.toml) a partir de los Conventional Commits
 # (feat:, fix:, feat!:, ...). Al hacer merge de ese PR, release-please crea el
-# tag vX.Y.Z y el GitHub Release, y este workflow llama a release.yml para
-# adjuntar los artefactos. Las instalaciones con auto-actualizacion lo recogen solas.
+# tag vX.Y.Z y el GitHub Release, y este workflow llama a app-release.yml para
+# compilar, firmar y adjuntar el instalador. La app se actualiza sola.
 #
 # Prereleases para el canal beta (no pasan por release-please):
-#   git tag v0.3.0-beta.1 && git push origin v0.3.0-beta.1
+#   git tag app-v2.1.0-beta.1 && git push origin app-v2.1.0-beta.1
 
 on:
   push:
@@ -48,6 +48,7 @@ jobs:
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     permissions:
       contents: write
-    uses: ./.github/workflows/release.yml
+    uses: ./.github/workflows/app-release.yml
+    secrets: inherit
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}

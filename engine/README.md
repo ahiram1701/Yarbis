@@ -1,7 +1,7 @@
 # Motor de Yarbis 2.0
 
 Paquete `yarbis` (Python 3.13, gestionado con [uv](https://docs.astral.sh/uv/)).
-Convive con el Yarbis actual (raiz del repo) hasta la v2.0.0; ver
+Decisiones de diseño en
 [docs/adr](../docs/adr/).
 
 ```powershell

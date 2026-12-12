@@ -1,4 +1,4 @@
-"""Proveedor Puter via la pasarela `puter_worker.js` (sin streaming)."""
+"""Proveedor Puter via la pasarela `engine/gateway/puter_worker.js` (sin streaming)."""
 
 from __future__ import annotations
 

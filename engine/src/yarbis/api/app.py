@@ -21,6 +21,7 @@ from yarbis.api.schemas import (
     ConversationDetail,
     ConversationPatch,
     Health,
+    LegacyImportRequest,
     MemoryCreate,
     ModelInfo,
     NotificationsRead,
@@ -49,6 +50,7 @@ from yarbis.config import Settings
 from yarbis.core.events import Event
 from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
 from yarbis.forge import ForgedVersion, ForgeError, describe_backend
+from yarbis.legacy_import import ImportReport, import_legacy
 from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
 from yarbis.plugins import PluginError, PluginInfo
 from yarbis.proactive import valid_schedule
@@ -438,6 +440,22 @@ def create_app(
     async def remote_revoke() -> Response:
         runtime.set_remote_token(None)
         return Response(status_code=204)
+
+    # ------------------------------------------------------- importar 0.x
+
+    @app.post("/api/import-legacy")
+    async def import_legacy_api(body: LegacyImportRequest) -> ImportReport:
+        """Importa el state.json de Yarbis 0.x (acepta la carpeta de la instalacion)."""
+
+        def locate() -> Path | None:
+            path = Path(body.path).expanduser()
+            path = path / "state.json" if path.is_dir() else path
+            return path if path.is_file() else None
+
+        path = await asyncio.to_thread(locate)
+        if path is None:
+            raise HTTPException(404, f"No encuentro state.json en {body.path}")
+        return await import_legacy(runtime, path, force=body.force)
 
     # ---------------------------------------------------------------- memoria
 

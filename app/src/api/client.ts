@@ -13,6 +13,7 @@ import {
   type ScheduledTaskStatus,
   type TelegramStatus,
   type RemoteStatus,
+  type ImportReport,
   type ArtifactInfo,
   type AttachmentInfo,
   type CatalogEntry,
@@ -122,6 +123,7 @@ export class ApiClient {
   telegramStatus = () => this.request<TelegramStatus>("GET", "/api/telegram");
   telegramPairing = () => this.request<{ code: string; expires_in: number }>("POST", "/api/telegram/pairing");
   telegramUnpair = () => this.request<void>("DELETE", "/api/telegram/pairing");
+  importLegacy = (path: string, force = false) => this.request<ImportReport>("POST", "/api/import-legacy", { path, force });
   remoteStatus = () => this.request<RemoteStatus>("GET", "/api/remote");
   remoteNewToken = () => this.request<RemoteStatus>("POST", "/api/remote/token");
   remoteRevoke = () => this.request<void>("DELETE", "/api/remote/token");

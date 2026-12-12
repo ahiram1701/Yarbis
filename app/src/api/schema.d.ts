@@ -371,6 +371,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/import-legacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Legacy Api
+         * @description Importa el state.json de Yarbis 0.x (acepta la carpeta de la instalacion).
+         */
+        post: operations["import_legacy_api_api_import_legacy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memories": {
         parameters: {
             query?: never;
@@ -1097,6 +1117,51 @@ export interface components {
             data: string;
             /** Name */
             name?: string | null;
+        };
+        /** ImportReport */
+        ImportReport: {
+            /**
+             * Memories
+             * @default 0
+             */
+            memories: number;
+            /**
+             * Messages
+             * @default 0
+             */
+            messages: number;
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /**
+             * Providers
+             * @default []
+             */
+            providers: string[];
+            /**
+             * Secrets
+             * @default []
+             */
+            secrets: string[];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
+            /**
+             * Skipped
+             * @default false
+             */
+            skipped: boolean;
+        };
+        /** LegacyImportRequest */
+        LegacyImportRequest: {
+            /** Path */
+            path: string;
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
         };
         /**
          * McpServerConfig
@@ -2716,6 +2781,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    import_legacy_api_api_import_legacy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegacyImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

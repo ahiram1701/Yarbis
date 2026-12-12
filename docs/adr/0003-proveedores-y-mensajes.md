@@ -12,7 +12,7 @@
   - **Ollama** (local y cloud) via su API OpenAI-compatible (`/v1`) con el SDK
     `openai` (adaptador `openai_compat`). Sirve tambien para OpenRouter u otros
     sin codigo extra. El SDK `ollama` solo para administracion (pull/list/ps).
-  - **Puter** via la pasarela `puter_worker.js` existente (POST formato OpenAI,
+  - **Puter** via la pasarela `engine/gateway/puter_worker.js` existente (POST formato OpenAI,
     sin streaming; header `X-Puter-Secret`). El adaptador emite la respuesta
     completa como eventos.
 - Sin heuristicas por regex para detectar intenciones: todo pasa por tool
