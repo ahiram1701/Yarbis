@@ -53,6 +53,63 @@ jobs:
       - name: Pytest
         run: uv run pytest --cov --cov-report=term
 
+  sandbox:
+    # yarbis-sandbox (sandbox/): aislamiento nativo de la forja. Las pruebas lanzan
+    # Python dentro del sandbox e intentan escapar; luego la forja del motor se
+    # prueba entera con el binario (AppContainer / Landlock / Seatbelt).
+    name: Sandbox (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sandbox
+
+      - name: Clippy
+        working-directory: sandbox
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Install engine dependencies
+        working-directory: engine
+        run: uv sync --locked --python 3.13
+
+      - name: Sandbox tests (escape attempts)
+        working-directory: sandbox
+        run: |
+          export YARBIS_TEST_PYTHON="$(cd ../engine && uv run python -c 'import sys; print(sys._base_executable)')"
+          cargo test --locked
+
+      - name: Forge tests with the native sandbox
+        working-directory: engine
+        run: |
+          exe="$PWD/../sandbox/target/debug/yarbis-sandbox"
+          [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
+          export YARBIS_SANDBOX="$exe"
+          uv run pytest tests/test_forge.py -q --no-cov
+
   app:
     # Frontend React (app/): tipos, tests, tipos de la API al dia, build y e2e.
     name: App (UI + e2e)

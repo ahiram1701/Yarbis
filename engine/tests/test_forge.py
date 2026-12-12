@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -153,3 +155,42 @@ async def test_agent_forges_tool_and_uses_it_after_approval(make_runtime):
     await runtime.runs.wait(run_id)
     messages = await runtime.store.load_messages(conv.id)
     assert messages[-1].text.startswith("HOLA")
+
+
+def test_native_policy_grants_only_what_is_needed(tmp_path: Path):
+    from yarbis.forge.sandbox import RUNNER, _native_policy
+
+    policy = SandboxPolicy(network=["api.example.com"], read=["/datos"], write=["/salida"], memory_mb=256)
+    native = _native_policy(policy, tmp_path / "tool", tmp_path / "scratch", sys.executable)
+    assert native["network"] is True
+    assert native["max_processes"] == 1
+    assert native["memory_mb"] == 256
+    assert str(tmp_path / "tool") in native["read"] and str(RUNNER.parent) in native["read"]
+    assert native["write"] == ["/salida", str(tmp_path / "scratch")]
+    assert sys.prefix in native["exec"]
+    assert (
+        _native_policy(SandboxPolicy(subprocess=True), tmp_path, tmp_path, sys.executable)["max_processes"]
+        == 0
+    )
+
+
+def test_missing_native_sandbox_falls_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from yarbis.forge import sandbox
+
+    monkeypatch.setenv("YARBIS_SANDBOX", str(tmp_path / "no-existe"))
+    sandbox.native_sandbox.cache_clear()
+    try:
+        assert sandbox.native_sandbox() is None
+        assert "native" not in sandbox.describe_backend()
+    finally:
+        monkeypatch.undo()
+        sandbox.native_sandbox.cache_clear()
+
+
+@pytest.mark.skipif(not os.environ.get("YARBIS_SANDBOX"), reason="sin yarbis-sandbox compilado")
+def test_native_sandbox_is_used_when_available():
+    from yarbis.forge.sandbox import describe_backend
+
+    backend = describe_backend()
+    assert backend["native"] is True and backend["os_isolation"] is True
+    assert backend["backend"] in {"appcontainer", "landlock", "seatbelt"}
