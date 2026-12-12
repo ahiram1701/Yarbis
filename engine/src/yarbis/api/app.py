@@ -68,6 +68,7 @@ from yarbis.storage import (
     ProjectInfo,
 )
 
+API_VERSION = "2"
 SSE_KEEPALIVE_SECONDS = 15.0
 
 
@@ -89,7 +90,8 @@ def create_app(
     remote = runtime.settings.remote
     remote_origin = [f"http://{remote.host}:{remote.port}"] if remote.enabled and remote.host else []
     origins = [*allowed_origins, *remote_origin]
-    app = FastAPI(title="Yarbis", version=__version__, docs_url=None, redoc_url=None)
+    # Version del contrato de la API (no la del producto: asi openapi.json no cambia en cada release).
+    app = FastAPI(title="Yarbis", version=API_VERSION, docs_url=None, redoc_url=None)
     app.add_middleware(
         LocalSecurityMiddleware,
         token=token,
