@@ -1,3 +1,4 @@
+import { Menu } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClient } from "./api/client";
 import { resolveConnection, type EngineConnection } from "./api/connection";
@@ -30,6 +31,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const [projects, setProjects] = useState<ProjectInfo[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [editingProject, setEditingProject] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
   const [defaultMode, setDefaultMode] = useState<Mode>("ask");
   const [error, setError] = useState<string | null>(null);
 
@@ -74,16 +76,31 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
 
   return (
     <div className="flex h-full">
+      <button
+        type="button"
+        aria-label="Abrir menu"
+        className="btn-icon fixed left-2 top-2 z-20 md:hidden"
+        onClick={() => setMenu(true)}
+      >
+        <Menu className="size-5" />
+      </button>
+      <div
+        className={`${menu ? "fixed inset-0 z-30 flex bg-black/30" : "hidden"} md:static md:flex md:bg-transparent`}
+        onClick={(e) => e.target === e.currentTarget && setMenu(false)}
+      >
       <Sidebar
         conversations={conversations}
         selected={selected}
         onSelect={(id) => {
           setShowSettings(false);
+          setEditingProject(null);
+          setMenu(false);
           setSelected(id);
         }}
         onNew={() => void newConversation()}
         onDelete={(id) => void remove(id)}
         onSettings={() => setShowSettings(true)}
+        api={api}
         projects={projects}
         project={project}
         onProject={(id) => {
@@ -107,6 +124,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
           setEditingProject(id);
         }}
       />
+      </div>
       <main className="flex min-w-0 flex-1 flex-col">
         <UpdateBanner api={api} />
         {error && <div className="bg-danger/10 px-4 py-2 text-sm text-danger">{error}</div>}

@@ -22,6 +22,7 @@ from yarbis.storage.models import (
     MemoryRow,
     MemoryVectorRow,
     MessageRow,
+    NotificationRow,
     ProjectFileRow,
     ProjectRow,
     SettingRow,
@@ -54,6 +55,18 @@ def _memory(row: MemoryRow) -> MemoryEntry:
     return MemoryEntry(
         id=row.id, content=row.content, tags=tags, source=row.source, created_at=row.created_at
     )
+
+
+class NotificationInfo(BaseModel):
+    id: int
+    kind: str
+    title: str
+    body: str
+    conversation_id: str | None
+    run_id: str | None
+    request_id: str | None
+    read: bool
+    created_at: datetime
 
 
 class ArtifactInfo(BaseModel):
@@ -263,6 +276,46 @@ class Store:
                 session.add(SettingRow(key=key, value_json=payload))
             else:
                 row.value_json = payload
+
+    # ---------------------------------------------------------- notificaciones
+
+    async def add_notification(
+        self,
+        kind: str,
+        title: str,
+        body: str,
+        *,
+        conversation_id: str | None = None,
+        run_id: str | None = None,
+        request_id: str | None = None,
+    ) -> NotificationInfo:
+        async with self._session.begin() as session:
+            row = NotificationRow(
+                kind=kind,
+                title=title[:200],
+                body=body,
+                conversation_id=conversation_id,
+                run_id=run_id,
+                request_id=request_id,
+                read=False,
+            )
+            session.add(row)
+            await session.flush()
+            return NotificationInfo.model_validate(row, from_attributes=True)
+
+    async def list_notifications(self, limit: int = 50) -> list[NotificationInfo]:
+        async with self._session() as session:
+            rows = await session.scalars(
+                select(NotificationRow).order_by(NotificationRow.id.desc()).limit(limit)
+            )
+            return [NotificationInfo.model_validate(r, from_attributes=True) for r in rows]
+
+    async def mark_notifications_read(self, ids: list[int] | None = None) -> None:
+        async with self._session.begin() as session:
+            query = update(NotificationRow).values(read=True)
+            if ids is not None:
+                query = query.where(NotificationRow.id.in_(ids))
+            await session.execute(query)
 
     # -------------------------------------------------------------- artefactos
 

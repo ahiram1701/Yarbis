@@ -5,6 +5,8 @@ import { MODES, type Mode, type SettingsView } from "../api/types";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { ForgeSection } from "./ForgeSection";
 import { MemorySection } from "./MemorySection";
+import { ProactiveSection } from "./ProactiveSection";
+import { RemoteSection } from "./RemoteSection";
 import { setUpdateChannel, updateChannel } from "./UpdateBanner";
 
 export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClose: () => void; onSaved: () => void }) {
@@ -154,6 +156,8 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
           <ExtensionsSection api={api} settings={settings} update={update} />
           <MemorySection api={api} settings={settings} update={update} />
           <ForgeSection api={api} />
+          <ProactiveSection api={api} settings={settings} update={update} />
+          <RemoteSection api={api} settings={settings} update={update} />
 
           <section className="space-y-3">
             <h2 className="section-title">Actualizaciones</h2>

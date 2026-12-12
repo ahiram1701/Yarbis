@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -97,6 +98,43 @@ class SkillInfo(BaseModel):
 class PluginInstall(BaseModel):
     source: str = Field(min_length=1, description="Carpeta local o URL https de git")
     replace: bool = False
+
+
+class ScheduledTaskStatus(BaseModel):
+    id: str
+    name: str
+    schedule: str
+    enabled: bool
+    valid: bool
+    next_run: datetime | None = None
+    last_run: str | None = None
+    conversation_id: str | None = None
+
+
+class TelegramStatus(BaseModel):
+    enabled: bool
+    token_set: bool
+    running: bool
+    paired: bool
+
+
+class RemoteStatus(BaseModel):
+    enabled: bool
+    host: str
+    port: int
+    active: bool
+    ui_available: bool
+    pairing_url: str | None
+    addresses: list[str]
+
+
+class PairingCode(BaseModel):
+    code: str
+    expires_in: int
+
+
+class NotificationsRead(BaseModel):
+    ids: list[int] | None = None
 
 
 class ProjectCreate(BaseModel):

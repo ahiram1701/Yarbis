@@ -95,7 +95,7 @@ class PermissionPolicy:
             case Mode.PLAN:
                 return Decision("deny", "modo plan: solo lectura")
             case Mode.PROACTIVE:
-                return Decision("deny", "modo proactivo: la accion queda aparcada para aprobacion")
+                return Decision("ask", "modo proactivo: aparcada hasta que la apruebes")
             case Mode.ASK:
                 return Decision("ask", f"modo ask: riesgo {risk}")
             case Mode.ACCEPT_EDITS:

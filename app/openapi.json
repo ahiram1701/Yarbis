@@ -703,6 +703,235 @@
         }
       }
     },
+    "/api/notifications": {
+      "get": {
+        "summary": "List Notifications",
+        "operationId": "list_notifications_api_notifications_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationInfo"
+                  },
+                  "title": "Response List Notifications Api Notifications Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/read": {
+      "post": {
+        "summary": "Read Notifications",
+        "operationId": "read_notifications_api_notifications_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationsRead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proactive": {
+      "get": {
+        "summary": "Proactive Status",
+        "operationId": "proactive_status_api_proactive_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduledTaskStatus"
+                  },
+                  "type": "array",
+                  "title": "Response Proactive Status Api Proactive Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proactive/{task_id}/run": {
+      "post": {
+        "summary": "Run Task Now",
+        "operationId": "run_task_now_api_proactive__task_id__run_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRef"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram": {
+      "get": {
+        "summary": "Telegram Status",
+        "operationId": "telegram_status_api_telegram_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram/pairing": {
+      "post": {
+        "summary": "Telegram Pairing",
+        "operationId": "telegram_pairing_api_telegram_pairing_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCode"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Telegram Unpair",
+        "operationId": "telegram_unpair_api_telegram_pairing_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/remote": {
+      "get": {
+        "summary": "Remote Status",
+        "operationId": "remote_status_api_remote_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote/token": {
+      "post": {
+        "summary": "Remote New Token",
+        "description": "Crea (o renueva, revocando los moviles emparejados) el token de dispositivo.",
+        "operationId": "remote_new_token_api_remote_token_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remote Revoke",
+        "operationId": "remote_revoke_api_remote_token_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
     "/api/memories": {
       "get": {
         "summary": "List Memories",
@@ -2857,6 +3086,119 @@
         ],
         "title": "ModelInfo"
       },
+      "NotificationInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "read": {
+            "type": "boolean",
+            "title": "Read"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "conversation_id",
+          "run_id",
+          "request_id",
+          "read",
+          "created_at"
+        ],
+        "title": "NotificationInfo"
+      },
+      "NotificationsRead": {
+        "properties": {
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "title": "NotificationsRead"
+      },
+      "PairingCode": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "expires_in"
+        ],
+        "title": "PairingCode"
+      },
       "PermissionDecision": {
         "properties": {
           "allowed": {
@@ -3062,6 +3404,47 @@
         ],
         "title": "PluginInstall"
       },
+      "ProactiveSettings": {
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "max_runs_per_day": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Max Runs Per Day",
+            "default": 24
+          },
+          "approval_hours": {
+            "type": "number",
+            "maximum": 168.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Approval Hours",
+            "description": "Espera de una accion aparcada",
+            "default": 12
+          },
+          "quiet_start": {
+            "type": "string",
+            "pattern": "^$|^\\d{2}:\\d{2}$",
+            "title": "Quiet Start",
+            "description": "HH:MM sin avisos sonoros",
+            "default": ""
+          },
+          "quiet_end": {
+            "type": "string",
+            "pattern": "^$|^\\d{2}:\\d{2}$",
+            "title": "Quiet End",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "ProactiveSettings"
+      },
       "ProjectCreate": {
         "properties": {
           "name": {
@@ -3251,6 +3634,84 @@
         ],
         "title": "ProviderSettings"
       },
+      "RemoteSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "host": {
+            "type": "string",
+            "title": "Host",
+            "description": "IP propia en la que escuchar, p. ej. 100.x de Tailscale",
+            "default": ""
+          },
+          "port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1024.0,
+            "title": "Port",
+            "default": 8766
+          }
+        },
+        "type": "object",
+        "title": "RemoteSettings",
+        "description": "Acceso desde el movil: el motor escucha tambien en esta IP (LAN o Tailscale)."
+      },
+      "RemoteStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "ui_available": {
+            "type": "boolean",
+            "title": "Ui Available"
+          },
+          "pairing_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Url"
+          },
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addresses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "host",
+          "port",
+          "active",
+          "ui_available",
+          "pairing_url",
+          "addresses"
+        ],
+        "title": "RemoteStatus"
+      },
       "RunCancelled": {
         "properties": {
           "type": {
@@ -3359,6 +3820,112 @@
           "model"
         ],
         "title": "RunStarted"
+      },
+      "ScheduledTask": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "schedule": {
+            "type": "string",
+            "title": "Schedule",
+            "description": "Cron de 5 campos, hora local: '0 8 * * 1-5'"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "prompt",
+          "schedule"
+        ],
+        "title": "ScheduledTask",
+        "description": "Tarea que Yarbis ejecuta solo, en modo proactivo, segun una expresion cron."
+      },
+      "ScheduledTaskStatus": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "schedule": {
+            "type": "string",
+            "title": "Schedule"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "next_run": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "schedule",
+          "enabled",
+          "valid"
+        ],
+        "title": "ScheduledTaskStatus"
       },
       "SecretStatus": {
         "properties": {
@@ -3480,6 +4047,15 @@
           },
           "memory": {
             "$ref": "#/components/schemas/MemorySettings"
+          },
+          "proactive": {
+            "$ref": "#/components/schemas/ProactiveSettings"
+          },
+          "telegram": {
+            "$ref": "#/components/schemas/TelegramSettings"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/RemoteSettings"
           }
         },
         "type": "object",
@@ -3563,6 +4139,57 @@
         ],
         "title": "SubagentEvent",
         "description": "Evento de un subagente, anidado bajo la ejecucion del padre (F6)."
+      },
+      "TelegramSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "chat_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Id",
+            "description": "Chat emparejado (solo ese puede hablar con Yarbis)"
+          }
+        },
+        "type": "object",
+        "title": "TelegramSettings"
+      },
+      "TelegramStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "token_set": {
+            "type": "boolean",
+            "title": "Token Set"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "paired": {
+            "type": "boolean",
+            "title": "Paired"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "token_set",
+          "running",
+          "paired"
+        ],
+        "title": "TelegramStatus"
       },
       "TextBlock": {
         "properties": {

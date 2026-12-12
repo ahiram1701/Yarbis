@@ -76,7 +76,7 @@ test("ver el diff de una ejecucion, revertirla y gestionar la memoria", async ({
 
   await page.getByRole("button", { name: "Ajustes" }).click();
   await page.getByLabel("Nuevo recuerdo").fill("Prefiere el modo oscuro");
-  await page.getByRole("button", { name: "Anadir" }).click();
+  await page.getByRole("button", { name: "Anadir", exact: true }).click();
   const list = page.getByRole("list", { name: "Recuerdos" });
   await expect(list).toContainText("Prefiere el modo oscuro");
   await page.getByLabel("Buscar en la memoria").fill("oscuro");
@@ -220,4 +220,47 @@ test("crear artefactos html, react y markdown y verlos en el panel", async ({ pa
   await expect(panel).toBeHidden();
   await page.getByTestId("artifact-card").filter({ hasText: "Saludo" }).click();
   await expect(panel.getByRole("heading", { name: "Saludo" })).toBeVisible();
+});
+
+test("crear una tarea programada, ejecutarla y ver el aviso", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("button", { name: "Anadir tarea" }).click();
+  await page.getByLabel("Nombre de la tarea").fill("Resumen matinal");
+  await page.getByLabel("Instrucciones de la tarea").fill("resume el dia");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+  await page.getByRole("button", { name: "Ejecutar Resumen matinal ahora" }).click();
+  await expect(page.getByText("Tarea lanzada")).toBeVisible();
+
+  const bell = page.getByRole("button", { name: /Notificaciones/ });
+  await expect(async () => {
+    await bell.click();
+    await expect(page.getByRole("dialog", { name: "Avisos" })).toContainText("Tarea: Resumen matinal", { timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+  await page.getByRole("dialog", { name: "Avisos" }).getByRole("button", { name: /Tarea: Resumen matinal/ }).click();
+  await expect(page.getByRole("heading", { name: "Tarea: Resumen matinal" })).toBeVisible();
+  await expect(page.getByTestId("assistant-message").last()).toContainText("resume el dia");
+});
+
+test("emparejar un movil con QR y usar la app en pantalla estrecha", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByLabel("Activar acceso movil").check();
+  const ip = page.getByLabel("IP de escucha");
+  const options = await ip.locator("option").allTextContents();
+  test.skip(options.length < 2, "Sin interfaces de red");
+  await ip.selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+  await expect(page.getByTestId("remote-status")).toContainText("reinicia");
+  await page.getByRole("button", { name: "Emparejar un movil" }).click();
+  await expect(page.getByAltText("QR de emparejado")).toBeVisible();
+  await page.getByRole("button", { name: "Revocar acceso" }).click();
+  await expect(page.getByRole("button", { name: "Emparejar un movil" })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByRole("navigation", { name: "Conversaciones" })).toBeHidden();
+  await page.getByRole("button", { name: "Abrir menu" }).click();
+  await expect(page.getByRole("navigation", { name: "Conversaciones" })).toBeVisible();
 });

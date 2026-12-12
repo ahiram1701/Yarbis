@@ -7,6 +7,7 @@ from yarbis.storage.store import (
     ConversationInfo,
     KnowledgeHit,
     MemoryEntry,
+    NotificationInfo,
     ProjectInfo,
     Store,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "ConversationInfo",
     "KnowledgeHit",
     "MemoryEntry",
+    "NotificationInfo",
     "ProjectInfo",
     "Store",
     "create_engine_for",

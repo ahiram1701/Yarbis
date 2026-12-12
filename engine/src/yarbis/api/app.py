@@ -6,11 +6,14 @@ import asyncio
 import contextlib
 import json
 from collections.abc import AsyncIterator, Iterable
+from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from yarbis import __version__
 from yarbis.api.schemas import (
@@ -20,21 +23,27 @@ from yarbis.api.schemas import (
     Health,
     MemoryCreate,
     ModelInfo,
+    NotificationsRead,
+    PairingCode,
     PermissionDecision,
     PluginInstall,
     ProjectCreate,
     ProjectFileAdd,
     ProjectPatch,
+    RemoteStatus,
     RunRef,
+    ScheduledTaskStatus,
     SecretStatus,
     SecretValue,
     SendMessage,
     SettingsView,
     SkillInfo,
+    TelegramStatus,
     ToolInfo,
 )
-from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware
+from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware, new_token
 from yarbis.attachments import IMAGE_TYPES, MAX_UPLOAD_BYTES, AttachmentError
+from yarbis.channels.telegram import PAIRING_SECONDS, TOKEN_SECRET
 from yarbis.checkpoints import CheckpointError, FileChange
 from yarbis.config import Settings
 from yarbis.core.events import Event
@@ -42,7 +51,9 @@ from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
 from yarbis.forge import ForgedVersion, ForgeError, describe_backend
 from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
 from yarbis.plugins import PluginError, PluginInfo
+from yarbis.proactive import valid_schedule
 from yarbis.providers.factory import list_models
+from yarbis.remote import local_addresses
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
 from yarbis.storage import (
@@ -51,6 +62,7 @@ from yarbis.storage import (
     AttachmentInfo,
     ConversationInfo,
     MemoryEntry,
+    NotificationInfo,
     ProjectInfo,
 )
 
@@ -61,13 +73,28 @@ def _secret_names(runtime: Runtime) -> list[str]:
     names = {p.secret_name for p in runtime.settings.providers if p.secret_name}
     for server in runtime.mcp_servers():
         names |= server.secret_names()
+    names.add(TOKEN_SECRET)
     return sorted(names)
 
 
-def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] = DEFAULT_ORIGINS) -> FastAPI:
-    origins = list(allowed_origins)
+def create_app(
+    runtime: Runtime,
+    *,
+    token: str,
+    allowed_origins: Iterable[str] = DEFAULT_ORIGINS,
+    ui_dir: Path | None = None,
+) -> FastAPI:
+    remote = runtime.settings.remote
+    remote_origin = [f"http://{remote.host}:{remote.port}"] if remote.enabled and remote.host else []
+    origins = [*allowed_origins, *remote_origin]
     app = FastAPI(title="Yarbis", version=__version__, docs_url=None, redoc_url=None)
-    app.add_middleware(LocalSecurityMiddleware, token=token, allowed_origins=origins)
+    app.add_middleware(
+        LocalSecurityMiddleware,
+        token=token,
+        allowed_origins=origins,
+        extra_hosts=[remote.host] if remote.enabled and remote.host else [],
+        extra_tokens=lambda: [runtime.remote_token or ""],
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -321,6 +348,97 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
         await runtime.store.audit("run.reverted", {"run_id": run_id, "files": reverted})
         return reverted
 
+    # ------------------------------------------------- proactivo y Telegram
+
+    @app.get("/api/notifications")
+    async def list_notifications(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[NotificationInfo]:
+        return await runtime.store.list_notifications(limit)
+
+    @app.post("/api/notifications/read", status_code=204)
+    async def read_notifications(body: NotificationsRead) -> Response:
+        await runtime.store.mark_notifications_read(body.ids)
+        return Response(status_code=204)
+
+    @app.get("/api/proactive")
+    async def proactive_status() -> list[ScheduledTaskStatus]:
+        upcoming = runtime.scheduler.upcoming()
+        last = await runtime.scheduler.last_runs()
+        return [
+            ScheduledTaskStatus(
+                id=t.id,
+                name=t.name,
+                schedule=t.schedule,
+                enabled=t.enabled,
+                valid=valid_schedule(t.schedule),
+                next_run=upcoming.get(t.id),
+                last_run=last.get(t.id, {}).get("last_run"),
+                conversation_id=last.get(t.id, {}).get("conversation_id"),
+            )
+            for t in runtime.settings.proactive.tasks
+        ]
+
+    @app.post("/api/proactive/{task_id}/run", status_code=202)
+    async def run_task_now(task_id: str) -> RunRef:
+        task = next((t for t in runtime.settings.proactive.tasks if t.id == task_id), None)
+        if task is None:
+            raise HTTPException(404, "Tarea no encontrada")
+        run_id = await runtime.scheduler.run_task(task)
+        if run_id is None:
+            raise HTTPException(409, "No se pudo lanzar (en curso o presupuesto agotado)")
+        return RunRef(run_id=run_id)
+
+    @app.get("/api/telegram")
+    async def telegram_status() -> TelegramStatus:
+        return TelegramStatus(
+            enabled=runtime.settings.telegram.enabled,
+            token_set=bool(runtime.optional_secret(TOKEN_SECRET)),
+            running=runtime.telegram is not None,
+            paired=runtime.settings.telegram.chat_id is not None,
+        )
+
+    @app.post("/api/telegram/pairing")
+    async def telegram_pairing() -> PairingCode:
+        if runtime.telegram is None:
+            raise HTTPException(409, "Activa Telegram y guarda el token del bot primero")
+        return PairingCode(code=runtime.telegram.new_pairing_code(), expires_in=PAIRING_SECONDS)
+
+    @app.delete("/api/telegram/pairing", status_code=204)
+    async def telegram_unpair() -> Response:
+        settings = runtime.settings.model_copy(deep=True)
+        settings.telegram.chat_id = None
+        await runtime.save_settings(settings)
+        return Response(status_code=204)
+
+    # ----------------------------------------------------------------- movil
+
+    @app.get("/api/remote")
+    async def remote_status() -> RemoteStatus:
+        remote = runtime.settings.remote
+        url = None
+        if remote.enabled and remote.host and runtime.remote_token:
+            base = f"http://{remote.host}:{remote.port}"
+            url = f"{base}/?{urlencode({'engine': base, 'token': runtime.remote_token})}"
+        return RemoteStatus(
+            enabled=remote.enabled,
+            host=remote.host,
+            port=remote.port,
+            active=runtime.remote_listening,
+            ui_available=ui_dir is not None,
+            pairing_url=url,
+            addresses=local_addresses(),
+        )
+
+    @app.post("/api/remote/token")
+    async def remote_new_token() -> RemoteStatus:
+        """Crea (o renueva, revocando los moviles emparejados) el token de dispositivo."""
+        runtime.set_remote_token(new_token())
+        return await remote_status()
+
+    @app.delete("/api/remote/token", status_code=204)
+    async def remote_revoke() -> Response:
+        runtime.set_remote_token(None)
+        return Response(status_code=204)
+
     # ---------------------------------------------------------------- memoria
 
     @app.get("/api/memories")
@@ -514,6 +632,9 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
     @app.get("/api/_schema/event", include_in_schema=True, response_model=Event)
     async def _event_schema() -> None:  # pragma: no cover - solo para el esquema
         raise HTTPException(404)
+
+    if ui_dir is not None:
+        app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")
 
     return app
 
