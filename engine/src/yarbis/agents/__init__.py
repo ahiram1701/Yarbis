@@ -55,15 +55,19 @@ def parse_agent_file(text: str, fallback_name: str) -> AgentType:
     )
 
 
-def load_agent_types(user_dir: Path | None = None) -> dict[str, AgentType]:
-    """Tipos integrados + los del usuario (`<home>/agents/*.md`, mismo formato)."""
+def load_agent_types(
+    user_dir: Path | None = None, extra_dirs: list[Path] | None = None
+) -> dict[str, AgentType]:
+    """Tipos integrados + plugins + los del usuario (`<home>/agents/*.md`, mismo formato)."""
     types: dict[str, AgentType] = {}
     for entry in resources.files("yarbis.agents").joinpath("builtin").iterdir():
         if entry.name.endswith(".md"):
             agent = parse_agent_file(entry.read_text(encoding="utf-8"), entry.name[:-3])
             types[agent.name] = agent
-    if user_dir is not None and user_dir.is_dir():
-        for path in sorted(user_dir.glob("*.md")):
+    for folder in [*(extra_dirs or []), *([user_dir] if user_dir is not None else [])]:
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.glob("*.md")):
             agent = parse_agent_file(path.read_text(encoding="utf-8"), path.stem)
             types[agent.name] = agent
     return types

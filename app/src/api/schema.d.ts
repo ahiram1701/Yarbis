@@ -265,6 +265,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mcp Status */
+        get: operations["mcp_status_api_mcp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mcp Catalog */
+        get: operations["mcp_catalog_api_mcp_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp/{name}/reconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mcp Reconnect */
+        post: operations["mcp_reconnect_api_mcp__name__reconnect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp/{name}/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mcp Logout */
+        post: operations["mcp_logout_api_mcp__name__logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Skills */
+        get: operations["skills_api_skills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plugins */
+        get: operations["plugins_api_plugins_get"];
+        put?: never;
+        /** Install Plugin */
+        post: operations["install_plugin_api_plugins_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Plugin */
+        delete: operations["remove_plugin_api_plugins__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/forge": {
         parameters: {
             query?: never;
@@ -376,6 +496,38 @@ export interface components {
              * @default false
              */
             subprocess: boolean;
+        };
+        /** CatalogEntry */
+        CatalogEntry: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            server: components["schemas"]["McpServerConfig"];
+            /**
+             * Inputs
+             * @default []
+             */
+            inputs: components["schemas"]["CatalogInput"][];
+            /**
+             * Secrets
+             * @default []
+             */
+            secrets: string[];
+            /**
+             * Requires
+             * @default
+             */
+            requires: string;
+        };
+        /** CatalogInput */
+        CatalogInput: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
         };
         /** ConversationCreate */
         ConversationCreate: {
@@ -532,6 +684,100 @@ export interface components {
             /** Data */
             data: string;
         };
+        /**
+         * McpServerConfig
+         * @description Un servidor MCP. En `env` y `headers` se puede usar ${secret:nombre} (keyring).
+         */
+        McpServerConfig: {
+            /** Name */
+            name: string;
+            /**
+             * Transport
+             * @default stdio
+             * @enum {string}
+             */
+            transport: "stdio" | "http";
+            /**
+             * Command
+             * @default
+             */
+            command: string;
+            /** Args */
+            args?: string[];
+            /** Env */
+            env?: {
+                [key: string]: string;
+            };
+            /** Cwd */
+            cwd?: string | null;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /** Headers */
+            headers?: {
+                [key: string]: string;
+            };
+            /**
+             * Oauth
+             * @description Autenticacion OAuth (servidores HTTP remotos)
+             * @default false
+             */
+            oauth: boolean;
+            /**
+             * Risk
+             * @default external
+             * @enum {string}
+             */
+            risk: "read" | "write" | "execute" | "external" | "critical";
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Plugin
+             * @description Plugin que lo aporta (no editable)
+             */
+            plugin?: string | null;
+        };
+        /** McpServerStatus */
+        McpServerStatus: {
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "connecting" | "connected" | "auth_required" | "error" | "stopped";
+            /** Error */
+            error?: string | null;
+            /** Auth Url */
+            auth_url?: string | null;
+            /**
+             * Tools
+             * @default []
+             */
+            tools: components["schemas"]["McpToolInfo"][];
+            /** Plugin */
+            plugin?: string | null;
+        };
+        /** McpToolInfo */
+        McpToolInfo: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Read Only
+             * @default false
+             */
+            read_only: boolean;
+        };
         /** MemoryCreate */
         MemoryCreate: {
             /** Content */
@@ -658,6 +904,45 @@ export interface components {
             ask?: string[];
             /** Deny */
             deny?: string[];
+        };
+        /** PluginInfo */
+        PluginInfo: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Description */
+            description: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Skills
+             * @default []
+             */
+            skills: string[];
+            /**
+             * Agents
+             * @default []
+             */
+            agents: string[];
+            /**
+             * Mcp Servers
+             * @default []
+             */
+            mcp_servers: string[];
+        };
+        /** PluginInstall */
+        PluginInstall: {
+            /**
+             * Source
+             * @description Carpeta local o URL https de git
+             */
+            source: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
         };
         /** ProviderSettings */
         ProviderSettings: {
@@ -786,12 +1071,29 @@ export interface components {
              * @default
              */
             custom_instructions: string;
+            /** Mcp Servers */
+            mcp_servers?: components["schemas"]["McpServerConfig"][];
+            /** Disabled Plugins */
+            disabled_plugins?: string[];
+            /** Disabled Skills */
+            disabled_skills?: string[];
         };
         /** SettingsView */
         SettingsView: {
             settings: components["schemas"]["Settings"];
             /** Secrets */
             secrets: components["schemas"]["SecretStatus"][];
+        };
+        /** SkillInfo */
+        SkillInfo: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Source */
+            source: string;
+            /** Enabled */
+            enabled: boolean;
         };
         /**
          * SubagentEvent
@@ -1599,6 +1901,206 @@ export interface operations {
             header?: never;
             path: {
                 memory_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mcp_status_api_mcp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerStatus"][];
+                };
+            };
+        };
+    };
+    mcp_catalog_api_mcp_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntry"][];
+                };
+            };
+        };
+    };
+    mcp_reconnect_api_mcp__name__reconnect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mcp_logout_api_mcp__name__logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skills_api_skills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillInfo"][];
+                };
+            };
+        };
+    };
+    plugins_api_plugins_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInfo"][];
+                };
+            };
+        };
+    };
+    install_plugin_api_plugins_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginInstall"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_plugin_api_plugins__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
             };
             cookie?: never;
         };

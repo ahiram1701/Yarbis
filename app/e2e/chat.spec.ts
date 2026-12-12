@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { E2E_TMP, ENGINE_TOKEN, ENGINE_URL } from "./env";
 
 const open = `/?engine=${encodeURIComponent(ENGINE_URL)}&token=${ENGINE_TOKEN}`;
@@ -121,4 +121,38 @@ test("forjar una herramienta, aprobarla en ajustes y usarla", async ({ page }) =
   await box.fill("grita hola mundo");
   await box.press("Enter");
   await expect(page.getByText("Resultado: HOLA MUNDO")).toBeVisible({ timeout: 30_000 });
+});
+
+test("conectar un servidor MCP, ver skills e instalar un plugin", async ({ page }) => {
+  // Servidor MCP stdio real con el Python del entorno del motor.
+  const script = join(E2E_TMP, "mcp_echo.py");
+  writeFileSync(
+    script,
+    ["from mcp.server.mcpserver import MCPServer", "s = MCPServer('echo')", "@s.tool()", "def echo(text: str) -> str:", "    return text", "s.run('stdio')", ""].join("\n"),
+  );
+  const venv = resolve(import.meta.dirname, "..", "..", "engine", ".venv");
+  const python = process.platform === "win32" ? join(venv, "Scripts", "python.exe") : join(venv, "bin", "python");
+  const plugin = join(E2E_TMP, "plugin-src");
+  mkdirSync(join(plugin, "skills", "saludo"), { recursive: true });
+  writeFileSync(join(plugin, "yarbis-plugin.json"), JSON.stringify({ name: "e2e-plugin", version: "0.1.0" }));
+  writeFileSync(join(plugin, "skills", "saludo", "SKILL.md"), ["---", "name: saludo", "description: Saluda bonito", "---", "Di hola.", ""].join("\n"));
+
+  await page.goto(open);
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await expect(page.getByRole("list", { name: "Skills" })).toContainText("forjar-herramienta");
+
+  await page.getByText("Servidor personalizado (JSON)").click();
+  await page.getByLabel("Servidor MCP personalizado").fill(JSON.stringify({ name: "echo", command: python, args: [script], risk: "read" }));
+  await page.getByRole("button", { name: "Anadir servidor personalizado" }).click();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  const server = page.getByTestId("mcp-server").filter({ hasText: "echo" });
+  await expect(server).toContainText("conectado", { timeout: 60_000 });
+  await expect(server).toContainText("1 herramientas");
+  const tools = await (await fetch(`${ENGINE_URL}/api/tools`, { headers: { Authorization: `Bearer ${ENGINE_TOKEN}` } })).json();
+  expect(tools.map((t: { name: string }) => t.name)).toContain("mcp__echo__echo");
+
+  await page.getByLabel("Origen del plugin").fill(plugin);
+  await page.getByRole("button", { name: "Instalar" }).click();
+  await expect(page.getByTestId("plugin")).toContainText("e2e-plugin");
+  await expect(page.getByRole("list", { name: "Skills" })).toContainText("saludo");
 });

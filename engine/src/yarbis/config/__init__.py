@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -66,6 +67,30 @@ class PermissionSettings(BaseModel):
         )
 
 
+SECRET_REF = re.compile(r"\$\{secret:([A-Za-z0-9_.-]+)\}")
+
+
+class McpServerConfig(BaseModel):
+    """Un servidor MCP. En `env` y `headers` se puede usar ${secret:nombre} (keyring)."""
+
+    name: str = Field(pattern=r"^[A-Za-z0-9_-]{1,32}$")
+    transport: Literal["stdio", "http"] = "stdio"
+    command: str = ""
+    args: list[str] = Field(default_factory=list[str])
+    env: dict[str, str] = Field(default_factory=dict[str, str])
+    cwd: str | None = None
+    url: str = ""
+    headers: dict[str, str] = Field(default_factory=dict[str, str])
+    oauth: bool = Field(default=False, description="Autenticacion OAuth (servidores HTTP remotos)")
+    risk: Literal["read", "write", "execute", "external", "critical"] = "external"
+    enabled: bool = True
+    plugin: str | None = Field(default=None, description="Plugin que lo aporta (no editable)")
+
+    def secret_names(self) -> set[str]:
+        values = [*self.env.values(), *self.headers.values()]
+        return {m for v in values for m in SECRET_REF.findall(v)}
+
+
 class Settings(BaseModel):
     providers: list[ProviderSettings] = Field(default_factory=default_providers)
     default_provider: str = "ollama"
@@ -74,6 +99,9 @@ class Settings(BaseModel):
     workspace: str | None = None
     max_turns: int = 25
     custom_instructions: str = ""
+    mcp_servers: list[McpServerConfig] = Field(default_factory=list[McpServerConfig])
+    disabled_plugins: list[str] = Field(default_factory=list[str])
+    disabled_skills: list[str] = Field(default_factory=list[str])
 
     def provider(self, provider_id: str | None = None) -> ProviderSettings:
         wanted = provider_id or self.default_provider

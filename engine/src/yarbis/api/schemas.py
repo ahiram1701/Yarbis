@@ -83,3 +83,15 @@ class ToolInfo(BaseModel):
 class MemoryCreate(BaseModel):
     content: str = Field(min_length=1)
     tags: list[str] = []
+
+
+class SkillInfo(BaseModel):
+    name: str
+    description: str
+    source: str
+    enabled: bool
+
+
+class PluginInstall(BaseModel):
+    source: str = Field(min_length=1, description="Carpeta local o URL https de git")
+    replace: bool = False

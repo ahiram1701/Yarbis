@@ -1,0 +1,59 @@
+[
+  {
+    "id": "filesystem",
+    "label": "Sistema de archivos",
+    "description": "Leer y escribir archivos en una carpeta concreta.",
+    "server": {"name": "filesystem", "transport": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "{path}"], "risk": "write"},
+    "inputs": [{"key": "path", "label": "Carpeta permitida"}],
+    "requires": "Node.js (npx)"
+  },
+  {
+    "id": "fetch",
+    "label": "Fetch",
+    "description": "Descargar paginas web y convertirlas a markdown.",
+    "server": {"name": "fetch", "transport": "stdio", "command": "uvx", "args": ["mcp-server-fetch"], "risk": "external"},
+    "inputs": [],
+    "requires": "uv (uvx)"
+  },
+  {
+    "id": "git",
+    "label": "Git",
+    "description": "Consultar y operar un repositorio git.",
+    "server": {"name": "git", "transport": "stdio", "command": "uvx", "args": ["mcp-server-git", "--repository", "{path}"], "risk": "write"},
+    "inputs": [{"key": "path", "label": "Ruta del repositorio"}],
+    "requires": "uv (uvx)"
+  },
+  {
+    "id": "memory",
+    "label": "Grafo de memoria",
+    "description": "Memoria persistente en forma de grafo de conocimiento.",
+    "server": {"name": "memory", "transport": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"], "risk": "write"},
+    "inputs": [],
+    "requires": "Node.js (npx)"
+  },
+  {
+    "id": "playwright",
+    "label": "Navegador (Playwright)",
+    "description": "Controlar un navegador: navegar, hacer clic, rellenar formularios, capturas.",
+    "server": {"name": "playwright", "transport": "stdio", "command": "npx", "args": ["-y", "@playwright/mcp@latest"], "risk": "external"},
+    "inputs": [],
+    "requires": "Node.js (npx)"
+  },
+  {
+    "id": "github",
+    "label": "GitHub",
+    "description": "Issues, pull requests y repositorios de GitHub (servidor remoto oficial).",
+    "server": {"name": "github", "transport": "http", "url": "https://api.githubcopilot.com/mcp/", "headers": {"Authorization": "Bearer ${secret:github-token}"}, "risk": "external"},
+    "inputs": [],
+    "secrets": ["github-token"],
+    "requires": "Un token personal de GitHub"
+  },
+  {
+    "id": "sequential-thinking",
+    "label": "Pensamiento secuencial",
+    "description": "Ayuda al modelo a razonar paso a paso en problemas largos.",
+    "server": {"name": "thinking", "transport": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"], "risk": "read"},
+    "inputs": [],
+    "requires": "Node.js (npx)"
+  }
+]

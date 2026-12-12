@@ -7,6 +7,7 @@ from yarbis.tools.builtin.fs import edit_file, glob_files, grep, list_dir, read_
 from yarbis.tools.builtin.git import git, git_commit
 from yarbis.tools.builtin.memory import memory_save, memory_search, todo_write
 from yarbis.tools.builtin.shell import shell
+from yarbis.tools.builtin.skills import use_skill
 from yarbis.tools.builtin.web import web_fetch
 
 BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
@@ -28,6 +29,7 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     list_agents,
     forge_propose_tool,
     forge_list,
+    use_skill,
 )
 
 

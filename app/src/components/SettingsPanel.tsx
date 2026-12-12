@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type Mode, type SettingsView } from "../api/types";
+import { ExtensionsSection } from "./ExtensionsSection";
 import { ForgeSection } from "./ForgeSection";
 import { MemorySection } from "./MemorySection";
 import { setUpdateChannel, updateChannel } from "./UpdateBanner";
@@ -150,6 +151,7 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
             </label>
           </section>
 
+          <ExtensionsSection api={api} settings={settings} update={update} />
           <MemorySection api={api} />
           <ForgeSection api={api} />
 

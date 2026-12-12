@@ -11,8 +11,8 @@ def load_prompt(name: str) -> str:
     return resources.files(__package__).joinpath(f"{name}.md").read_text(encoding="utf-8")
 
 
-def system_prompt(*, workspace: str, custom_instructions: str = "") -> str:
-    extra = (
+def system_prompt(*, workspace: str, custom_instructions: str = "", extra: str = "") -> str:
+    user = (
         f"\n# Instrucciones del usuario\n{custom_instructions.strip()}\n"
         if custom_instructions.strip()
         else ""
@@ -21,5 +21,5 @@ def system_prompt(*, workspace: str, custom_instructions: str = "") -> str:
         date=date.today().isoformat(),
         os=f"{platform.system()} {platform.release()}",
         workspace=workspace,
-        custom_instructions=extra,
+        custom_instructions=extra + user,
     )

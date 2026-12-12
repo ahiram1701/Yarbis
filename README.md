@@ -159,6 +159,11 @@ cd engine; uv run pytest
 cd app; pnpm test; pnpm e2e
 ```
 
+Extensiones: conectores MCP (Ajustes > Conectores, con catalogo y OAuth), skills
+(carpetas con `SKILL.md`) y plugins (`yarbis plugin install <carpeta|url-git>`).
+Yarbis tambien puede actuar como servidor MCP: `yarbis mcp-serve`. Ver
+`docs/adr/0005-mcp-skills-plugins.md`.
+
 La app de escritorio se publica con tags `app-vX.Y.Z[-alpha.N|-beta.N]` (workflow
 `app-release.yml`) y se actualiza sola por canales; ver `docs/adr/0002-empaquetado-tauri-python.md`.
 
