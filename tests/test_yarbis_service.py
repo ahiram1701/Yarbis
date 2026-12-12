@@ -527,5 +527,89 @@ class YarbisServiceTestCase(unittest.TestCase):
         self.assertEqual(settings["model"], "qwen3.5:0.8b")
 
 
+
+class UpdateCheckTests(unittest.TestCase):
+    def setUp(self):
+        import updater
+
+        self.updater = updater
+        self.saved = {}
+        latest = updater.ReleaseInfo("v0.2.0", "0.2.0", False, "https://example/r", "", "")
+        self.check = updater.UpdateCheck("0.1.0", "stable", latest, True, False)
+        patches = [
+            patch.object(yarbis_service.yarbis_instance, "is_default_instance", return_value=True),
+            patch.object(yarbis_service, "_acquire_named_slot", return_value=yarbis_service._NoopSlot()),
+            patch.object(updater, "check_for_update", return_value=self.check),
+            patch.object(updater, "load_status", return_value={}),
+            patch.object(updater, "save_status", side_effect=lambda data: self.saved.update(data)),
+            patch.object(updater, "is_git_checkout", return_value=True),
+            patch.object(yarbis_service, "send_notification", return_value=True),
+            patch.object(yarbis_service, "load_state", return_value={"messages": []}),
+        ]
+        for item in patches:
+            item.start()
+            self.addCleanup(item.stop)
+
+    def _settings(self, mode):
+        return patch.object(
+            self.updater,
+            "get_update_settings",
+            return_value={"mode": mode, "channel": "stable", "repo": "o/r", "interval_seconds": 3600},
+        )
+
+    def test_off_does_nothing(self):
+        with self._settings("off"), patch.object(self.updater, "check_for_update") as check:
+            self.assertEqual(yarbis_service.run_update_check(), "")
+        check.assert_not_called()
+
+    def test_non_default_instance_does_nothing(self):
+        with self._settings("on"), patch.object(
+            yarbis_service.yarbis_instance, "is_default_instance", return_value=False
+        ):
+            self.assertEqual(yarbis_service.run_update_check(), "")
+
+    def test_notify_mode_notifies_once_and_does_not_launch(self):
+        with self._settings("notify"), patch.object(self.updater, "launch_detached_update") as launch:
+            result = yarbis_service.run_update_check()
+        self.assertIn("v0.2.0", result)
+        yarbis_service.send_notification.assert_called_once()
+        launch.assert_not_called()
+        self.assertEqual(self.saved["notified_tag"], "v0.2.0")
+
+    def test_on_mode_launches_when_idle(self):
+        with self._settings("on"), patch.object(self.updater, "launch_detached_update", return_value=4242) as launch:
+            result = yarbis_service.run_update_check()
+        launch.assert_called_once_with("v0.2.0", "stable")
+        self.assertIn("4242", result)
+        self.assertEqual(self.saved["attempted_tag"], "v0.2.0")
+
+    def test_on_mode_postpones_with_pending_question(self):
+        state = {"messages": [], "awaiting_user_input": {"pending": True, "question": "?"}}
+        with self._settings("on"), patch.object(yarbis_service, "load_state", return_value=state), patch.object(
+            self.updater, "launch_detached_update"
+        ) as launch:
+            result = yarbis_service.run_update_check()
+        launch.assert_not_called()
+        self.assertIn("aplazada", result)
+
+    def test_on_mode_does_not_retry_recent_attempt(self):
+        status = {"attempted_tag": "v0.2.0", "attempted_at": yarbis_service._utc_now_iso()}
+        with self._settings("on"), patch.object(self.updater, "load_status", return_value=status), patch.object(
+            self.updater, "launch_detached_update"
+        ) as launch:
+            result = yarbis_service.run_update_check()
+        launch.assert_not_called()
+        self.assertIn("24h", result)
+
+    def test_on_mode_never_auto_jumps_major(self):
+        latest = self.updater.ReleaseInfo("v1.0.0", "1.0.0", False, "u", "", "")
+        major = self.updater.UpdateCheck("0.9.0", "stable", latest, True, True)
+        with self._settings("on"), patch.object(self.updater, "check_for_update", return_value=major), patch.object(
+            self.updater, "launch_detached_update"
+        ) as launch:
+            result = yarbis_service.run_update_check()
+        launch.assert_not_called()
+        self.assertIn("mayor", result)
+
 if __name__ == "__main__":
     unittest.main()

@@ -36,6 +36,7 @@ yarbis_instance.configure_from_argv()
 yarbis_instance.ensure_instance_registered()
 
 import activity
+import updater
 import yarbis_bus
 from service_manager import LOG_FILE, PID_FILE, RUNTIME_DIR, STOP_FILE
 from memory import (
@@ -60,6 +61,7 @@ from secrets_redaction import redact_secrets
 from notifications import (
     get_telegram_settings,
     notify_user_input_required,
+    send_notification,
     send_telegram_message,
 )
 from session import (
@@ -112,6 +114,13 @@ DEFAULT_EVOLUTION_MAX_RUNTIME_SECONDS = 180
 DEFAULT_EVOLUTION_CYCLES = 4
 _SELF_EVOLUTION_MUTEX_NAME = "Local\\YarbisSelfEvolution"
 SELF_EVOLUTION_TICK_PREFIX = SELF_EVOLUTION_TICK_BASE_MESSAGE.split(":", 1)[0] + ":"
+
+# Auto-actualizacion por GitHub Releases (updater.py). Solo la instancia por
+# defecto la gestiona: el checkout es compartido y update.ps1 reinicia el servicio.
+UPDATE_FIRST_CHECK_DELAY_SECONDS = 600
+UPDATE_RETRY_SECONDS = 3600
+UPDATE_ATTEMPT_COOLDOWN_SECONDS = 24 * 3600
+_UPDATE_MUTEX_NAME = "Local\\YarbisAutoUpdate"
 
 
 class _NoopSlot:
@@ -956,6 +965,88 @@ def run_self_evolution() -> str:
         slot.release()
 
 
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _recently_attempted(status: dict, tag: str) -> bool:
+    if status.get("attempted_tag") != tag:
+        return False
+    try:
+        attempted_at = datetime.fromisoformat(str(status.get("attempted_at", "")))
+    except ValueError:
+        return False
+    return (datetime.now(timezone.utc) - attempted_at).total_seconds() < UPDATE_ATTEMPT_COOLDOWN_SECONDS
+
+
+def _yarbis_is_idle() -> tuple[bool, str]:
+    state = load_state()
+    if has_pending_user_question(state):
+        return False, "hay una pregunta pendiente para el usuario"
+    if has_unanswered_user_message(state):
+        return False, "hay un mensaje del usuario sin responder"
+    return True, ""
+
+
+def run_update_check() -> str:
+    """Busca un release nuevo; notifica una vez por tag y, con mode=on, lo aplica.
+
+    Devuelve un texto para el log ("" si no hay nada que contar).
+    """
+    if not yarbis_instance.is_default_instance():
+        return ""
+    settings = updater.get_update_settings()
+    if settings["mode"] == "off":
+        return ""
+
+    slot = _acquire_named_slot(_UPDATE_MUTEX_NAME)
+    if slot is None:
+        return ""
+    try:
+        check = updater.check_for_update(channel=settings["channel"], repo=settings["repo"])
+        status = updater.load_status()
+        status.update(last_check=_utc_now_iso(), current=check.current, channel=check.channel)
+        if check.latest:
+            status["latest_tag"] = check.latest.tag
+        message = updater.describe_update(check)
+
+        if updater.should_notify(check, status):
+            try:
+                send_notification("Yarbis: nueva version disponible", message)
+            except Exception:
+                _log("Error notificando la actualizacion:\n" + traceback.format_exc())
+            status["notified_tag"] = check.latest.tag
+
+        can_apply, reason = updater.can_auto_apply(check, settings)
+        if not can_apply:
+            updater.save_status(status)
+            if check.update_available and settings["mode"] == "on":
+                return f"{message} No se aplica automaticamente: {reason}."
+            return message if check.update_available else ""
+
+        tag = check.latest.tag
+        if _recently_attempted(status, tag):
+            updater.save_status(status)
+            return f"Actualizacion a {tag} ya intentada hace menos de 24h; no se reintenta."
+
+        idle, busy_reason = _yarbis_is_idle()
+        if not idle:
+            updater.save_status(status)
+            return f"Actualizacion a {tag} aplazada: {busy_reason}."
+        try:
+            with session_operation_lock("Actualizacion", blocking=False):
+                pid = updater.launch_detached_update(tag, check.channel)
+        except SessionOperationBusy:
+            updater.save_status(status)
+            return f"Actualizacion a {tag} aplazada: hay una operacion en curso."
+        status.update(attempted_tag=tag, attempted_at=_utc_now_iso())
+        updater.save_status(status)
+        activity.emit_event("update_started", tag=tag, pid=pid)
+        return f"Actualizando Yarbis a {tag} (actualizador pid {pid}); el servicio se reiniciara."
+    finally:
+        slot.release()
+
+
 def run_service_loop(should_stop=None):
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     ignored_stop_mtime = _discard_startup_stop_file()
@@ -1011,6 +1102,8 @@ def run_service_loop(should_stop=None):
                 _log(recovered_output)
         except Exception:
             _log("Error recuperando respuesta pendiente:\n" + traceback.format_exc())
+
+        next_update_check_at = time.monotonic() + UPDATE_FIRST_CHECK_DELAY_SECONDS
 
         while True:
             if callable(should_stop):
@@ -1099,6 +1192,16 @@ def run_service_loop(should_stop=None):
                     next_evolution_at = time.monotonic() + evolution_settings["interval_seconds"]
             elif not evolution_settings["enabled"]:
                 next_evolution_at = now + evolution_settings["interval_seconds"]
+
+            if now >= next_update_check_at:
+                try:
+                    update_result = run_update_check()
+                    if update_result:
+                        _log(update_result)
+                    next_update_check_at = time.monotonic() + updater.get_update_settings()["interval_seconds"]
+                except Exception as exc:
+                    _log(f"No pude comprobar actualizaciones: {exc}")
+                    next_update_check_at = time.monotonic() + UPDATE_RETRY_SECONDS
 
             time.sleep(SERVICE_LOOP_SLEEP_SECONDS)
     except Exception:

@@ -1,0 +1,53 @@
+name: Release Please
+
+# CD automatico: cada push a main actualiza un PR de release (changelog +
+# version en pyproject.toml) a partir de los Conventional Commits
+# (feat:, fix:, feat!:, ...). Al hacer merge de ese PR, release-please crea el
+# tag vX.Y.Z y el GitHub Release, y este workflow llama a release.yml para
+# adjuntar los artefactos. Las instalaciones con auto-actualizacion lo recogen solas.
+#
+# Prereleases para el canal beta (no pasan por release-please):
+#   git tag v0.3.0-beta.1 && git push origin v0.3.0-beta.1
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR / tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          # Con un PAT (secreto RELEASE_PLEASE_TOKEN) el PR de release dispara CI;
+          # con el GITHUB_TOKEN por defecto funciona igual pero sin checks en ese PR.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    name: Publish release assets
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}

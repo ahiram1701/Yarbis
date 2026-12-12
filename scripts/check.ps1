@@ -88,6 +88,19 @@ function Restore-LocalStateAfterChecks {
 }
 
 function Invoke-ValidationChecks {
+    # Ruff viene en el extra [dev]; si no esta instalado (instalacion de usuario
+    # que solo tiene requirements.txt) se omite para no bloquear actualizaciones.
+    & $Python -m ruff --version *> $null
+    if ($LASTEXITCODE -eq 0) {
+        & $Python -m ruff check .
+        if ($LASTEXITCODE -ne 0) {
+            return $LASTEXITCODE
+        }
+    }
+    else {
+        Write-Host "Ruff no instalado; se omite el lint (pip install -e .[dev])."
+    }
+
     & $Python -m unittest discover -s tests
     if ($LASTEXITCODE -ne 0) {
         return $LASTEXITCODE
