@@ -1,6 +1,15 @@
+# Actualiza Yarbis en sitio.
+#   -Channel stable (por defecto): ultimo GitHub Release estable (tag vX.Y.Z).
+#   -Channel beta: incluye prereleases (vX.Y.Z-beta.N).
+#   -Channel branch: comportamiento anterior, punta de $Remote/$Branch.
+#   -Tag vX.Y.Z: fuerza un tag concreto (lo usa el servicio al auto-actualizarse).
+# Si los checks fallan tras actualizar, revierte al commit anterior.
 param(
     [string]$Remote = "origin",
     [string]$Branch = "main",
+    [ValidateSet("stable", "beta", "branch")]
+    [string]$Channel = "stable",
+    [string]$Tag = "",
     [switch]$SkipChecks,
     [switch]$RestartDesktop
 )
@@ -57,6 +66,9 @@ $stashConflict = $false
 $stashPopAttempted = $false
 $resolvedFetchSource = ""
 $resolvedFetchLabel = ""
+$targetTag = ""
+$rollbackCommit = ""
+$rolledBack = $false
 
 function Write-Step([string]$Message) {
     Write-Host ""
@@ -574,6 +586,56 @@ function Confirm-StatePreservedAfterUpdate {
     $script:stateGuardSummary = "preservado"
 }
 
+function Get-AnyPython {
+    if (Test-Path -LiteralPath $VenvPython) {
+        return $VenvPython
+    }
+    $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
+    if ($pythonCommand) {
+        return $pythonCommand.Source
+    }
+    throw "No encontre python (.venv ni PATH) para consultar los releases."
+}
+
+function Resolve-TargetTag {
+    if ($Channel -eq "branch") {
+        return ""
+    }
+    if ($Tag) {
+        if ($Tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
+            throw "Tag invalido: $Tag"
+        }
+        return $Tag
+    }
+    $python = Get-AnyPython
+    $updaterScript = Join-Path $RepoRoot "updater.py"
+    $result = Invoke-NativeCapture -FilePath $python -Arguments @($updaterScript, "latest-tag", "--channel", $Channel)
+    if ($result.ExitCode -ne 0) {
+        throw "No pude consultar los releases de GitHub.`n$($result.Output -join "`n")"
+    }
+    return (($result.Output | ForEach-Object { [string]$_ }) -join "").Trim()
+}
+
+function Invoke-RollbackAfterFailedUpdate {
+    if (-not $codeUpdated -or -not $rollbackCommit) {
+        return
+    }
+    Write-Host ""
+    Write-Host "Revirtiendo al commit anterior ($rollbackCommit)..." -ForegroundColor Yellow
+    try {
+        Invoke-CommandChecked "git" @("-C", $RepoRoot, "reset", "--hard", $rollbackCommit) "revertir codigo"
+        if (Test-Path -LiteralPath $VenvPython) {
+            Invoke-CommandChecked $VenvPython @("-m", "pip", "install", "-r", "requirements.txt") "reinstalar dependencias anteriores"
+        }
+        $script:codeUpdated = $false
+        $script:rolledBack = $true
+        Write-Host "Codigo revertido a $rollbackCommit."
+    }
+    catch {
+        Write-Warning "No pude revertir automaticamente: $($_.Exception.Message)"
+    }
+}
+
 function Ensure-Venv {
     if (Test-Path -LiteralPath $VenvPython) {
         return
@@ -622,8 +684,19 @@ try {
     }
     Invoke-GitOutput @("rev-parse", "--show-toplevel") "validar repo Git" | Out-Null
     $oldCommit = Invoke-GitOutput @("rev-parse", "--short", "HEAD") "leer commit actual"
+    $rollbackCommit = Invoke-GitOutput @("rev-parse", "HEAD") "leer commit actual completo"
     Resolve-UpdateSource
     Test-UpdateSource
+
+    if ($Channel -ne "branch") {
+        Write-Step "Buscando release nuevo (canal $Channel)"
+        $targetTag = Resolve-TargetTag
+        if (-not $targetTag) {
+            Write-Host "Yarbis ya esta en la ultima version del canal $Channel." -ForegroundColor Green
+            exit 0
+        }
+        Write-Host "Release objetivo: $targetTag"
+    }
 
     Write-Step "Leyendo estado del servicio y helper"
     $serviceInfo = Get-YarbisServiceInfo
@@ -650,10 +723,18 @@ try {
 
     Save-LocalChangesForUpdate
 
-    Write-Step "Trayendo cambios desde $resolvedFetchLabel/$Branch"
-    Invoke-CommandChecked "git" @("-C", $RepoRoot, "fetch", $resolvedFetchSource, $Branch) "git fetch"
-    $targetCommit = Invoke-GitOutput @("rev-parse", "--short", "FETCH_HEAD") "leer commit remoto"
-    Invoke-CommandChecked "git" @("-C", $RepoRoot, "merge", "--ff-only", "FETCH_HEAD") "fast-forward desde $Remote/$Branch"
+    if ($targetTag) {
+        Write-Step "Trayendo release $targetTag desde $resolvedFetchLabel"
+        Invoke-CommandChecked "git" @("-C", $RepoRoot, "fetch", "--force", $resolvedFetchSource, "refs/tags/${targetTag}:refs/tags/${targetTag}") "git fetch del tag"
+        $targetCommit = Invoke-GitOutput @("rev-parse", "--short", "$targetTag^{commit}") "leer commit del tag"
+        Invoke-CommandChecked "git" @("-C", $RepoRoot, "merge", "--ff-only", "$targetTag^{commit}") "fast-forward a $targetTag"
+    }
+    else {
+        Write-Step "Trayendo cambios desde $resolvedFetchLabel/$Branch"
+        Invoke-CommandChecked "git" @("-C", $RepoRoot, "fetch", $resolvedFetchSource, $Branch) "git fetch"
+        $targetCommit = Invoke-GitOutput @("rev-parse", "--short", "FETCH_HEAD") "leer commit remoto"
+        Invoke-CommandChecked "git" @("-C", $RepoRoot, "merge", "--ff-only", "FETCH_HEAD") "fast-forward desde $Remote/$Branch"
+    }
     $newCommit = Invoke-GitOutput @("rev-parse", "--short", "HEAD") "leer commit actualizado"
     $codeUpdated = $oldCommit -ne $newCommit
 
@@ -699,6 +780,9 @@ try {
     }
 
     Write-Step "Resumen"
+    if ($targetTag) {
+        Write-Host "Release:         $targetTag (canal $Channel)"
+    }
     Write-Host "Commit anterior: $oldCommit"
     Write-Host "Commit remoto:   $targetCommit"
     Write-Host "Commit actual:   $newCommit"
@@ -725,6 +809,12 @@ catch {
     Write-Host ""
     Write-Host "Actualizacion cancelada o fallida." -ForegroundColor Red
     Write-Host $_.Exception.Message
+
+    # Antes de restaurar el stash: el reset --hard solo es seguro mientras los
+    # cambios locales siguen guardados en el stash.
+    if (-not $stashPopAttempted) {
+        Invoke-RollbackAfterFailedUpdate
+    }
 
     if ($stashCreated -and -not $stashPopAttempted) {
         Write-Host ""

@@ -1,19 +1,28 @@
 name: Release
 
-# CD: al hacer push de un tag vX.Y.Z se corre CI completo y, si pasa, se publica
-# un GitHub Release con el codigo y el host del servicio compilado.
-#   git tag v0.2.0 && git push origin v0.2.0
-# Un tag con sufijo (v0.2.0-rc1) sale como pre-release.
+# Publica los artefactos de una version. Se dispara de dos formas:
+#  - release-please.yml lo llama (workflow_call) al hacer merge del PR de release;
+#    el GitHub Release ya existe y aqui solo se adjuntan los artefactos.
+#  - push manual de un tag (p. ej. prerelease del canal beta):
+#      git tag v0.3.0-beta.1 && git push origin v0.3.0-beta.1
+#    Un tag con sufijo (-beta.1, -rc1) sale como prerelease.
+# Siempre corre el CI completo antes de publicar.
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag de la release (vX.Y.Z)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -28,7 +37,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
 
     defaults:
@@ -38,6 +47,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -47,7 +58,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Check tag matches pyproject version
         run: python scripts/check_version.py "$env:TAG"
@@ -69,9 +80,17 @@ jobs:
           } | Set-Content -Encoding ascii dist\SHA256SUMS.txt
           Get-Content dist\SHA256SUMS.txt
 
-      - name: Create GitHub Release
+      - name: Create or update GitHub Release
         run: |
-          $flags = @("--generate-notes", "--title", "Yarbis $env:TAG")
-          if ($env:TAG -like "*-*") { $flags += "--prerelease" }
-          gh release create $env:TAG @flags dist\*.zip dist\SHA256SUMS.txt
+          $assets = @(Get-ChildItem dist\*.zip | ForEach-Object FullName) + "dist\SHA256SUMS.txt"
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # Creado por release-please: solo adjuntamos (o reemplazamos) artefactos.
+            gh release upload $env:TAG @assets --clobber
+          }
+          else {
+            $flags = @("--generate-notes", "--title", "Yarbis $env:TAG", "--verify-tag")
+            if ($env:TAG -like "*-*") { $flags += "--prerelease" }
+            gh release create $env:TAG @flags @assets
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

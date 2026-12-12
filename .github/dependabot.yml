@@ -1,7 +1,25 @@
 version: 2
 updates:
-  # Solo las actions de los workflows; las dependencias Python van fijadas a mano.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: ci
+
+  # Dependencias Python (requirements.txt / pyproject.toml). Un PR por semana
+  # agrupado para no inundar; CI decide si el bump es seguro.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      python-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # agent.py sobrescribe metodos privados de ollama.Client: se sube a mano
+      # (Yarbis 2.0 elimina esa dependencia del SDK).
+      - dependency-name: ollama

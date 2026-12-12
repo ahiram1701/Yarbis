@@ -92,14 +92,48 @@ Recomendado, desde la app: `Mantenimiento` -> `Actualizar Yarbis`. Confirma el
 cierre; espera la ventana externa de PowerShell (pedira administrador si el
 servicio SCM esta instalado); al terminar bien, Yarbis se reabre.
 
-Manual, en la carpeta del proyecto:
+Yarbis se actualiza **solo a versiones publicadas** (GitHub Releases), no a la
+punta de `main`. Manual, en la carpeta del proyecto:
 
 ```powershell
-.\scripts\update.ps1                       # usa origin/main, solo fast-forward
+.\scripts\update.ps1                       # ultimo release estable (solo fast-forward)
+.\scripts\update.ps1 -Channel beta         # incluye prereleases (vX.Y.Z-beta.N)
+.\scripts\update.ps1 -Tag v0.2.0           # un release concreto
+.\scripts\update.ps1 -Channel branch       # punta de origin/main (modo antiguo)
 .\scripts\update.ps1 -RestartDesktop       # y reabre la app (lo que usa el boton)
-.\scripts\update.ps1 -Remote origin -Branch main
 .\scripts\update.ps1 -SkipChecks           # omite checks (solo en emergencia)
 ```
+
+En Linux/macOS/Termux: `scripts/update.sh [--channel beta] [--tag vX.Y.Z]`.
+
+### Auto-actualizacion
+
+El servicio (instancia por defecto) consulta los releases cada 6 h, empezando
+10 minutos despues de arrancar:
+
+| Modo | Que hace |
+|---|---|
+| `notify` (por defecto) | Avisa una vez por version nueva (escritorio/ntfy/Telegram) |
+| `on` | Ademas la instala sola cuando Yarbis esta inactivo y reinicia el servicio |
+| `off` | No consulta nada |
+
+Se configura en `.yarbis_runtime/updates/config.json`:
+
+```json
+{ "mode": "on", "channel": "stable", "interval_hours": 6 }
+```
+
+o con las variables `YARBIS_AUTO_UPDATE` (`off`/`notify`/`on`) y
+`YARBIS_UPDATE_CHANNEL` (`stable`/`beta`). El estado de la ultima comprobacion
+queda en `.yarbis_runtime/updates/status.json`, y el log de cada actualizacion en
+`.yarbis_runtime/updates/update-*.log`. Comprobacion manual: `python updater.py check`.
+
+Salvaguardas:
+- nunca se actualiza con una operacion en curso, con una pregunta pendiente ni
+  con un mensaje del usuario sin responder;
+- si los checks fallan, revierte al commit anterior;
+- un tag que fallo no se reintenta en 24 h;
+- nunca salta de version mayor sola (p. ej. a Yarbis 2.0): solo avisa.
 
 El actualizador **protege tu memoria y configuracion**: respalda `state.json`
 antes de tocar codigo, mantiene fuera del stash `state.json`, `.yarbis_runtime/`,
@@ -114,8 +148,9 @@ permisos de administrador cuando el servicio SCM `Yarbis` esta instalado.
 ## Estructura del repositorio
 
 - Modulos Python del core, canales y herramientas (ver [docs/modulos.md](docs/modulos.md)).
-- `service_host/` — host .NET del servicio SCM (Windows).
-- `scripts/` — instalacion, actualizacion y checks (PowerShell).
+- `service_host/` — host .NET 10 del servicio SCM (Windows).
+- `scripts/` — instalacion, actualizacion (`update.ps1`/`update.sh`) y checks.
+- `updater.py` — auto-actualizacion por GitHub Releases.
 - `docs/` — toda la documentacion.
 - `tests/` — suite de pruebas (`python -m unittest discover -s tests`).
 - Archivos runtime **no versionados**: `state.json`, `.yarbis_runtime/`,
@@ -146,11 +181,19 @@ licencia para usarlo, copiarlo, modificarlo ni distribuirlo sin permiso escrito.
 Los tests se corren con `python -m unittest discover -s tests`
 y el lint con `ruff check .`.
 
-**CI/CD.** Cada PR y cada push a `main` corren Ruff y la suite en Windows y
-Linux, y compilan el host .NET (`.github/workflows/ci.yml`). Para publicar una
-version: sube `version` en `pyproject.toml`, haz merge a `main` y empuja un tag
-con el mismo numero (`git tag v0.2.0` y `git push origin v0.2.0`). El workflow
-`release.yml` vuelve a correr CI y, si pasa, crea un GitHub Release con el
-codigo, el host del servicio compilado y sus SHA256. Un tag con sufijo
-(`v0.2.0-rc1`) sale como pre-release. Ver [docs/arquitectura.md](docs/arquitectura.md)
-para entender el diseno antes de contribuir.
+**CI/CD.**
+- **CI:** cada PR y cada push a `main` corren Ruff y la suite en Windows y
+  Linux, y compilan el host .NET 10 (`.github/workflows/ci.yml`).
+- **Releases automaticas** (`release-please.yml`):
+  1. Los commits siguen [Conventional Commits](https://www.conventionalcommits.org/es/):
+     `feat:` sube la version minor, `fix:` la patch y `feat!:` marca un cambio incompatible.
+  2. Release Please mantiene un PR de release con el `CHANGELOG.md` y la nueva
+     `version` en `pyproject.toml`.
+  3. Al hacer merge de ese PR se crean el tag y el GitHub Release. Despues
+     `release.yml` vuelve a correr CI y adjunta el codigo, el host del servicio
+     compilado y sus SHA256.
+  4. Las instalaciones con auto-actualizacion lo recogen solas.
+- **Prereleases del canal beta:** se publican a mano con un tag
+  (`git tag v0.3.0-beta.1` y `git push origin v0.3.0-beta.1`).
+
+Ver [docs/arquitectura.md](docs/arquitectura.md) para entender el diseno antes de contribuir.
