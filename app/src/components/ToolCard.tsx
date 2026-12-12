@@ -1,4 +1,4 @@
-import { ChevronRight, Loader2, Wrench, XCircle } from "lucide-react";
+import { ChevronRight, FileCode, Loader2, Wrench, XCircle } from "lucide-react";
 import { useState } from "react";
 import type { ToolCallView } from "../lib/chat-state";
 
@@ -8,8 +8,38 @@ function summary(input: Record<string, unknown>): string {
   return text.length > 80 ? `${text.slice(0, 79)}…` : text;
 }
 
-export function ToolCard({ tool }: { tool: ToolCallView }) {
+function artifactRef(tool: ToolCallView): { id: string; title: string; version: number } | null {
+  if (tool.name !== "artifact" || tool.isError || !tool.output) return null;
+  try {
+    const parsed = JSON.parse(tool.output) as { id?: unknown; title?: unknown; version?: unknown };
+    if (typeof parsed.id !== "string") return null;
+    return { id: parsed.id, title: String(parsed.title ?? "Artefacto"), version: Number(parsed.version ?? 1) };
+  } catch {
+    return null;
+  }
+}
+
+export function ToolCard({ tool, onOpenArtifact }: { tool: ToolCallView; onOpenArtifact?: (id: string) => void }) {
   const [open, setOpen] = useState(false);
+  const ref = artifactRef(tool);
+  if (onOpenArtifact && (ref || (tool.name === "artifact" && tool.status === "running"))) {
+    const title = ref?.title ?? String(tool.input.title ?? "Artefacto");
+    return (
+      <button
+        type="button"
+        data-testid="artifact-card"
+        disabled={!ref}
+        onClick={() => ref && onOpenArtifact(ref.id)}
+        className="my-2 flex w-full max-w-sm items-center gap-3 rounded-lg border border-border bg-panel px-3 py-2 text-left text-sm hover:bg-hover"
+      >
+        {ref ? <FileCode className="size-5 text-accent" /> : <Loader2 className="size-5 animate-spin text-muted" />}
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-medium">{title}</span>
+          <span className="text-xs text-muted">{ref ? `Artefacto · version ${ref.version}` : "Escribiendo…"}</span>
+        </span>
+      </button>
+    );
+  }
   return (
     <div className="my-2 rounded-lg border border-border bg-panel text-sm" data-testid="tool-card">
       <button

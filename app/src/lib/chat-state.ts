@@ -45,6 +45,8 @@ export interface ChatState {
   draft: number | null;
   permissions: PermissionRequested[];
   usage: { input: number; output: number };
+  /** Ultimo artefacto creado o cambiado en esta sesion (para abrir el panel). */
+  artifact?: { id: string; version: number };
 }
 
 export const emptyChat: ChatState = { items: [], runId: null, draft: null, permissions: [], usage: { input: 0, output: 0 } };
@@ -156,6 +158,8 @@ export function applyEvent(state: ChatState, event: RunEvent): ChatState {
         d.agents = agents;
       });
     }
+    case "artifact.updated":
+      return { ...state, artifact: { id: event.artifact_id, version: event.version } };
     case "permission.requested":
       return { ...state, permissions: [...state.permissions, event] };
     case "permission.resolved":

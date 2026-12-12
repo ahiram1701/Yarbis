@@ -2,6 +2,7 @@
 
 from yarbis.tools.base import ToolDefinition, ToolRegistry
 from yarbis.tools.builtin.agents import list_agents, spawn_agent, wait_agents
+from yarbis.tools.builtin.artifacts import artifact
 from yarbis.tools.builtin.forge import forge_list, forge_propose_tool
 from yarbis.tools.builtin.fs import edit_file, glob_files, grep, list_dir, read_file, write_file
 from yarbis.tools.builtin.git import git, git_commit
@@ -32,6 +33,7 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     forge_list,
     use_skill,
     project_search,
+    artifact,
 )
 
 

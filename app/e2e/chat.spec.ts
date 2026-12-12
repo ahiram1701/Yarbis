@@ -187,3 +187,37 @@ test("adjuntar un documento y trabajar dentro de un proyecto", async ({ page }) 
   await page.getByRole("button", { name: "Todas las conversaciones" }).click();
   await expect(page.getByRole("navigation", { name: "Conversaciones" })).toContainText("resume esto");
 });
+
+test("crear artefactos html, react y markdown y verlos en el panel", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversacion" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+
+  await box.fill("artefacto html");
+  await box.press("Enter");
+  const panel = page.getByRole("complementary", { name: "Artefacto" });
+  await expect(panel.getByRole("heading", { name: "Saludo" })).toBeVisible();
+  await expect(page.frameLocator('[data-testid="artifact-frame"]').locator("#t")).toHaveText("Hola desde un artefacto");
+  await panel.getByRole("button", { name: "Codigo" }).click();
+  await expect(panel.getByTestId("artifact-code")).toContainText("<h1 id='t'>");
+
+  await box.fill("artefacto react");
+  await box.press("Enter");
+  await expect(panel.getByRole("heading", { name: "Contador" })).toBeVisible();
+  await panel.getByRole("button", { name: "Vista" }).click();
+  const counter = page.frameLocator('[data-testid="artifact-frame"]').getByRole("button");
+  await expect(counter).toHaveText("Pulsado 0 veces", { timeout: 15000 });
+  await counter.click();
+  await expect(counter).toHaveText("Pulsado 1 veces");
+
+  await box.fill("artefacto markdown");
+  await box.press("Enter");
+  await expect(panel.getByRole("heading", { name: "Notas", level: 2 })).toBeVisible();
+  await expect(panel.getByRole("listitem").first()).toHaveText("uno");
+
+  await panel.getByRole("button", { name: "Cerrar artefacto" }).click();
+  await expect(panel).toBeHidden();
+  await page.getByTestId("artifact-card").filter({ hasText: "Saludo" }).click();
+  await expect(panel.getByRole("heading", { name: "Saludo" })).toBeVisible();
+});

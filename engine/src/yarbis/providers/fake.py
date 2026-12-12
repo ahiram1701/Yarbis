@@ -46,6 +46,28 @@ class FakeProvider:
         return [PTextDelta(text="(fin del guion)")]
 
 
+DEMO_ARTIFACTS = {
+    "html": {
+        "kind": "html",
+        "title": "Saludo",
+        "content": "<!DOCTYPE html><html><body><h1 id='t'>Hola desde un artefacto</h1></body></html>",
+    },
+    "react": {
+        "kind": "react",
+        "title": "Contador",
+        "content": (
+            'import { useState } from "react";\n\n'
+            "export default function Contador() {\n"
+            "  const [n, setN] = useState(0);\n"
+            "  return <button onClick={() => setN(n + 1)}>Pulsado {n} veces</button>;\n"
+            "}\n"
+        ),
+    },
+    "markdown": {"kind": "markdown", "title": "Notas", "content": "# Notas\n\n- uno\n- dos\n"},
+}
+
+DEMO_IDS = ("demo-agent", "demo-forge", "demo-shout", "demo-artifact")
+
 DEMO_FORGE = {
     "name": "shout",
     "description": "Pasa un texto a mayusculas",
@@ -60,6 +82,7 @@ def demo_script(request: ModelRequest) -> Turn:
 
     - "escribe <texto>": pide `write_file` de nota.txt (dispara un permiso en modo ask).
     - "delega <tarea>": lanza un subagente explorer que responde con la tarea.
+    - "artefacto html|react|markdown": crea un artefacto de ejemplo.
     - "forja": propone la herramienta `shout`; "grita <texto>": la usa (si esta aprobada).
     - tras un resultado de herramienta: "Hecho." / "No pude: ...".
     - cualquier otra cosa: eco en varios deltas, con algo de markdown.
@@ -67,7 +90,7 @@ def demo_script(request: ModelRequest) -> Turn:
     last = request.messages[-1]
     if "subagente" in request.system:  # dentro de un subagente
         return [PTextDelta(text=f"Subagente informa: {request.messages[0].text}")]
-    if last.tool_results and last.tool_results[0].tool_use_id in ("demo-agent", "demo-forge", "demo-shout"):
+    if last.tool_results and last.tool_results[0].tool_use_id.startswith(DEMO_IDS):
         return [PTextDelta(text=f"Resultado: {last.tool_results[0].content}")]
     if last.tool_results:
         result = last.tool_results[0]
@@ -84,6 +107,9 @@ def demo_script(request: ModelRequest) -> Turn:
     if text.lower().startswith("delega "):
         args = {"task": text[7:], "agent_type": "explorer"}
         return [PToolCall(id="demo-agent", name="spawn_agent", input=args)]
+    if text.lower().startswith("artefacto ") and text[10:].strip() in DEMO_ARTIFACTS:
+        args = {"command": "create", **DEMO_ARTIFACTS[text[10:].strip()]}
+        return [PToolCall(id=f"demo-artifact-{len(request.messages)}", name="artifact", input=args)]
     if text.lower() == "forja":
         return [PToolCall(id="demo-forge", name="forge_propose_tool", input=DEMO_FORGE)]
     if text.lower().startswith("grita "):

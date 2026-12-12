@@ -45,7 +45,14 @@ from yarbis.plugins import PluginError, PluginInfo
 from yarbis.providers.factory import list_models
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
-from yarbis.storage import AttachmentInfo, ConversationInfo, MemoryEntry, ProjectInfo
+from yarbis.storage import (
+    ArtifactDetail,
+    ArtifactInfo,
+    AttachmentInfo,
+    ConversationInfo,
+    MemoryEntry,
+    ProjectInfo,
+)
 
 SSE_KEEPALIVE_SECONDS = 15.0
 
@@ -331,6 +338,20 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
         if not await runtime.store.delete_memory(memory_id):
             raise HTTPException(404, "Recuerdo no encontrado")
         return Response(status_code=204)
+
+    # -------------------------------------------------------------- artefactos
+
+    @app.get("/api/conversations/{conversation_id}/artifacts")
+    async def list_artifacts(conversation_id: str) -> list[ArtifactInfo]:
+        await require_conversation(conversation_id)
+        return await runtime.store.list_artifacts(conversation_id)
+
+    @app.get("/api/artifacts/{artifact_id}")
+    async def get_artifact(artifact_id: str, version: int | None = None) -> ArtifactDetail:
+        found = await runtime.store.get_artifact(artifact_id, version)
+        if found is None:
+            raise HTTPException(404, "Artefacto no encontrado")
+        return found
 
     # ---------------------------------------------------- adjuntos y proyectos
 
