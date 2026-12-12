@@ -39,6 +39,7 @@ async def serve(
         overrides.provider = FakeProvider(demo_script, delay=0.02)
         overrides.model = "fake"
     runtime = await Runtime.create(home, overrides=overrides)
+    await runtime.start_background()
     token = token or new_token()
     app = create_app(runtime, token=token, allowed_origins=[*DEFAULT_ORIGINS, *(extra_origins or [])])
     sock = bind_socket(port)

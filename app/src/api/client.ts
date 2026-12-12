@@ -9,6 +9,9 @@ import {
   type FileChange,
   type Health,
   type ArtifactDetail,
+  type NotificationInfo,
+  type ScheduledTaskStatus,
+  type TelegramStatus,
   type ArtifactInfo,
   type AttachmentInfo,
   type CatalogEntry,
@@ -111,6 +114,13 @@ export class ApiClient {
     }
     return (await response.json()) as AttachmentInfo;
   }
+  listNotifications = () => this.request<NotificationInfo[]>("GET", "/api/notifications");
+  readNotifications = (ids?: number[]) => this.request<void>("POST", "/api/notifications/read", { ids: ids ?? null });
+  proactiveStatus = () => this.request<ScheduledTaskStatus[]>("GET", "/api/proactive");
+  runTask = (id: string) => this.request<{ run_id: string }>("POST", `/api/proactive/${id}/run`);
+  telegramStatus = () => this.request<TelegramStatus>("GET", "/api/telegram");
+  telegramPairing = () => this.request<{ code: string; expires_in: number }>("POST", "/api/telegram/pairing");
+  telegramUnpair = () => this.request<void>("DELETE", "/api/telegram/pairing");
   listArtifacts = (conversationId: string) =>
     this.request<ArtifactInfo[]>("GET", `/api/conversations/${conversationId}/artifacts`);
   getArtifact = (id: string, version?: number) =>

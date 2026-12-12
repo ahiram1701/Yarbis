@@ -230,6 +230,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Notifications */
+        get: operations["list_notifications_api_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Notifications */
+        post: operations["read_notifications_api_notifications_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proactive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proactive Status */
+        get: operations["proactive_status_api_proactive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proactive/{task_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Task Now */
+        post: operations["run_task_now_api_proactive__task_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Telegram Status */
+        get: operations["telegram_status_api_telegram_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Telegram Pairing */
+        post: operations["telegram_pairing_api_telegram_pairing_post"];
+        /** Telegram Unpair */
+        delete: operations["telegram_unpair_api_telegram_pairing_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memories": {
         parameters: {
             query?: never;
@@ -1129,6 +1232,42 @@ export interface components {
             /** Id */
             id: string;
         };
+        /** NotificationInfo */
+        NotificationInfo: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Body */
+            body: string;
+            /** Conversation Id */
+            conversation_id: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Request Id */
+            request_id: string | null;
+            /** Read */
+            read: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** NotificationsRead */
+        NotificationsRead: {
+            /** Ids */
+            ids?: number[] | null;
+        };
+        /** PairingCode */
+        PairingCode: {
+            /** Code */
+            code: string;
+            /** Expires In */
+            expires_in: number;
+        };
         /** PermissionDecision */
         PermissionDecision: {
             /** Allowed */
@@ -1231,6 +1370,33 @@ export interface components {
              * @default false
              */
             replace: boolean;
+        };
+        /** ProactiveSettings */
+        ProactiveSettings: {
+            /** Tasks */
+            tasks?: components["schemas"]["ScheduledTask"][];
+            /**
+             * Max Runs Per Day
+             * @default 24
+             */
+            max_runs_per_day: number;
+            /**
+             * Approval Hours
+             * @description Espera de una accion aparcada
+             * @default 12
+             */
+            approval_hours: number;
+            /**
+             * Quiet Start
+             * @description HH:MM sin avisos sonoros
+             * @default
+             */
+            quiet_start: string;
+            /**
+             * Quiet End
+             * @default
+             */
+            quiet_end: string;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -1370,6 +1536,47 @@ export interface components {
             /** Model */
             model: string;
         };
+        /**
+         * ScheduledTask
+         * @description Tarea que Yarbis ejecuta solo, en modo proactivo, segun una expresion cron.
+         */
+        ScheduledTask: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Schedule
+             * @description Cron de 5 campos, hora local: '0 8 * * 1-5'
+             */
+            schedule: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /** ScheduledTaskStatus */
+        ScheduledTaskStatus: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Schedule */
+            schedule: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Valid */
+            valid: boolean;
+            /** Next Run */
+            next_run?: string | null;
+            /** Last Run */
+            last_run?: string | null;
+            /** Conversation Id */
+            conversation_id?: string | null;
+        };
         /** SecretStatus */
         SecretStatus: {
             /** Name */
@@ -1423,6 +1630,8 @@ export interface components {
             /** Disabled Skills */
             disabled_skills?: string[];
             memory?: components["schemas"]["MemorySettings"];
+            proactive?: components["schemas"]["ProactiveSettings"];
+            telegram?: components["schemas"]["TelegramSettings"];
         };
         /** SettingsView */
         SettingsView: {
@@ -1459,6 +1668,30 @@ export interface components {
             event: {
                 [key: string]: unknown;
             };
+        };
+        /** TelegramSettings */
+        TelegramSettings: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Chat Id
+             * @description Chat emparejado (solo ese puede hablar con Yarbis)
+             */
+            chat_id?: number | null;
+        };
+        /** TelegramStatus */
+        TelegramStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /** Token Set */
+            token_set: boolean;
+            /** Running */
+            running: boolean;
+            /** Paired */
+            paired: boolean;
         };
         /** TextBlock */
         TextBlock: {
@@ -2176,6 +2409,177 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_notifications_api_notifications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_notifications_api_notifications_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationsRead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proactive_status_api_proactive_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskStatus"][];
+                };
+            };
+        };
+    };
+    run_task_now_api_proactive__task_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    telegram_status_api_telegram_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramStatus"];
+                };
+            };
+        };
+    };
+    telegram_pairing_api_telegram_pairing_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingCode"];
+                };
+            };
+        };
+    };
+    telegram_unpair_api_telegram_pairing_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

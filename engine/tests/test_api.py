@@ -159,7 +159,11 @@ class TestSettings:
     async def test_settings_roundtrip_and_secrets(self, client_for):
         client = await client_for()
         view = (await client.get("/api/settings", headers=AUTH)).json()
-        assert {s["name"] for s in view["secrets"]} == {"ollama-cloud-api-key", "puter-worker-secret"}
+        assert {s["name"] for s in view["secrets"]} == {
+            "ollama-cloud-api-key",
+            "puter-worker-secret",
+            "telegram-bot-token",
+        }
         assert not any(s["configured"] for s in view["secrets"])
 
         settings = view["settings"]

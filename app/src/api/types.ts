@@ -20,9 +20,12 @@ export type ToolUseBlock = S["ToolUseBlock"];
 export type ToolResultBlock = S["ToolResultBlock"];
 export type ProviderSettings = Out<S["ProviderSettings"]>;
 export type PermissionSettings = Out<S["PermissionSettings"]>;
-export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions"> & {
+export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "proactive" | "telegram" | "memory"> & {
   providers: ProviderSettings[];
   permissions: PermissionSettings;
+  proactive: Omit<Out<S["ProactiveSettings"]>, "tasks"> & { tasks: Out<S["ScheduledTask"]>[] };
+  telegram: Out<S["TelegramSettings"]>;
+  memory: Out<S["MemorySettings"]>;
 };
 export type SettingsView = { settings: Settings; secrets: S["SecretStatus"][] };
 export type ToolInfo = S["ToolInfo"];
@@ -36,6 +39,10 @@ export type CatalogEntry = Out<S["CatalogEntry"]>;
 export type SkillInfo = S["SkillInfo"];
 export type AttachmentInfo = Out<S["AttachmentInfo"]>;
 export type ArtifactInfo = Out<S["ArtifactInfo"]>;
+export type NotificationInfo = Out<S["NotificationInfo"]>;
+export type ScheduledTask = Out<S["ScheduledTask"]>;
+export type ScheduledTaskStatus = Out<S["ScheduledTaskStatus"]>;
+export type TelegramStatus = Out<S["TelegramStatus"]>;
 export type ArtifactDetail = Out<S["ArtifactDetail"]>;
 export type ProjectInfo = Omit<Out<S["ProjectInfo"]>, "files"> & { files: AttachmentInfo[] };
 export type PluginInfo = Out<S["PluginInfo"]>;

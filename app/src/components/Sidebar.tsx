@@ -1,5 +1,7 @@
 import { Folder, FolderPlus, MessageSquarePlus, Pencil, Settings, Trash2 } from "lucide-react";
+import type { ApiClient } from "../api/client";
 import type { ConversationInfo, ProjectInfo } from "../api/types";
+import { NotificationsButton } from "./NotificationsButton";
 
 export function Sidebar({
   conversations,
@@ -8,12 +10,14 @@ export function Sidebar({
   onNew,
   onDelete,
   onSettings,
+  api,
   projects,
   project,
   onProject,
   onNewProject,
   onEditProject,
 }: {
+  api: ApiClient;
   projects: ProjectInfo[];
   project: string | null;
   onProject: (id: string | null) => void;
@@ -30,9 +34,12 @@ export function Sidebar({
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-sidebar">
       <div className="flex items-center justify-between px-4 py-3">
         <span className="text-lg font-semibold">Yarbis</span>
-        <button type="button" aria-label="Crear conversacion" className="btn-icon" onClick={onNew}>
-          <MessageSquarePlus className="size-5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <NotificationsButton api={api} onOpen={onSelect} />
+          <button type="button" aria-label="Crear conversacion" className="btn-icon" onClick={onNew}>
+            <MessageSquarePlus className="size-5" />
+          </button>
+        </div>
       </div>
       <div className="px-2 pb-2">
         <div className="flex items-center justify-between px-2 py-1 text-xs uppercase tracking-wide text-muted">

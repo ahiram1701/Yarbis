@@ -35,6 +35,8 @@ class ConversationStore(Protocol):
 
 
 RunnerFactory = Callable[[str, Approver], Awaitable[tuple[AgentRunner, ToolContext]]]
+# Escucha todos los eventos de todas las ejecuciones (notificaciones, Telegram...).
+RunListener = Callable[["RunState", Event], Awaitable[None]]
 
 
 class ConversationBusyError(RuntimeError):
@@ -58,6 +60,7 @@ class RunState:
     )
     task: asyncio.Task[None] | None = None
     status: str = "running"
+    approval_timeout: float | None = None  # segundos; al vencer, el permiso se deniega
 
     @property
     def finished(self) -> bool:
@@ -71,6 +74,7 @@ class RunManager:
         self._runs: dict[str, RunState] = {}
         self._active: dict[str, str] = {}  # conversation_id -> run_id
         self._keep_finished = keep_finished
+        self.listeners: list[RunListener] = []
 
     # ------------------------------------------------------------------ consulta
 
@@ -90,11 +94,13 @@ class RunManager:
 
     # --------------------------------------------------------------- operaciones
 
-    async def start(self, conversation_id: str, message: Message) -> str:
+    async def start(
+        self, conversation_id: str, message: Message, *, approval_timeout: float | None = None
+    ) -> str:
         if conversation_id in self._active:
             raise ConversationBusyError(f"La conversacion {conversation_id} ya tiene una ejecucion en curso.")
         run_id = uuid.uuid4().hex
-        state = RunState(run_id=run_id, conversation_id=conversation_id)
+        state = RunState(run_id=run_id, conversation_id=conversation_id, approval_timeout=approval_timeout)
         self._runs[run_id] = state
         self._active[conversation_id] = run_id
         history = await self._store.load_messages(conversation_id)
@@ -117,7 +123,7 @@ class RunManager:
         self, run_id: str, request_id: str, *, allowed: bool, remember: bool = False
     ) -> bool:
         state = self.get(run_id)
-        future = state.pending.pop(request_id, None)
+        future = state.pending.get(request_id)  # lo retira el aprobador al terminar
         if future is None or future.done():
             return False
         future.set_result(PermissionAnswer(allowed=allowed, remember=remember))
@@ -125,7 +131,7 @@ class RunManager:
 
     def pending_permissions(self, run_id: str) -> list[PermissionRequested]:
         state = self.get(run_id)
-        open_ids = set(state.pending)
+        open_ids = {key for key, future in state.pending.items() if not future.done()}
         return [e for _, e in state.events if isinstance(e, PermissionRequested) and e.request_id in open_ids]
 
     async def subscribe(self, run_id: str, after: int = 0) -> AsyncIterator[tuple[int, Event]]:
@@ -164,22 +170,40 @@ class RunManager:
     # ------------------------------------------------------------------- interno
 
     async def _emit(self, state: RunState, event: Event) -> None:
+        if event.type in TERMINAL_EVENT_TYPES and self._active.get(state.conversation_id) == state.run_id:
+            # Libera la conversacion antes de avisar: quien reaccione al final puede seguir.
+            del self._active[state.conversation_id]
+        if isinstance(event, PermissionRequested):
+            # Pendiente antes de avisar: un cliente rapido ya puede resolverlo.
+            state.pending.setdefault(event.request_id, asyncio.get_running_loop().create_future())
         seq = len(state.events) + 1
         state.events.append((seq, event))
         for queue in list(state.subscribers):
             queue.put_nowait((seq, event))
         if isinstance(event, MessageCompleted):
             await self._store.append_message(state.conversation_id, event.message, state.run_id)
+        for listener in list(self.listeners):
+            try:
+                await listener(state, event)
+            except Exception:
+                log.exception("Fallo un oyente de eventos")
 
     async def _drive(self, state: RunState, history: list[Message]) -> None:
         async def emit(event: Event) -> None:
             await self._emit(state, event)
 
         async def approver(request: PermissionRequested) -> PermissionAnswer:
-            future: asyncio.Future[PermissionAnswer] = asyncio.get_running_loop().create_future()
-            state.pending[request.request_id] = future
+            future = state.pending.get(request.request_id)
+            if future is None:
+                future = asyncio.get_running_loop().create_future()
+                state.pending[request.request_id] = future
             try:
-                return await future
+                if state.approval_timeout is None:
+                    return await future
+                try:
+                    return await asyncio.wait_for(asyncio.shield(future), state.approval_timeout)
+                except TimeoutError:
+                    return PermissionAnswer(allowed=False)
             finally:
                 state.pending.pop(request.request_id, None)
 

@@ -84,6 +84,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         onNew={() => void newConversation()}
         onDelete={(id) => void remove(id)}
         onSettings={() => setShowSettings(true)}
+        api={api}
         projects={projects}
         project={project}
         onProject={(id) => {

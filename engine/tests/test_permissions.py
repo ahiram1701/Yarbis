@@ -45,7 +45,7 @@ class TestPolicy:
             (Mode.AUTO, Risk.EXECUTE, True, "allow"),
             (Mode.AUTO, Risk.EXTERNAL, True, "ask"),
             (Mode.AUTO, Risk.CRITICAL, True, "ask"),
-            (Mode.PROACTIVE, Risk.WRITE, True, "deny"),
+            (Mode.PROACTIVE, Risk.WRITE, True, "ask"),
         ],
     )
     def test_mode_defaults(self, mode, risk, inside, expected):

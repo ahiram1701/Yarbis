@@ -96,6 +96,31 @@ class MemorySettings(BaseModel):
     embedding_model: str = Field(default="", description="p. ej. nomic-embed-text; vacio = solo palabras")
 
 
+class ScheduledTask(BaseModel):
+    """Tarea que Yarbis ejecuta solo, en modo proactivo, segun una expresion cron."""
+
+    id: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
+    name: str = Field(min_length=1, max_length=80)
+    prompt: str = Field(min_length=1)
+    schedule: str = Field(description="Cron de 5 campos, hora local: '0 8 * * 1-5'")
+    enabled: bool = True
+
+
+class ProactiveSettings(BaseModel):
+    tasks: list[ScheduledTask] = Field(default_factory=list[ScheduledTask])
+    max_runs_per_day: int = Field(default=24, ge=0, le=500)
+    approval_hours: float = Field(default=12, gt=0, le=168, description="Espera de una accion aparcada")
+    quiet_start: str = Field(default="", pattern=r"^$|^\d{2}:\d{2}$", description="HH:MM sin avisos sonoros")
+    quiet_end: str = Field(default="", pattern=r"^$|^\d{2}:\d{2}$")
+
+
+class TelegramSettings(BaseModel):
+    enabled: bool = False
+    chat_id: int | None = Field(
+        default=None, description="Chat emparejado (solo ese puede hablar con Yarbis)"
+    )
+
+
 class Settings(BaseModel):
     providers: list[ProviderSettings] = Field(default_factory=default_providers)
     default_provider: str = "ollama"
@@ -108,6 +133,8 @@ class Settings(BaseModel):
     disabled_plugins: list[str] = Field(default_factory=list[str])
     disabled_skills: list[str] = Field(default_factory=list[str])
     memory: MemorySettings = Field(default_factory=MemorySettings)
+    proactive: ProactiveSettings = Field(default_factory=ProactiveSettings)
+    telegram: TelegramSettings = Field(default_factory=TelegramSettings)
 
     def provider(self, provider_id: str | None = None) -> ProviderSettings:
         wanted = provider_id or self.default_provider

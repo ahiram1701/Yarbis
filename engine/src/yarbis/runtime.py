@@ -21,6 +21,7 @@ from yarbis.attachments import (
     guess_media_type,
 )
 from yarbis.browser import BrowserManager
+from yarbis.channels.telegram import TOKEN_SECRET, TelegramChannel
 from yarbis.checkpoints import CheckpointStore
 from yarbis.computer import ComputerController
 from yarbis.config import McpServerConfig, Settings, yarbis_home
@@ -33,6 +34,7 @@ from yarbis.mcp import McpManager
 from yarbis.memory import Embedder, MemoryIndex, OpenAICompatEmbedder
 from yarbis.permissions import Mode, PermissionPolicy, WorkspaceGuard
 from yarbis.plugins import PluginStore
+from yarbis.proactive import Notifier, Scheduler
 from yarbis.providers.base import ModelProvider
 from yarbis.providers.factory import build_provider
 from yarbis.secrets import KeyringSecretStore, SecretStore
@@ -74,6 +76,10 @@ class Runtime:
     memory: MemoryIndex = field(init=False)
     browser: BrowserManager = field(init=False)
     computer: ComputerController = field(init=False)
+    notifier: Notifier = field(init=False)
+    scheduler: Scheduler = field(init=False)
+    telegram: TelegramChannel | None = field(init=False, default=None)
+    background: bool = field(init=False, default=False)
     _embedder_cache: tuple[tuple[str, str], Embedder] | None = field(init=False, default=None)
     extensions: bool = True  # False: no conecta servidores MCP (p. ej. en mcp-serve)
 
@@ -87,6 +93,9 @@ class Runtime:
         self.memory = MemoryIndex(self.store, self.embedder)
         self.browser = BrowserManager(self.home / "browser-profile")
         self.computer = ComputerController()
+        self.notifier = Notifier(self)
+        self.scheduler = Scheduler(self)
+        self.runs.listeners.append(self.notifier.on_event)
 
     def embedder(self) -> Embedder | None:
         """Modelo de embeddings de los ajustes (None = memoria solo por palabras)."""
@@ -177,8 +186,35 @@ class Runtime:
             self.settings = settings
         await self.store.set_setting(SETTINGS_KEY, self.settings.model_dump(mode="json"))
         await self.apply_extensions()
+        self.scheduler.reschedule()
+        if self.background:
+            await self.apply_telegram()
+
+    async def start_background(self) -> None:
+        """Planificador y Telegram: solo en `yarbis serve` (no en la CLI ni en los tests)."""
+        self.background = True
+        self.scheduler.start()
+        await self.apply_telegram()
+
+    async def apply_telegram(self, client: object | None = None) -> None:
+        token = self.secrets.get(TOKEN_SECRET)
+        wanted = self.settings.telegram.enabled and bool(token)
+        if wanted and self.telegram is None and token:
+            channel = TelegramChannel(self, token, client=client)  # type: ignore[arg-type]
+            self.telegram = channel
+            self.notifier.sinks.append(channel.deliver)
+            self.runs.listeners.append(channel.on_event)
+            channel.start()
+        elif not wanted and self.telegram is not None:
+            channel, self.telegram = self.telegram, None
+            self.notifier.sinks.remove(channel.deliver)
+            self.runs.listeners.remove(channel.on_event)
+            await channel.stop()
 
     async def close(self) -> None:
+        await self.scheduler.stop()
+        if self.telegram is not None:
+            await self.telegram.stop()
         await self.browser.close()
         await self.mcp.close()
         await self.store.close()
