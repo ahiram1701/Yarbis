@@ -8,7 +8,7 @@ import json
 from collections.abc import AsyncIterator, Iterable
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi import FastAPI, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
@@ -22,6 +22,9 @@ from yarbis.api.schemas import (
     ModelInfo,
     PermissionDecision,
     PluginInstall,
+    ProjectCreate,
+    ProjectFileAdd,
+    ProjectPatch,
     RunRef,
     SecretStatus,
     SecretValue,
@@ -31,10 +34,10 @@ from yarbis.api.schemas import (
     ToolInfo,
 )
 from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware
+from yarbis.attachments import IMAGE_TYPES, MAX_UPLOAD_BYTES, AttachmentError
 from yarbis.checkpoints import CheckpointError, FileChange
 from yarbis.config import Settings
 from yarbis.core.events import Event
-from yarbis.core.messages import Message
 from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
 from yarbis.forge import ForgedVersion, ForgeError, describe_backend
 from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
@@ -42,7 +45,7 @@ from yarbis.plugins import PluginError, PluginInfo
 from yarbis.providers.factory import list_models
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
-from yarbis.storage import ConversationInfo, MemoryEntry
+from yarbis.storage import AttachmentInfo, ConversationInfo, MemoryEntry, ProjectInfo
 
 SSE_KEEPALIVE_SECONDS = 15.0
 
@@ -152,8 +155,13 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
     # ---------------------------------------------------------- conversaciones
 
     @app.get("/api/conversations")
-    async def list_conversations(include_archived: bool = False) -> list[ConversationInfo]:
-        return await runtime.store.list_conversations(include_archived=include_archived)
+    async def list_conversations(
+        include_archived: bool = False, project_id: str | None = None
+    ) -> list[ConversationInfo]:
+        items = await runtime.store.list_conversations(include_archived=include_archived)
+        if project_id is not None:
+            items = [c for c in items if c.settings.get("project_id") == (project_id or None)]
+        return items
 
     @app.post("/api/conversations", status_code=201)
     async def create_conversation(body: ConversationCreate) -> ConversationInfo:
@@ -198,7 +206,11 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
                 conversation_id, title=body.text.strip().splitlines()[0][:60]
             )
         try:
-            run_id = await runtime.runs.start(conversation_id, Message.user(body.text))
+            message = await runtime.user_message(body.text, body.attachment_ids)
+        except AttachmentError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        try:
+            run_id = await runtime.runs.start(conversation_id, message)
         except ConversationBusyError as exc:
             raise HTTPException(409, str(exc)) from exc
         return RunRef(run_id=run_id)
@@ -277,7 +289,8 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
         except UnknownRunError:
             return None
         info = await runtime.store.get_conversation(state.conversation_id)
-        return runtime.workspace_path(info.settings if info else None)
+        settings, _ = await runtime.conversation_context(info.settings if info else {})
+        return runtime.workspace_path(settings)
 
     @app.get("/api/runs/{run_id}/changes")
     async def run_changes(run_id: str) -> list[FileChange]:
@@ -318,6 +331,80 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
         if not await runtime.store.delete_memory(memory_id):
             raise HTTPException(404, "Recuerdo no encontrado")
         return Response(status_code=204)
+
+    # ---------------------------------------------------- adjuntos y proyectos
+
+    @app.post("/api/attachments", status_code=201)
+    async def upload_attachment(file: UploadFile) -> AttachmentInfo:
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
+        try:
+            return await runtime.ingest(data, file.filename or "adjunto", file.content_type)
+        except AttachmentError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/attachments/{attachment_id}")
+    async def attachment_info(attachment_id: str) -> AttachmentInfo:
+        info = await runtime.store.get_attachment(attachment_id)
+        if info is None:
+            raise HTTPException(404, "Adjunto no encontrado")
+        return info
+
+    @app.get("/api/attachments/{attachment_id}/content")
+    async def attachment_content(attachment_id: str) -> Response:
+        info = await attachment_info(attachment_id)
+        data = await asyncio.to_thread(runtime.blobs.get, info.sha256)
+        # Nunca se sirve como HTML ejecutable en el origen de la API.
+        return Response(
+            data,
+            media_type=info.media_type if info.media_type in IMAGE_TYPES else "application/octet-stream",
+            headers={"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"},
+        )
+
+    async def require_project(project_id: str) -> ProjectInfo:
+        project = await runtime.store.get_project(project_id)
+        if project is None:
+            raise HTTPException(404, "Proyecto no encontrado")
+        return project
+
+    @app.get("/api/projects")
+    async def list_projects() -> list[ProjectInfo]:
+        return await runtime.store.list_projects()
+
+    @app.post("/api/projects", status_code=201)
+    async def create_project(body: ProjectCreate) -> ProjectInfo:
+        return await runtime.store.create_project(body.name, body.instructions, body.workspace or None)
+
+    @app.get("/api/projects/{project_id}")
+    async def get_project(project_id: str) -> ProjectInfo:
+        return await require_project(project_id)
+
+    @app.patch("/api/projects/{project_id}")
+    async def patch_project(project_id: str, body: ProjectPatch) -> ProjectInfo:
+        await require_project(project_id)
+        project = await runtime.store.update_project(project_id, **body.model_dump(exclude_unset=True))
+        if project is None:
+            raise HTTPException(404, "Proyecto no encontrado")
+        return project
+
+    @app.delete("/api/projects/{project_id}", status_code=204)
+    async def delete_project(project_id: str) -> Response:
+        if not await runtime.store.delete_project(project_id):
+            raise HTTPException(404, "Proyecto no encontrado")
+        return Response(status_code=204)
+
+    @app.post("/api/projects/{project_id}/files")
+    async def add_project_file(project_id: str, body: ProjectFileAdd) -> ProjectInfo:
+        await require_project(project_id)
+        try:
+            return await runtime.add_project_file(project_id, body.attachment_id)
+        except AttachmentError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.delete("/api/projects/{project_id}/files/{attachment_id}")
+    async def remove_project_file(project_id: str, attachment_id: str) -> ProjectInfo:
+        await require_project(project_id)
+        await runtime.store.remove_project_file(project_id, attachment_id)
+        return await require_project(project_id)
 
     # ------------------------------------------------------- MCP, skills y plugins
 

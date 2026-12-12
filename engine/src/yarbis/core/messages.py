@@ -16,6 +16,18 @@ class ImageBlock(BaseModel):
     type: Literal["image"] = "image"
     media_type: str
     data: str  # base64
+    name: str | None = None
+
+
+class DocumentBlock(BaseModel):
+    """Adjunto con texto extraido (PDF, DOCX, texto...). El proveedor lo recibe como texto."""
+
+    type: Literal["document"] = "document"
+    attachment_id: str
+    name: str
+    media_type: str
+    text: str
+    truncated: bool = False
 
 
 class ThinkingBlock(BaseModel):
@@ -38,7 +50,7 @@ class ToolResultBlock(BaseModel):
 
 
 ContentBlock = Annotated[
-    TextBlock | ImageBlock | ThinkingBlock | ToolUseBlock | ToolResultBlock,
+    TextBlock | ImageBlock | DocumentBlock | ThinkingBlock | ToolUseBlock | ToolResultBlock,
     Field(discriminator="type"),
 ]
 

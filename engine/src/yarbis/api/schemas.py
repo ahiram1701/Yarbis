@@ -24,6 +24,7 @@ class ConversationCreate(BaseModel):
     model: str | None = None
     mode: Mode | None = None
     workspace: str | None = None
+    project_id: str | None = None
 
 
 class ConversationPatch(BaseModel):
@@ -43,6 +44,7 @@ class ConversationDetail(BaseModel):
 
 class SendMessage(BaseModel):
     text: str = Field(min_length=1)
+    attachment_ids: list[str] = Field(default_factory=list[str], max_length=20)
 
 
 class RunRef(BaseModel):
@@ -95,3 +97,19 @@ class SkillInfo(BaseModel):
 class PluginInstall(BaseModel):
     source: str = Field(min_length=1, description="Carpeta local o URL https de git")
     replace: bool = False
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    instructions: str = ""
+    workspace: str | None = None
+
+
+class ProjectPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    instructions: str | None = None
+    workspace: str | None = None
+
+
+class ProjectFileAdd(BaseModel):
+    attachment_id: str

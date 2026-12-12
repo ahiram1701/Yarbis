@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from yarbis.core.messages import (
+    DocumentBlock,
     ImageBlock,
     Message,
     TextBlock,
@@ -32,6 +33,10 @@ def to_openai_messages(system: str, messages: list[Message]) -> list[dict[str, A
                 out.append({"role": "tool", "tool_call_id": block.tool_use_id, "content": content})
             elif isinstance(block, TextBlock):
                 parts.append({"type": "text", "text": block.text})
+            elif isinstance(block, DocumentBlock):
+                note = " (truncado)" if block.truncated else ""
+                wrapped = f'\n<documento nombre="{block.name}"{note}>\n{block.text}\n</documento>\n'
+                parts.append({"type": "text", "text": wrapped})
             elif isinstance(block, ImageBlock):
                 url = f"data:{block.media_type};base64,{block.data}"
                 parts.append({"type": "image_url", "image_url": {"url": url}})
