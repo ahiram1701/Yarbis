@@ -18,3 +18,7 @@ service_host/bin/
 service_host/obj/
 tmp*/
 _tmp_tools_test/
+
+# Motor 2.0
+.coverage
+htmlcov/
