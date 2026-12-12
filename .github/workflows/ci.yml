@@ -158,7 +158,9 @@ jobs:
         run: |
           mkdir -p src-tauri/resources/engine dist
           touch src-tauri/resources/engine/.placeholder dist/index.html
-          cd src-tauri && cargo clippy --locked --all-targets -- -D warnings
+          # release-please sube la version en Cargo.toml pero no en Cargo.lock: se
+          # sincroniza solo el paquete propio; las dependencias siguen fijadas (--locked).
+          cd src-tauri && cargo update --workspace && cargo clippy --locked --all-targets -- -D warnings
 
       - name: Build (no bundle)
         run: pnpm tauri build --no-bundle

@@ -72,11 +72,6 @@
           "type": "toml",
           "path": "app/src-tauri/Cargo.toml",
           "jsonpath": "$.package.version"
-        },
-        {
-          "type": "toml",
-          "path": "app/src-tauri/Cargo.lock",
-          "jsonpath": "$.package[?(@.name==='yarbis-app')].version"
         }
       ]
     }
