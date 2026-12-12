@@ -20,7 +20,9 @@ from yarbis.attachments import (
     extract_text,
     guess_media_type,
 )
+from yarbis.browser import BrowserManager
 from yarbis.checkpoints import CheckpointStore
+from yarbis.computer import ComputerController
 from yarbis.config import McpServerConfig, Settings, yarbis_home
 from yarbis.core.loop import AgentConfig, AgentRunner
 from yarbis.core.messages import ContentBlock, DocumentBlock, ImageBlock, Message, TextBlock
@@ -28,6 +30,7 @@ from yarbis.core.prompts import system_prompt
 from yarbis.core.run_manager import RunManager
 from yarbis.forge import ForgeStore
 from yarbis.mcp import McpManager
+from yarbis.memory import Embedder, MemoryIndex, OpenAICompatEmbedder
 from yarbis.permissions import Mode, PermissionPolicy, WorkspaceGuard
 from yarbis.plugins import PluginStore
 from yarbis.providers.base import ModelProvider
@@ -51,6 +54,7 @@ class Overrides:
     model: str | None = None
     mode: Mode | None = None
     workspace: Path | None = None
+    embedder: Embedder | None = None
 
 
 @dataclass
@@ -67,6 +71,10 @@ class Runtime:
     plugins: PluginStore = field(init=False)
     mcp: McpManager = field(init=False)
     blobs: BlobStore = field(init=False)
+    memory: MemoryIndex = field(init=False)
+    browser: BrowserManager = field(init=False)
+    computer: ComputerController = field(init=False)
+    _embedder_cache: tuple[tuple[str, str], Embedder] | None = field(init=False, default=None)
     extensions: bool = True  # False: no conecta servidores MCP (p. ej. en mcp-serve)
 
     def __post_init__(self) -> None:
@@ -76,6 +84,30 @@ class Runtime:
         self.plugins = PluginStore(self.home / "plugins")
         self.mcp = McpManager(self.secrets, self.home / "logs")
         self.blobs = BlobStore(self.home / "blobs")
+        self.memory = MemoryIndex(self.store, self.embedder)
+        self.browser = BrowserManager(self.home / "browser-profile")
+        self.computer = ComputerController()
+
+    def embedder(self) -> Embedder | None:
+        """Modelo de embeddings de los ajustes (None = memoria solo por palabras)."""
+        if self.overrides.embedder is not None:
+            return self.overrides.embedder
+        config = self.settings.memory
+        if not config.embedding_model:
+            return None
+        key = (config.embedding_provider, config.embedding_model)
+        if self._embedder_cache and self._embedder_cache[0] == key:
+            return self._embedder_cache[1]
+        try:
+            provider = self.settings.provider(config.embedding_provider)
+        except KeyError:
+            return None
+        if provider.kind != "openai_compat":
+            return None
+        secret = self.secrets.get(provider.secret_name) if provider.secret_name else None
+        embedder = OpenAICompatEmbedder(provider.base_url, config.embedding_model, secret)
+        self._embedder_cache = (key, embedder)
+        return embedder
 
     def mcp_servers(self) -> list[McpServerConfig]:
         """Los del usuario + los de plugins activos (si coincide el nombre, gana el del usuario)."""
@@ -147,6 +179,7 @@ class Runtime:
         await self.apply_extensions()
 
     async def close(self) -> None:
+        await self.browser.close()
         await self.mcp.close()
         await self.store.close()
 
@@ -304,6 +337,9 @@ class Runtime:
                 extras={
                     "subagents": hub,
                     "forge": self.forge,
+                    "memory": self.memory,
+                    "browser": self.browser,
+                    "computer": self.computer,
                     "skills": skills,
                     "project_id": conv.get("project_id"),
                 },
@@ -323,6 +359,9 @@ class Runtime:
             extras={
                 "subagents": hub,
                 "forge": self.forge,
+                "memory": self.memory,
+                "browser": self.browser,
+                "computer": self.computer,
                 "skills": skills,
                 "project_id": conv.get("project_id"),
             },

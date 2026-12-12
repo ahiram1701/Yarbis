@@ -20,6 +20,7 @@ from yarbis.storage.models import (
     AuditRow,
     ConversationRow,
     MemoryRow,
+    MemoryVectorRow,
     MessageRow,
     ProjectFileRow,
     ProjectRow,
@@ -504,6 +505,34 @@ class Store:
                 return []
             rows = {r.id: r for r in await session.scalars(select(MemoryRow).where(MemoryRow.id.in_(ids)))}
             return [_memory(rows[i]) for i in ids if i in rows]
+
+    async def get_memories(self, ids: list[int]) -> list[MemoryEntry]:
+        if not ids:
+            return []
+        async with self._session() as session:
+            rows = {r.id: r for r in await session.scalars(select(MemoryRow).where(MemoryRow.id.in_(ids)))}
+            return [_memory(rows[i]) for i in ids if i in rows]
+
+    async def set_memory_vector(self, memory_id: int, model: str, vector: bytes) -> None:
+        async with self._session.begin() as session:
+            await session.merge(MemoryVectorRow(memory_id=memory_id, model=model, vector=vector))
+
+    async def memory_vectors(self, model: str) -> list[tuple[int, bytes]]:
+        async with self._session() as session:
+            rows = await session.execute(
+                select(MemoryVectorRow.memory_id, MemoryVectorRow.vector).where(
+                    MemoryVectorRow.model == model
+                )
+            )
+            return [(memory_id, vector) for memory_id, vector in rows]
+
+    async def memories_without_vector(self, model: str, limit: int) -> list[MemoryEntry]:
+        async with self._session() as session:
+            indexed = select(MemoryVectorRow.memory_id).where(MemoryVectorRow.model == model)
+            rows = await session.scalars(
+                select(MemoryRow).where(MemoryRow.id.not_in(indexed)).order_by(MemoryRow.id).limit(limit)
+            )
+            return [_memory(r) for r in rows]
 
     async def list_memories(self, limit: int = 200) -> list[MemoryEntry]:
         return await self.search_memories("", limit)

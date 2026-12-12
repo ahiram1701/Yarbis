@@ -327,11 +327,11 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
     async def list_memories(
         q: str = "", limit: Annotated[int, Query(ge=1, le=500)] = 100
     ) -> list[MemoryEntry]:
-        return await runtime.store.search_memories(q, limit)
+        return await runtime.memory.search(q, limit)
 
     @app.post("/api/memories", status_code=201)
     async def add_memory(body: MemoryCreate) -> MemoryEntry:
-        return await runtime.store.add_memory(body.content, body.tags, source="user")
+        return await runtime.memory.save(body.content, body.tags, source="user")
 
     @app.delete("/api/memories/{memory_id}", status_code=204)
     async def delete_memory(memory_id: int) -> Response:

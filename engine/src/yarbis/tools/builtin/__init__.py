@@ -3,6 +3,20 @@
 from yarbis.tools.base import ToolDefinition, ToolRegistry
 from yarbis.tools.builtin.agents import list_agents, spawn_agent, wait_agents
 from yarbis.tools.builtin.artifacts import artifact
+from yarbis.tools.builtin.browser import (
+    browser_click,
+    browser_navigate,
+    browser_screenshot,
+    browser_snapshot,
+    browser_type,
+)
+from yarbis.tools.builtin.computer import (
+    computer_click,
+    computer_key,
+    computer_screenshot,
+    computer_scroll,
+    computer_type,
+)
 from yarbis.tools.builtin.forge import forge_list, forge_propose_tool
 from yarbis.tools.builtin.fs import edit_file, glob_files, grep, list_dir, read_file, write_file
 from yarbis.tools.builtin.git import git, git_commit
@@ -34,6 +48,16 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     use_skill,
     project_search,
     artifact,
+    browser_navigate,
+    browser_snapshot,
+    browser_click,
+    browser_type,
+    browser_screenshot,
+    computer_screenshot,
+    computer_click,
+    computer_type,
+    computer_key,
+    computer_scroll,
 )
 
 

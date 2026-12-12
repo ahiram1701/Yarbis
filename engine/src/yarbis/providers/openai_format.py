@@ -31,6 +31,15 @@ def to_openai_messages(system: str, messages: list[Message]) -> list[dict[str, A
             if isinstance(block, ToolResultBlock):
                 content = f"ERROR: {block.content}" if block.is_error else block.content
                 out.append({"role": "tool", "tool_call_id": block.tool_use_id, "content": content})
+                # Los mensajes "tool" solo admiten texto: las capturas van en un mensaje de usuario.
+                if block.images:
+                    parts.append(
+                        {"type": "text", "text": f"[Imagen devuelta por la herramienta {block.tool_use_id}]"}
+                    )
+                    parts.extend(
+                        {"type": "image_url", "image_url": {"url": f"data:{i.media_type};base64,{i.data}"}}
+                        for i in block.images
+                    )
             elif isinstance(block, TextBlock):
                 parts.append({"type": "text", "text": block.text})
             elif isinstance(block, DocumentBlock):

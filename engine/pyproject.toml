@@ -28,6 +28,10 @@ dependencies = [
     "python-multipart>=0.0.20",
 ]
 
+[project.optional-dependencies]
+browser = ["playwright>=1.49"]
+computer = ["mss>=10", "pynput>=1.8", "pillow>=11"]
+
 [project.scripts]
 yarbis = "yarbis.cli.main:app"
 
@@ -40,6 +44,10 @@ dev = [
     "ruff>=0.9",
     "pyright>=1.1.390",
     "httpx2>=2.18.1",
+    "playwright>=1.49",
+    "mss>=10",
+    "pynput>=1.8",
+    "pillow>=11",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -60,6 +68,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S108", "PT018", "E501"]
+"src/yarbis/browser.py" = ["E501"]  # JS en linea
 
 # ------------------------------------------------------------------------- pyright
 
