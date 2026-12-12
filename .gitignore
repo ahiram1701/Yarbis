@@ -22,3 +22,13 @@ _tmp_tools_test/
 # Motor 2.0
 .coverage
 htmlcov/
+
+# Tauri: motor empaquetado y artefactos
+app/src-tauri/resources/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/node_modules/
+app/dist/
+app/e2e/.tmp/
+app/test-results/
+app/playwright-report/

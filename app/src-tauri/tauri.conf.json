@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Yarbis",
+  "version": "2.0.0-alpha.1",
+  "identifier": "dev.ahiram.yarbis",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "Yarbis", "width": 1200, "height": 800, "minWidth": 720, "minHeight": 500 }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
+    "resources": { "resources/engine/": "engine/" },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE3RjYwRkRFRjgzOTMzNkUKUldSdU16bjQzZy8ycDZSdzg1NW1ZNnhIelNJMVYyd2JJbDAzWnZteEVROFp0VHpQNFZGbnI0U1kK",
+      "endpoints": ["https://github.com/ahiram1701/Yarbis/releases/download/app-updates/latest-alpha.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

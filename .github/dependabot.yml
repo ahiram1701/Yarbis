@@ -35,3 +35,30 @@ updates:
     groups:
       engine-minor-patch:
         update-types: [minor, patch]
+
+  # App de escritorio (app/): npm y cargo.
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      app-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # openapi-typescript 7 no funciona con TypeScript 7 (API del compilador nativo).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: cargo
+    directory: /app/src-tauri
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      tauri-minor-patch:
+        update-types: [minor, patch]

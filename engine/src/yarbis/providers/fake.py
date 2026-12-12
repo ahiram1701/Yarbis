@@ -42,3 +42,24 @@ class FakeProvider:
         if index < len(self._script):
             return self._script[index]
         return [PTextDelta(text="(fin del guion)")]
+
+
+def demo_script(request: ModelRequest) -> Turn:
+    """Guion de `yarbis serve --fake-provider` (e2e y demos sin modelo real).
+
+    - "escribe <texto>": pide `write_file` de nota.txt (dispara un permiso en modo ask).
+    - tras un resultado de herramienta: "Hecho." / "No pude: ...".
+    - cualquier otra cosa: eco en varios deltas, con algo de markdown.
+    """
+    last = request.messages[-1]
+    if last.tool_results:
+        result = last.tool_results[0]
+        text = f"No pude: {result.content}" if result.is_error else "Hecho. He escrito **nota.txt**."
+        return [PTextDelta(text=text)]
+    text = last.text.strip()
+    if text.lower().startswith("escribe "):
+        return [
+            PToolCall(id="demo-write", name="write_file", input={"path": "nota.txt", "content": text[8:]})
+        ]
+    words = f"**eco:** {text}".split(" ")
+    return [PTextDelta(text=word + (" " if i < len(words) - 1 else "")) for i, word in enumerate(words)]

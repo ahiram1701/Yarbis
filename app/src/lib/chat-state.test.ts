@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { parseBlock, parseSse } from "../api/sse";
+import type { RunEvent } from "../api/types";
+import { applyEvent, emptyChat, fromMessages } from "./chat-state";
+
+const base = { run_id: "r", conversation_id: "c" };
+
+function run(events: Partial<RunEvent>[]) {
+  return events.reduce((state, e) => applyEvent(state, { ...base, ...e } as RunEvent), emptyChat);
+}
+
+describe("chat-state", () => {
+  it("acumula deltas y herramientas en un solo mensaje", () => {
+    const state = run([
+      { type: "run.started" },
+      { type: "thinking.delta", text: "pienso" },
+      { type: "text.delta", text: "Hola " },
+      { type: "tool.call.started", call_id: "t1", name: "read_file", input: { path: "a" } },
+      { type: "tool.call.finished", call_id: "t1", name: "read_file", output: "contenido", is_error: false },
+      { type: "text.delta", text: "mundo" },
+    ]);
+    expect(state.runId).toBe("r");
+    expect(state.items).toHaveLength(1);
+    const item = state.items[0];
+    if (item?.kind !== "assistant") throw new Error("esperaba asistente");
+    expect(item.text).toBe("Hola mundo");
+    expect(item.thinking).toBe("pienso");
+    expect(item.tools[0]).toMatchObject({ name: "read_file", status: "done", output: "contenido" });
+  });
+
+  it("el texto del turno siguiente va tras la tarjeta de herramienta", () => {
+    const state = run([
+      { type: "run.started" },
+      {
+        type: "message.completed",
+        message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "write_file", input: {} }] },
+      },
+      { type: "tool.call.started", call_id: "t1", name: "write_file", input: {} },
+      { type: "tool.call.finished", call_id: "t1", name: "write_file", output: "ok", is_error: false },
+      { type: "text.delta", text: "Hecho" },
+    ]);
+    expect(state.items.map((i) => (i.kind === "assistant" ? [i.tools.length, i.text] : i.kind))).toEqual([
+      [1, ""],
+      [0, "Hecho"],
+    ]);
+  });
+
+  it("gestiona permisos y el fin de la ejecucion", () => {
+    let state = run([
+      { type: "run.started" },
+      { type: "permission.requested", request_id: "p1", call_id: "t", tool: "shell", risk: "execute", input: {}, reason: "" },
+    ]);
+    expect(state.permissions).toHaveLength(1);
+    state = applyEvent(state, { ...base, type: "permission.resolved", request_id: "p1", allowed: true, remember: false } as RunEvent);
+    expect(state.permissions).toHaveLength(0);
+    state = applyEvent(state, { ...base, type: "run.failed", error: "boom" } as RunEvent);
+    expect(state.runId).toBeNull();
+    expect(state.items.at(-1)).toMatchObject({ kind: "notice", tone: "error", text: "boom" });
+  });
+
+  it("reconstruye el historial con resultados de herramientas", () => {
+    const items = fromMessages([
+      { role: "user", content: [{ type: "text", text: "lee a" }] },
+      { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "read_file", input: { path: "a" } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "x", is_error: true }] },
+      { role: "assistant", content: [{ type: "text", text: "hecho" }] },
+    ]);
+    expect(items.map((i) => i.kind)).toEqual(["user", "assistant", "assistant"]);
+    const tool = items[1]?.kind === "assistant" ? items[1].tools[0] : undefined;
+    expect(tool).toMatchObject({ status: "error", output: "x" });
+  });
+});
+
+describe("sse", () => {
+  it("parsea bloques con id, evento y comentarios", () => {
+    expect(parseBlock(": keepalive")).toBeNull();
+    expect(parseBlock('id: 3\nevent: text.delta\ndata: {"a":1}')).toEqual({ id: 3, event: "text.delta", data: '{"a":1}' });
+  });
+
+  it("une trozos de red partidos", async () => {
+    const chunks = ["id: 1\nevent: a\nda", "ta: x\n\n: ping\n\nid: 2\nev", "ent: b\ndata: y\n\n"];
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const c of chunks) controller.enqueue(new TextEncoder().encode(c));
+        controller.close();
+      },
+    });
+    const out = [];
+    for await (const m of parseSse(stream)) out.push(m);
+    expect(out).toEqual([
+      { id: 1, event: "a", data: "x" },
+      { id: 2, event: "b", data: "y" },
+    ]);
+  });
+});

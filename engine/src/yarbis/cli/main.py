@@ -81,6 +81,53 @@ def chat(
     )
 
 
+@app.command()
+def serve(
+    port: Annotated[int, typer.Option(help="Puerto (0 = libre)")] = 0,
+    token: Annotated[
+        str | None, typer.Option(envvar="YARBIS_TOKEN", help="Token fijo (por defecto aleatorio)")
+    ] = None,
+    fake_provider: Annotated[bool, typer.Option("--fake-provider", help="Proveedor falso (e2e)")] = False,
+    workspace: Annotated[Path | None, typer.Option(help="Carpeta de trabajo")] = None,
+    origin: Annotated[list[str] | None, typer.Option(help="Origin adicional permitido")] = None,
+    home: HomeOption = None,
+) -> None:
+    """Arranca la API local; la primera linea de stdout es {"port":..,"token":..}."""
+    from yarbis.api.server import serve as run_server
+
+    asyncio.run(
+        run_server(
+            port=port,
+            home=home,
+            token=token,
+            fake_provider=fake_provider,
+            workspace=workspace.resolve() if workspace else None,
+            extra_origins=origin,
+        )
+    )
+
+
+@app.command()
+def openapi() -> None:
+    """Imprime el esquema OpenAPI (para generar los tipos de la UI)."""
+    import tempfile
+
+    from yarbis.api.app import create_app, openapi_json
+    from yarbis.secrets import MemorySecretStore
+
+    async def action() -> None:
+        # Carpeta temporal: generar el esquema no debe tocar los datos del usuario.
+        with tempfile.TemporaryDirectory(prefix="yarbis-schema-") as tmp:
+            runtime = await Runtime.create(Path(tmp), secrets=MemorySecretStore())
+            try:
+                app_for_schema = create_app(runtime, token="schema-only")  # noqa: S106 - no se sirve
+                sys.stdout.write(openapi_json(app_for_schema) + "\n")
+            finally:
+                await runtime.close()
+
+    asyncio.run(action())
+
+
 # ---------------------------------------------------------------------- config
 
 

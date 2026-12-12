@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ApiClient } from "./api/client";
+import { resolveConnection, type EngineConnection } from "./api/connection";
+import type { ConversationInfo, Mode } from "./api/types";
+import { ChatView } from "./components/ChatView";
+import { SettingsPanel } from "./components/SettingsPanel";
+import { Sidebar } from "./components/Sidebar";
+import { UpdateBanner } from "./components/UpdateBanner";
+
+export function App({ connection }: { connection?: EngineConnection }) {
+  const [conn, setConn] = useState<EngineConnection | null>(connection ?? null);
+  const [fatal, setFatal] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (conn) return;
+    resolveConnection().then(setConn).catch((e: unknown) => setFatal(String(e instanceof Error ? e.message : e)));
+  }, [conn]);
+
+  if (fatal) return <div className="grid h-full place-items-center p-8 text-danger">{fatal}</div>;
+  if (!conn) return <div className="grid h-full place-items-center text-muted">Arrancando el motor…</div>;
+  return <Workspace api={new ApiClient(conn)} />;
+}
+
+function Workspace({ api: initialApi }: { api: ApiClient }) {
+  const api = useMemo(() => initialApi, [initialApi]);
+  const [conversations, setConversations] = useState<ConversationInfo[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [defaultMode, setDefaultMode] = useState<Mode>("ask");
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const list = await api.listConversations();
+      setConversations(list);
+      return list;
+    } catch (e) {
+      setError(String(e));
+      return [];
+    }
+  }, [api]);
+
+  const loadDefaults = useCallback(() => {
+    api.getSettings().then((v) => setDefaultMode(v.settings.permissions.mode)).catch(() => {});
+  }, [api]);
+
+  useEffect(() => {
+    void refresh().then((list) => setSelected((current) => current ?? list[0]?.id ?? null));
+    loadDefaults();
+  }, [refresh, loadDefaults]);
+
+  const newConversation = async () => {
+    const created = await api.createConversation({});
+    await refresh();
+    setShowSettings(false);
+    setSelected(created.id);
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await api.deleteConversation(id);
+      const list = await refresh();
+      if (selected === id) setSelected(list[0]?.id ?? null);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  return (
+    <div className="flex h-full">
+      <Sidebar
+        conversations={conversations}
+        selected={selected}
+        onSelect={(id) => {
+          setShowSettings(false);
+          setSelected(id);
+        }}
+        onNew={() => void newConversation()}
+        onDelete={(id) => void remove(id)}
+        onSettings={() => setShowSettings(true)}
+      />
+      <main className="flex min-w-0 flex-1 flex-col">
+        <UpdateBanner api={api} />
+        {error && <div className="bg-danger/10 px-4 py-2 text-sm text-danger">{error}</div>}
+        <div className="min-h-0 flex-1">
+        {showSettings ? (
+          <SettingsPanel api={api} onClose={() => setShowSettings(false)} onSaved={loadDefaults} />
+        ) : selected ? (
+          <ChatView key={selected} api={api} conversationId={selected} defaultMode={defaultMode} onActivity={() => void refresh()} />
+        ) : (
+          <div className="grid h-full place-items-center">
+            <button type="button" className="btn-primary" onClick={() => void newConversation()}>
+              Empezar una conversacion
+            </button>
+          </div>
+        )}
+        </div>
+      </main>
+    </div>
+  );
+}

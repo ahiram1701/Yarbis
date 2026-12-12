@@ -1,0 +1,104 @@
+import type { EngineConnection } from "./connection";
+import { parseSse } from "./sse";
+import {
+  TERMINAL_EVENTS,
+  type ConversationCreate,
+  type ConversationDetail,
+  type ConversationInfo,
+  type ConversationPatch,
+  type Health,
+  type RunEvent,
+  type Settings,
+  type SettingsView,
+  type ToolInfo,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export class ApiClient {
+  constructor(
+    private readonly conn: EngineConnection,
+    private readonly fetchImpl: typeof fetch = (...args) => fetch(...args),
+  ) {}
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await this.fetchImpl(`${this.conn.baseUrl}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.conn.token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      let detail = response.statusText;
+      try {
+        const payload = (await response.json()) as { detail?: unknown };
+        detail = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail);
+      } catch {
+        /* cuerpo no JSON */
+      }
+      throw new ApiError(response.status, detail);
+    }
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  }
+
+  health = () => this.request<Health>("GET", "/api/health");
+  listConversations = () => this.request<ConversationInfo[]>("GET", "/api/conversations");
+  createConversation = (body: ConversationCreate = {}) =>
+    this.request<ConversationInfo>("POST", "/api/conversations", body);
+  getConversation = (id: string) => this.request<ConversationDetail>("GET", `/api/conversations/${id}`);
+  patchConversation = (id: string, body: ConversationPatch) =>
+    this.request<ConversationInfo>("PATCH", `/api/conversations/${id}`, body);
+  deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
+  sendMessage = (id: string, text: string) =>
+    this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, { text });
+  cancelRun = (runId: string) => this.request<void>("POST", `/api/runs/${runId}/cancel`);
+  decidePermission = (runId: string, requestId: string, allowed: boolean, remember = false) =>
+    this.request<void>("POST", `/api/runs/${runId}/permissions/${requestId}`, { allowed, remember });
+  getSettings = () => this.request<SettingsView>("GET", "/api/settings");
+  putSettings = (settings: Settings) => this.request<SettingsView>("PUT", "/api/settings", settings);
+  putSecret = (name: string, value: string) => this.request<void>("PUT", `/api/secrets/${name}`, { value });
+  deleteSecret = (name: string) => this.request<void>("DELETE", `/api/secrets/${name}`);
+  listModels = (providerId: string) =>
+    this.request<{ id: string }[]>("GET", `/api/providers/${providerId}/models`);
+  listTools = () => this.request<ToolInfo[]>("GET", "/api/tools");
+
+  /**
+   * Sigue los eventos de una ejecucion. Si la conexion se corta antes del evento
+   * final, se reconecta con Last-Event-ID y el motor reenvia lo que falto.
+   */
+  async followRun(runId: string, onEvent: (event: RunEvent) => void, signal?: AbortSignal): Promise<void> {
+    let lastId = 0;
+    for (let attempt = 0; attempt < 20 && !signal?.aborted; attempt++) {
+      try {
+        const response = await this.fetchImpl(`${this.conn.baseUrl}/api/runs/${runId}/events`, {
+          headers: {
+            Authorization: `Bearer ${this.conn.token}`,
+            ...(lastId ? { "Last-Event-ID": String(lastId) } : {}),
+          },
+          signal,
+        });
+        if (!response.ok || !response.body) throw new ApiError(response.status, "No pude seguir la ejecucion");
+        for await (const message of parseSse(response.body)) {
+          if (message.id !== null) lastId = message.id;
+          const event = JSON.parse(message.data) as RunEvent;
+          onEvent(event);
+          if (TERMINAL_EVENTS.has(event.type)) return;
+        }
+      } catch (error) {
+        if (signal?.aborted) return;
+        if (error instanceof ApiError && error.status === 404) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, Math.min(250 * 2 ** attempt, 4000)));
+    }
+  }
+}

@@ -1,0 +1,69 @@
+import type { components } from "./schema";
+
+type S = components["schemas"];
+
+/**
+ * En OpenAPI los campos con valor por defecto son opcionales, pero el motor
+ * siempre los envia en las respuestas: aqui los marcamos como presentes.
+ */
+type Out<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
+
+export type ConversationInfo = S["ConversationInfo"];
+export type ConversationDetail = Omit<S["ConversationDetail"], "messages"> & { messages: Message[] };
+export type ConversationCreate = Partial<S["ConversationCreate"]>;
+export type ConversationPatch = S["ConversationPatch"];
+export type Message = Out<S["Message"]>;
+export type ContentBlock = Message["content"][number];
+export type TextBlock = S["TextBlock"];
+export type ThinkingBlock = S["ThinkingBlock"];
+export type ToolUseBlock = S["ToolUseBlock"];
+export type ToolResultBlock = S["ToolResultBlock"];
+export type ProviderSettings = Out<S["ProviderSettings"]>;
+export type PermissionSettings = Out<S["PermissionSettings"]>;
+export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions"> & {
+  providers: ProviderSettings[];
+  permissions: PermissionSettings;
+};
+export type SettingsView = { settings: Settings; secrets: S["SecretStatus"][] };
+export type ToolInfo = S["ToolInfo"];
+export type Health = S["Health"];
+export type Mode = S["PermissionSettings"]["mode"];
+
+export type RunStarted = S["RunStarted"];
+export type TextDelta = S["TextDelta"];
+export type ThinkingDelta = S["ThinkingDelta"];
+export type ToolCallStarted = S["ToolCallStarted"];
+export type ToolCallFinished = S["ToolCallFinished"];
+export type PermissionRequested = S["PermissionRequested"];
+export type PermissionResolved = S["PermissionResolved"];
+export type MessageCompleted = S["MessageCompleted"];
+export type Usage = S["Usage"];
+export type SubagentEvent = S["SubagentEvent"];
+export type RunFinished = S["RunFinished"];
+export type RunFailed = S["RunFailed"];
+export type RunCancelled = S["RunCancelled"];
+
+export type RunEvent =
+  | RunStarted
+  | TextDelta
+  | ThinkingDelta
+  | ToolCallStarted
+  | ToolCallFinished
+  | PermissionRequested
+  | PermissionResolved
+  | MessageCompleted
+  | Usage
+  | SubagentEvent
+  | RunFinished
+  | RunFailed
+  | RunCancelled;
+
+export const TERMINAL_EVENTS = new Set(["run.finished", "run.failed", "run.cancelled"]);
+
+export const MODES: { value: Mode; label: string; hint: string }[] = [
+  { value: "plan", label: "Plan", hint: "Solo lectura" },
+  { value: "ask", label: "Preguntar", hint: "Pide permiso para todo lo que no sea leer" },
+  { value: "accept_edits", label: "Aceptar ediciones", hint: "Edita el workspace sin preguntar" },
+  { value: "auto", label: "Auto", hint: "Solo pregunta acciones externas o criticas" },
+  { value: "proactive", label: "Proactivo", hint: "Lee y avisa; lo demas queda aparcado" },
+];

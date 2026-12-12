@@ -1,0 +1,80 @@
+"""Seguridad de la API local: token por arranque y validacion de Host/Origin.
+
+El motor escucha solo en 127.0.0.1, pero cualquier pagina web abierta en el
+navegador puede intentar hablar con localhost (CSRF, DNS rebinding). Por eso:
+- `Host` debe ser 127.0.0.1/localhost (rechaza DNS rebinding).
+- `Origin`, si viene, debe estar en la lista permitida (app Tauri, Vite dev).
+- Toda ruta salvo /api/health exige `Authorization: Bearer <token>`.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import secrets
+from collections.abc import Iterable
+
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+DEFAULT_ORIGINS = (
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
+)
+PUBLIC_PATHS = frozenset({"/api/health"})
+_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]"})
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+class LocalSecurityMiddleware:
+    def __init__(self, app: ASGIApp, *, token: str, allowed_origins: Iterable[str] = DEFAULT_ORIGINS) -> None:
+        self.app = app
+        self.token = token
+        self.allowed_origins = frozenset(allowed_origins)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+        if _hostname(headers.get("host", "")) not in _LOCAL_HOSTS:
+            await _deny(send, 421, "Host no permitido")
+            return
+        origin = headers.get("origin")
+        if origin is not None and origin not in self.allowed_origins:
+            await _deny(send, 403, "Origin no permitido")
+            return
+        path: str = scope["path"]
+        if scope["method"] == "OPTIONS" or path in PUBLIC_PATHS or not path.startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+        supplied = headers.get("authorization", "")
+        expected = f"Bearer {self.token}"
+        if not hmac.compare_digest(supplied.encode(), expected.encode()):
+            await _deny(send, 401, "Token invalido")
+            return
+        await self.app(scope, receive, send)
+
+
+def _hostname(host_header: str) -> str:
+    """`127.0.0.1:8000` -> `127.0.0.1`; `[::1]:8000` -> `[::1]`."""
+    if host_header.startswith("["):
+        return host_header.split("]", 1)[0] + "]"
+    return host_header.rsplit(":", 1)[0]
+
+
+async def _deny(send: Send, status: int, detail: str) -> None:
+    body = json.dumps({"detail": detail}).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
