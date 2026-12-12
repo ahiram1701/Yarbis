@@ -80,3 +80,40 @@ jobs:
         # Los modulos de test que dependen de tkinter/SCM de Windows se auto-omiten
         # (raise unittest.SkipTest) fuera de win32; el resto de la suite corre igual.
         run: python -m unittest discover -s tests
+
+  engine:
+    # Motor de Yarbis 2.0 (engine/): uv + Python 3.13, ruff, pyright y pytest.
+    name: Engine (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: engine
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked --python 3.13
+
+      - name: Ruff
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Pyright
+        run: uv run pyright
+
+      - name: Pytest
+        run: uv run pytest --cov --cov-report=term

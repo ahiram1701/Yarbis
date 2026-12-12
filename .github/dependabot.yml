@@ -23,3 +23,15 @@ updates:
       # agent.py sobrescribe metodos privados de ollama.Client: se sube a mano
       # (Yarbis 2.0 elimina esa dependencia del SDK).
       - dependency-name: ollama
+
+  # Motor de Yarbis 2.0 (engine/uv.lock).
+  - package-ecosystem: uv
+    directory: /engine
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      engine-minor-patch:
+        update-types: [minor, patch]
