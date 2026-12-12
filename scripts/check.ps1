@@ -88,6 +88,10 @@ function Restore-LocalStateAfterChecks {
 }
 
 function Invoke-ValidationChecks {
+    # Toda salida no capturada de una funcion forma parte de su valor de retorno.
+    # La de los ejecutables va a Out-Host para que la funcion devuelva solo el
+    # codigo de salida: si no, la salida de unittest/dotnet se mezclaba con el
+    # codigo y un fallo de tests podia acabar en exit 0.
     # Ruff viene en el extra [dev]; si no esta instalado (instalacion de usuario
     # que solo tiene requirements.txt) se omite para no bloquear actualizaciones.
     # Se pregunta con find_spec y sin redirigir stderr: en Windows PowerShell 5.1,
@@ -95,7 +99,7 @@ function Invoke-ValidationChecks {
     # convierte "No module named ruff" en un error que aborta el script.
     & $Python -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('ruff') else 1)"
     if ($LASTEXITCODE -eq 0) {
-        & $Python -m ruff check .
+        & $Python -m ruff check . | Out-Host
         if ($LASTEXITCODE -ne 0) {
             return $LASTEXITCODE
         }
@@ -104,12 +108,12 @@ function Invoke-ValidationChecks {
         Write-Host "Ruff no instalado; se omite el lint (pip install -e .[dev])."
     }
 
-    & $Python -m unittest discover -s tests
+    & $Python -m unittest discover -s tests | Out-Host
     if ($LASTEXITCODE -ne 0) {
         return $LASTEXITCODE
     }
 
-    & dotnet build service_host\YarbisServiceHost.csproj
+    & dotnet build service_host\YarbisServiceHost.csproj | Out-Host
     if ($LASTEXITCODE -ne 0) {
         return $LASTEXITCODE
     }
