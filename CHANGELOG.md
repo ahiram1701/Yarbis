@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.0.0](https://github.com/ahiram1701/Yarbis/compare/v0.2.1...v2.0.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* Yarbis 0.x deja de existir en el repositorio; se migra con la app 2.0 y la importacion de state.json.
+
+### Novedades
+
+* **app:** API local, UI React y envoltorio Tauri (F2) ([#17](https://github.com/ahiram1701/Yarbis/issues/17)) ([427f075](https://github.com/ahiram1701/Yarbis/commit/427f07558128ed923eeecf6556f62b7704800937))
+* **engine:** adjuntos y proyectos con conocimiento (F4a) ([#28](https://github.com/ahiram1701/Yarbis/issues/28)) ([a2fd157](https://github.com/ahiram1701/Yarbis/commit/a2fd157cee5df2ff1a60adb69f0e6fd57a3ec123))
+* **engine:** artefactos versionados con panel lateral (F4b) ([#29](https://github.com/ahiram1701/Yarbis/issues/29)) ([c965606](https://github.com/ahiram1701/Yarbis/commit/c965606e18f257e5b6faea938f73017e3ee468c1))
+* **engine:** checkpoints con diff y revertir, git, memoria FTS5, tareas e importador legacy (F3) ([#24](https://github.com/ahiram1701/Yarbis/issues/24)) ([ebd4cdb](https://github.com/ahiram1701/Yarbis/commit/ebd4cdb753c7b6fa38292cbff60fa39ce12330bf))
+* **engine:** conectores MCP, skills y plugins (F5) ([#27](https://github.com/ahiram1701/Yarbis/issues/27)) ([9fa8a4b](https://github.com/ahiram1701/Yarbis/commit/9fa8a4bd8adeb814ff426a3acedf592590f1266f))
+* **engine:** esqueleto del motor 2.0 con uv, Python 3.13 y CI propio ([#13](https://github.com/ahiram1701/Yarbis/issues/13)) ([3b0bc70](https://github.com/ahiram1701/Yarbis/commit/3b0bc70d866a024ac888f6f1770a1a0510321ca7))
+* **engine:** forja de herramientas (F7) ([#26](https://github.com/ahiram1701/Yarbis/issues/26)) ([ab09c8c](https://github.com/ahiram1701/Yarbis/commit/ab09c8cee8093c28dc1022f035d1f866e5fbb93c))
+* **engine:** memoria semantica, navegador y control del equipo (F3) ([#30](https://github.com/ahiram1701/Yarbis/issues/30)) ([613ccfa](https://github.com/ahiram1701/Yarbis/commit/613ccfa948f9cbe47527ead49021b2a2b732dffc))
+* **engine:** modo proactivo, Telegram, servicio de usuario y móvil (F8) ([#31](https://github.com/ahiram1701/Yarbis/issues/31)) ([c015519](https://github.com/ahiram1701/Yarbis/commit/c0155190a8a71f7ddf442e0cc629ac7feec992fd))
+* **engine:** motor minimo F1 ([#15](https://github.com/ahiram1701/Yarbis/issues/15)) ([0462b5c](https://github.com/ahiram1701/Yarbis/commit/0462b5cb408f8440187bddafef7edd31f7fe72fa))
+* **engine:** subagentes con permisos heredados, paralelo y limites por arbol (F6) ([#25](https://github.com/ahiram1701/Yarbis/issues/25)) ([19b4471](https://github.com/ahiram1701/Yarbis/commit/19b4471dc1eaafac09d0d4564390831228a49b77))
+* Yarbis 2.0 sustituye al legacy (F9) ([#32](https://github.com/ahiram1701/Yarbis/issues/32)) ([2c0ede5](https://github.com/ahiram1701/Yarbis/commit/2c0ede5e5ae748d422f5589f6a7de76981bcb3c4))
+
 ## [0.2.1](https://github.com/ahiram1701/Yarbis/compare/v0.2.0...v0.2.1) (2026-12-12)
 
 
