@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, get_type_hints
 
 from pydantic import BaseModel, ConfigDict, create_model
@@ -20,7 +21,14 @@ class ToolContext:
     workspace: WorkspaceGuard
     run_id: str = ""
     conversation_id: str = ""
+    store: Any = None  # yarbis.storage.Store (Any para no acoplar tools a storage)
+    checkpoints: Any = None  # yarbis.checkpoints.CheckpointStore
     extras: dict[str, Any] = field(default_factory=dict[str, Any])
+
+    def before_write(self, path: Path) -> None:
+        """Llamar antes de modificar un archivo: guarda su checkpoint."""
+        if self.checkpoints is not None:
+            self.checkpoints.record(self.run_id, path)
 
 
 class ToolError(Exception):

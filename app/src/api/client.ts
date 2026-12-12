@@ -6,7 +6,9 @@ import {
   type ConversationDetail,
   type ConversationInfo,
   type ConversationPatch,
+  type FileChange,
   type Health,
+  type MemoryEntry,
   type RunEvent,
   type Settings,
   type SettingsView,
@@ -71,6 +73,12 @@ export class ApiClient {
   listModels = (providerId: string) =>
     this.request<{ id: string }[]>("GET", `/api/providers/${providerId}/models`);
   listTools = () => this.request<ToolInfo[]>("GET", "/api/tools");
+  getChanges = (runId: string) => this.request<FileChange[]>("GET", `/api/runs/${runId}/changes`);
+  revertRun = (runId: string) => this.request<string[]>("POST", `/api/runs/${runId}/revert`);
+  listMemories = (q = "") => this.request<MemoryEntry[]>("GET", `/api/memories?q=${encodeURIComponent(q)}`);
+  addMemory = (content: string, tags: string[] = []) =>
+    this.request<MemoryEntry>("POST", "/api/memories", { content, tags });
+  deleteMemory = (id: number) => this.request<void>("DELETE", `/api/memories/${id}`);
 
   /**
    * Sigue los eventos de una ejecucion. Si la conexion se corta antes del evento

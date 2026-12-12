@@ -2,6 +2,8 @@
 
 from yarbis.tools.base import ToolDefinition, ToolRegistry
 from yarbis.tools.builtin.fs import edit_file, glob_files, grep, list_dir, read_file, write_file
+from yarbis.tools.builtin.git import git, git_commit
+from yarbis.tools.builtin.memory import memory_save, memory_search, todo_write
 from yarbis.tools.builtin.shell import shell
 from yarbis.tools.builtin.web import web_fetch
 
@@ -14,6 +16,11 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     edit_file,
     shell,
     web_fetch,
+    git,
+    git_commit,
+    memory_save,
+    memory_search,
+    todo_write,
 )
 
 

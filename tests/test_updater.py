@@ -199,7 +199,9 @@ class CommandTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "lanzamiento desacoplado de Windows")
     def test_launch_detached_update_runs_script_with_arguments(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        # El proceso desacoplado puede seguir con update.err.log abierto un
+        # instante tras escribir el log: no fallar por limpiar la carpeta.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             root = Path(tmp)
             (root / "scripts").mkdir()
             (root / "scripts" / "update.ps1").write_text(

@@ -9,11 +9,11 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, TypeAdapter
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from yarbis.core.messages import ContentBlock, Message
-from yarbis.storage.models import AuditRow, ConversationRow, MessageRow, SettingRow, utcnow
+from yarbis.storage.models import AuditRow, ConversationRow, MemoryRow, MessageRow, SettingRow, utcnow
 
 _BLOCKS = TypeAdapter(list[ContentBlock])
 GENESIS_HASH = "0" * 64
@@ -26,6 +26,27 @@ class ConversationInfo(BaseModel):
     updated_at: datetime
     archived: bool = False
     settings: dict[str, Any] = {}
+
+
+class MemoryEntry(BaseModel):
+    id: int
+    content: str
+    tags: list[str] = []
+    source: str = "agent"
+    created_at: datetime
+
+
+def _memory(row: MemoryRow) -> MemoryEntry:
+    tags = [t for t in row.tags.split(",") if t]
+    return MemoryEntry(
+        id=row.id, content=row.content, tags=tags, source=row.source, created_at=row.created_at
+    )
+
+
+def _fts_query(query: str) -> str:
+    """Convierte texto libre en una consulta FTS5 segura (terminos entre comillas, OR)."""
+    terms = [t.replace('"', "") for t in query.split() if t.strip('"')]
+    return " OR ".join(f'"{t}"*' for t in terms)
 
 
 class AuditEntry(BaseModel):
@@ -167,6 +188,44 @@ class Store:
                 row.value_json = payload
 
     # --------------------------------------------------------------- auditoria
+
+    # ---------------------------------------------------------------- memoria
+
+    async def add_memory(
+        self, content: str, tags: list[str] | None = None, source: str = "agent"
+    ) -> MemoryEntry:
+        clean_tags = ",".join(sorted({t.strip().lower() for t in tags or [] if t.strip()}))
+        async with self._session.begin() as session:
+            row = MemoryRow(content=content.strip(), tags=clean_tags, source=source)
+            session.add(row)
+            await session.flush()
+            return _memory(row)
+
+    async def search_memories(self, query: str, limit: int = 10) -> list[MemoryEntry]:
+        fts = _fts_query(query)
+        async with self._session() as session:
+            if not fts:
+                rows = await session.scalars(select(MemoryRow).order_by(MemoryRow.id.desc()).limit(limit))
+                return [_memory(r) for r in rows]
+            ids = [
+                r[0]
+                for r in await session.execute(
+                    text("SELECT rowid FROM memories_fts WHERE memories_fts MATCH :q ORDER BY rank LIMIT :n"),
+                    {"q": fts, "n": limit},
+                )
+            ]
+            if not ids:
+                return []
+            rows = {r.id: r for r in await session.scalars(select(MemoryRow).where(MemoryRow.id.in_(ids)))}
+            return [_memory(rows[i]) for i in ids if i in rows]
+
+    async def list_memories(self, limit: int = 200) -> list[MemoryEntry]:
+        return await self.search_memories("", limit)
+
+    async def delete_memory(self, memory_id: int) -> bool:
+        async with self._session.begin() as session:
+            result = await session.execute(delete(MemoryRow).where(MemoryRow.id == memory_id))
+            return bool(result.rowcount)  # type: ignore[attr-defined]
 
     async def audit(self, kind: str, payload: dict[str, Any]) -> AuditEntry:
         payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)

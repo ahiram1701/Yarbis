@@ -78,3 +78,8 @@ class ToolInfo(BaseModel):
     risk: str
     category: str
     input_schema: dict[str, Any]
+
+
+class MemoryCreate(BaseModel):
+    content: str = Field(min_length=1)
+    tags: list[str] = []

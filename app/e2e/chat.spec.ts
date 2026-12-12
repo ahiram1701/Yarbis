@@ -51,3 +51,34 @@ test("denegar un permiso y cambiar ajustes", async ({ page }) => {
   const settings = await (await fetch(`${ENGINE_URL}/api/settings`, { headers: { Authorization: `Bearer ${ENGINE_TOKEN}` } })).json();
   expect(settings.settings.permissions.mode).toBe("accept_edits");
 });
+
+test("ver el diff de una ejecucion, revertirla y gestionar la memoria", async ({ page }) => {
+  const file = join(E2E_TMP, "ws", "nota.txt");
+  const before = existsSync(file) ? readFileSync(file, "utf8") : null;
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversacion" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByLabel("Modo de permisos").selectOption("accept_edits");
+
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("escribe version nueva");
+  await box.press("Enter");
+  const card = page.getByTestId("changes-card");
+  await expect(card).toContainText("nota.txt");
+  await card.getByRole("button", { name: "nota.txt" }).click();
+  await expect(page.getByTestId("diff")).toContainText("+version nueva");
+  expect(readFileSync(file, "utf8")).toBe("version nueva");
+
+  await card.getByRole("button", { name: "Revertir" }).click();
+  await card.getByRole("button", { name: "Si, revertir" }).click();
+  await expect(page.getByTestId("changes-card")).toHaveCount(0);
+  expect(existsSync(file) ? readFileSync(file, "utf8") : null).toBe(before);
+
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByLabel("Nuevo recuerdo").fill("Prefiere el modo oscuro");
+  await page.getByRole("button", { name: "Anadir" }).click();
+  const list = page.getByRole("list", { name: "Recuerdos" });
+  await expect(list).toContainText("Prefiere el modo oscuro");
+  await page.getByLabel("Buscar en la memoria").fill("oscuro");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+});

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
-import type { ConversationInfo, Message, RunEvent } from "../api/types";
+import type { ConversationInfo, FileChange, Message, RunEvent } from "../api/types";
 import { addUserMessage, applyEvent, emptyChat, fromMessages, type ChatState } from "../lib/chat-state";
 
 type Action =
@@ -34,6 +34,7 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
   const [state, dispatch] = useReducer(reducer, emptyChat);
   const [conversation, setConversation] = useState<ConversationInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [changes, setChanges] = useState<{ runId: string; files: FileChange[] } | null>(null);
   const follow = useRef<AbortController | null>(null);
   // Ref estable: si el callback cambiara en cada render, el efecto de carga
   // se repetiria y reproduciria la ejecucion activa por duplicado.
@@ -46,8 +47,14 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       const controller = new AbortController();
       follow.current = controller;
       dispatch({ type: "running", runId });
+      setChanges(null);
       api
         .followRun(runId, (event) => dispatch({ type: "event", event }), controller.signal)
+        .then(async () => {
+          if (controller.signal.aborted) return;
+          const files = await api.getChanges(runId).catch(() => []);
+          if (files.length) setChanges({ runId, files });
+        })
         .catch((e: unknown) => setError(String(e)))
         .finally(() => activity.current?.());
     },
@@ -118,5 +125,26 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     [api, conversationId],
   );
 
-  return { state, conversation, error, send, cancel, decide, updateConversation, running: state.runId !== null };
+  const revert = useCallback(async () => {
+    if (!changes) return;
+    try {
+      await api.revertRun(changes.runId);
+      setChanges(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, [api, changes]);
+
+  return {
+    state,
+    conversation,
+    error,
+    changes,
+    send,
+    cancel,
+    decide,
+    revert,
+    updateConversation,
+    running: state.runId !== null,
+  };
 }

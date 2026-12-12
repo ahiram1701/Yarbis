@@ -130,6 +130,7 @@ def write_file(
     """Crea o sobrescribe un archivo de texto (crea las carpetas que falten)."""
     target = ctx.workspace.resolve(path)
     existed = target.exists()
+    ctx.before_write(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8", newline="")
     verb = "Sobrescrito" if existed else "Creado"
@@ -156,5 +157,6 @@ def edit_file(
     if count > 1 and not replace_all:
         raise ToolError(f"old_text aparece {count} veces; amplia el contexto o usa replace_all.")
     updated = text.replace(old_text, new_text) if replace_all else text.replace(old_text, new_text, 1)
+    ctx.before_write(target)
     target.write_text(updated, encoding="utf-8", newline="")
     return f"Editado {ctx.workspace.relative(target)} ({count if replace_all else 1} reemplazo(s))."

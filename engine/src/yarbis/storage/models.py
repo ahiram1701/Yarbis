@@ -56,3 +56,13 @@ class AuditRow(Base):
     payload_json: Mapped[str] = mapped_column(Text)
     prev_hash: Mapped[str] = mapped_column(String(64))
     hash: Mapped[str] = mapped_column(String(64))
+
+
+class MemoryRow(Base):
+    __tablename__ = "memories"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    content: Mapped[str] = mapped_column(Text)
+    tags: Mapped[str] = mapped_column(String(400), default="")
+    source: Mapped[str] = mapped_column(String(50), default="agent")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

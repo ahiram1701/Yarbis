@@ -107,6 +107,35 @@ def serve(
     )
 
 
+@app.command("import-legacy")
+def import_legacy_cmd(
+    state: Annotated[Path, typer.Argument(help="state.json de Yarbis 0.x")] = Path("state.json"),
+    force: Annotated[bool, typer.Option(help="Importar aunque ya se importara")] = False,
+    home: HomeOption = None,
+) -> None:
+    """Importa perfil, notas, tareas, historial y proveedores de Yarbis 0.x."""
+    from yarbis.legacy_import import import_legacy
+
+    if not state.is_file():
+        console.print(f"[red]No existe {state}[/red]")
+        raise typer.Exit(1)
+
+    async def action(runtime: Runtime) -> None:
+        report = await import_legacy(runtime, state, force=force)
+        if report.skipped:
+            console.print("Ese state.json ya se importo (usa --force para repetir).")
+            return
+        console.print(f"Recuerdos: {report.memories} · mensajes: {report.messages}")
+        if report.providers:
+            console.print(f"Proveedores actualizados: {', '.join(report.providers)}")
+        if report.secrets:
+            console.print(f"Claves movidas al keyring: {', '.join(report.secrets)}")
+        for warning in report.warnings:
+            console.print(f"[yellow]{warning}[/yellow]")
+
+    asyncio.run(_with_runtime(home, action))
+
+
 @app.command()
 def openapi() -> None:
     """Imprime el esquema OpenAPI (para generar los tipos de la UI)."""

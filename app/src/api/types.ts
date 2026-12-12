@@ -27,6 +27,8 @@ export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions"> & {
 export type SettingsView = { settings: Settings; secrets: S["SecretStatus"][] };
 export type ToolInfo = S["ToolInfo"];
 export type Health = S["Health"];
+export type FileChange = S["FileChange"];
+export type MemoryEntry = Out<S["MemoryEntry"]>;
 export type Mode = S["PermissionSettings"]["mode"];
 
 export type RunStarted = S["RunStarted"];
