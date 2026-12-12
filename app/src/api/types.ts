@@ -35,6 +35,8 @@ export type McpServerStatus = Out<S["McpServerStatus"]>;
 export type CatalogEntry = Out<S["CatalogEntry"]>;
 export type SkillInfo = S["SkillInfo"];
 export type AttachmentInfo = Out<S["AttachmentInfo"]>;
+export type ArtifactInfo = Out<S["ArtifactInfo"]>;
+export type ArtifactDetail = Out<S["ArtifactDetail"]>;
 export type ProjectInfo = Omit<Out<S["ProjectInfo"]>, "files"> & { files: AttachmentInfo[] };
 export type PluginInfo = Out<S["PluginInfo"]>;
 export type Mode = S["PermissionSettings"]["mode"];
@@ -52,6 +54,7 @@ export type SubagentEvent = S["SubagentEvent"];
 export type RunFinished = S["RunFinished"];
 export type RunFailed = S["RunFailed"];
 export type RunCancelled = S["RunCancelled"];
+export type ArtifactUpdated = S["ArtifactUpdated"];
 
 export type RunEvent =
   | RunStarted
@@ -64,6 +67,7 @@ export type RunEvent =
   | MessageCompleted
   | Usage
   | SubagentEvent
+  | ArtifactUpdated
   | RunFinished
   | RunFailed
   | RunCancelled;

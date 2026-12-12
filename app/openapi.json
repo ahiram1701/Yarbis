@@ -827,6 +827,104 @@
         }
       }
     },
+    "/api/conversations/{conversation_id}/artifacts": {
+      "get": {
+        "summary": "List Artifacts",
+        "operationId": "list_artifacts_api_conversations__conversation_id__artifacts_get",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArtifactInfo"
+                  },
+                  "title": "Response List Artifacts Api Conversations  Conversation Id  Artifacts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/artifacts/{artifact_id}": {
+      "get": {
+        "summary": "Get Artifact",
+        "operationId": "get_artifact_api_artifacts__artifact_id__get",
+        "parameters": [
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Artifact Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/attachments": {
       "post": {
         "summary": "Upload Attachment",
@@ -1616,6 +1714,9 @@
                       "$ref": "#/components/schemas/SubagentEvent"
                     },
                     {
+                      "$ref": "#/components/schemas/ArtifactUpdated"
+                    },
+                    {
                       "$ref": "#/components/schemas/RunFinished"
                     },
                     {
@@ -1639,6 +1740,7 @@
                       "message.completed": "#/components/schemas/MessageCompleted",
                       "usage": "#/components/schemas/Usage",
                       "subagent.event": "#/components/schemas/SubagentEvent",
+                      "artifact.updated": "#/components/schemas/ArtifactUpdated",
                       "run.finished": "#/components/schemas/RunFinished",
                       "run.failed": "#/components/schemas/RunFailed",
                       "run.cancelled": "#/components/schemas/RunCancelled"
@@ -1654,6 +1756,137 @@
   },
   "components": {
     "schemas": {
+      "ArtifactDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "versions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "title",
+          "kind",
+          "version",
+          "updated_at",
+          "content",
+          "versions"
+        ],
+        "title": "ArtifactDetail"
+      },
+      "ArtifactInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "title",
+          "kind",
+          "version",
+          "updated_at"
+        ],
+        "title": "ArtifactInfo"
+      },
+      "ArtifactUpdated": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "artifact.updated",
+            "title": "Type",
+            "default": "artifact.updated"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "artifact_id": {
+            "type": "string",
+            "title": "Artifact Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "artifact_id",
+          "version",
+          "title",
+          "kind"
+        ],
+        "title": "ArtifactUpdated",
+        "description": "Se creo o cambio un artefacto (F4)."
+      },
       "AttachmentInfo": {
         "properties": {
           "id": {

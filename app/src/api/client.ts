@@ -8,6 +8,8 @@ import {
   type ConversationPatch,
   type FileChange,
   type Health,
+  type ArtifactDetail,
+  type ArtifactInfo,
   type AttachmentInfo,
   type CatalogEntry,
   type ForgedVersion,
@@ -109,6 +111,10 @@ export class ApiClient {
     }
     return (await response.json()) as AttachmentInfo;
   }
+  listArtifacts = (conversationId: string) =>
+    this.request<ArtifactInfo[]>("GET", `/api/conversations/${conversationId}/artifacts`);
+  getArtifact = (id: string, version?: number) =>
+    this.request<ArtifactDetail>("GET", `/api/artifacts/${id}${version ? `?version=${version}` : ""}`);
   listProjects = () => this.request<ProjectInfo[]>("GET", "/api/projects");
   createProject = (name: string) => this.request<ProjectInfo>("POST", "/api/projects", { name });
   getProject = (id: string) => this.request<ProjectInfo>("GET", `/api/projects/${id}`);

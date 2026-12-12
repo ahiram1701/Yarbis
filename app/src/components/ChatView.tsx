@@ -4,6 +4,7 @@ import type { ApiClient } from "../api/client";
 import { MODES, type AttachmentInfo, type Mode } from "../api/types";
 import type { UserAttachment } from "../lib/chat-state";
 import { useChat } from "../hooks/useChat";
+import { ArtifactPanel } from "./ArtifactPanel";
 import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
 import { PermissionCard } from "./PermissionCard";
@@ -25,6 +26,12 @@ export function ChatView({
   const [uploading, setUploading] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const [artifact, setArtifact] = useState<{ id: string; refresh: number } | null>(null);
+  const latest = chat.state.artifact;
+
+  useEffect(() => {
+    if (latest) setArtifact({ id: latest.id, refresh: latest.version });
+  }, [latest]);
 
   const readPreview = (file: File) =>
     new Promise<string | undefined>((resolve) => {
@@ -64,7 +71,8 @@ export function ChatView({
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full">
+    <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-border px-5 py-3">
         <h1 className="truncate font-medium">{chat.conversation?.title ?? "…"}</h1>
         <select
@@ -88,7 +96,7 @@ export function ChatView({
             <p className="pt-24 text-center text-2xl text-muted">¿En que te ayudo?</p>
           )}
           {chat.state.items.map((item) => (
-            <MessageView key={item.key} item={item} />
+            <MessageView key={item.key} item={item} onOpenArtifact={(id) => setArtifact((a) => ({ id, refresh: (a?.refresh ?? 0) + 1 }))} />
           ))}
           {chat.state.permissions.map((request) => (
             <PermissionCard
@@ -174,6 +182,10 @@ export function ChatView({
           )}
         </div>
       </div>
+    </div>
+    {artifact && (
+      <ArtifactPanel api={api} artifactId={artifact.id} refresh={artifact.refresh} onClose={() => setArtifact(null)} />
+    )}
     </div>
   );
 }

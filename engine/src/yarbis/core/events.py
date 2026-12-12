@@ -87,6 +87,17 @@ class SubagentEvent(BaseModel):
     event: dict[str, Any]
 
 
+class ArtifactUpdated(BaseModel):
+    """Se creo o cambio un artefacto (F4)."""
+
+    type: Literal["artifact.updated"] = "artifact.updated"
+    run_id: str
+    artifact_id: str
+    version: int
+    title: str
+    kind: str
+
+
 class RunFinished(BaseModel):
     type: Literal["run.finished"] = "run.finished"
     run_id: str
@@ -115,6 +126,7 @@ Event = Annotated[
     | MessageCompleted
     | Usage
     | SubagentEvent
+    | ArtifactUpdated
     | RunFinished
     | RunFailed
     | RunCancelled,

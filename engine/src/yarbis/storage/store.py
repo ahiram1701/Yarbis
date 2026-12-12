@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from yarbis.core.messages import ContentBlock, Message
 from yarbis.storage.models import (
+    ArtifactRow,
+    ArtifactVersionRow,
     AttachmentRow,
     AuditRow,
     ConversationRow,
@@ -51,6 +53,20 @@ def _memory(row: MemoryRow) -> MemoryEntry:
     return MemoryEntry(
         id=row.id, content=row.content, tags=tags, source=row.source, created_at=row.created_at
     )
+
+
+class ArtifactInfo(BaseModel):
+    id: str
+    conversation_id: str
+    title: str
+    kind: str
+    version: int
+    updated_at: datetime
+
+
+class ArtifactDetail(ArtifactInfo):
+    content: str
+    versions: list[int]
 
 
 class AttachmentInfo(BaseModel):
@@ -246,6 +262,103 @@ class Store:
                 session.add(SettingRow(key=key, value_json=payload))
             else:
                 row.value_json = payload
+
+    # -------------------------------------------------------------- artefactos
+
+    async def save_artifact(
+        self,
+        *,
+        conversation_id: str,
+        content: str,
+        artifact_id: str | None = None,
+        title: str | None = None,
+        kind: str | None = None,
+        run_id: str | None = None,
+    ) -> ArtifactInfo:
+        """Crea un artefacto (sin id) o anade una version nueva al existente."""
+        async with self._session.begin() as session:
+            if artifact_id is None:
+                row = ArtifactRow(
+                    id=uuid.uuid4().hex,
+                    conversation_id=conversation_id,
+                    title=(title or "Sin titulo")[:200],
+                    kind=kind or "markdown",
+                )
+                session.add(row)
+                version = 1
+            else:
+                found = await session.get(ArtifactRow, artifact_id)
+                if found is None or found.conversation_id != conversation_id:
+                    raise KeyError(artifact_id)
+                row = found
+                if title:
+                    row.title = title[:200]
+                row.updated_at = utcnow()
+                last = await session.scalar(
+                    select(func.max(ArtifactVersionRow.version)).where(
+                        ArtifactVersionRow.artifact_id == row.id
+                    )
+                )
+                version = (last or 0) + 1
+            session.add(
+                ArtifactVersionRow(artifact_id=row.id, version=version, content=content, run_id=run_id)
+            )
+            await session.flush()
+            return ArtifactInfo(
+                id=row.id,
+                conversation_id=conversation_id,
+                title=row.title,
+                kind=row.kind,
+                version=version,
+                updated_at=row.updated_at,
+            )
+
+    async def list_artifacts(self, conversation_id: str) -> list[ArtifactInfo]:
+        async with self._session() as session:
+            rows = await session.execute(
+                select(ArtifactRow, func.max(ArtifactVersionRow.version))
+                .join(ArtifactVersionRow, ArtifactVersionRow.artifact_id == ArtifactRow.id)
+                .where(ArtifactRow.conversation_id == conversation_id)
+                .group_by(ArtifactRow.id)
+                .order_by(ArtifactRow.created_at)
+            )
+            return [
+                ArtifactInfo(
+                    id=a.id,
+                    conversation_id=a.conversation_id,
+                    title=a.title,
+                    kind=a.kind,
+                    version=v,
+                    updated_at=a.updated_at,
+                )
+                for a, v in rows
+            ]
+
+    async def get_artifact(self, artifact_id: str, version: int | None = None) -> ArtifactDetail | None:
+        async with self._session() as session:
+            row = await session.get(ArtifactRow, artifact_id)
+            if row is None:
+                return None
+            versions = (
+                await session.scalars(
+                    select(ArtifactVersionRow)
+                    .where(ArtifactVersionRow.artifact_id == artifact_id)
+                    .order_by(ArtifactVersionRow.version)
+                )
+            ).all()
+            chosen = next((v for v in versions if v.version == version), None) if version else versions[-1]
+            if chosen is None:
+                return None
+            return ArtifactDetail(
+                id=row.id,
+                conversation_id=row.conversation_id,
+                title=row.title,
+                kind=row.kind,
+                version=chosen.version,
+                updated_at=row.updated_at,
+                content=chosen.content,
+                versions=[v.version for v in versions],
+            )
 
     # ---------------------------------------------------------------- adjuntos
 

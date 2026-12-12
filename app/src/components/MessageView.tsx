@@ -5,7 +5,7 @@ import type { ChatItem } from "../lib/chat-state";
 import { SubagentCard } from "./SubagentCard";
 import { ToolCard } from "./ToolCard";
 
-export function MessageView({ item }: { item: ChatItem }) {
+export function MessageView({ item, onOpenArtifact }: { item: ChatItem; onOpenArtifact?: (id: string) => void }) {
   if (item.kind === "user") {
     return (
       <div className="flex flex-col items-end gap-1" data-testid="user-message">
@@ -49,7 +49,7 @@ export function MessageView({ item }: { item: ChatItem }) {
         </div>
       )}
       {item.tools.map((tool) => (
-        <ToolCard key={tool.id} tool={tool} />
+        <ToolCard key={tool.id} tool={tool} onOpenArtifact={onOpenArtifact} />
       ))}
       {item.agents?.map((agent) => (
         <SubagentCard key={agent.id} agent={agent} />
