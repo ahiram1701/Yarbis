@@ -319,7 +319,11 @@ def describe_update(check: UpdateCheck) -> str:
 # --------------------------------------------------------------------------- lanzamiento
 
 
-def build_update_command(tag: str, channel: str, platform: str = sys.platform, repo_root: Path = REPO_ROOT) -> list[str]:
+def build_update_command(
+    tag: str, channel: str, platform: str = sys.platform, repo_root: Path | None = None
+) -> list[str]:
+    # repo_root se resuelve al llamar (no al definir) para respetar REPO_ROOT actual.
+    repo_root = REPO_ROOT if repo_root is None else repo_root
     if platform == "win32":
         script = repo_root / "scripts" / "update.ps1"
         return [
@@ -355,14 +359,10 @@ def launch_detached_update(tag: str, channel: str, log_file: Path | None = None)
     command = build_update_command(tag, channel)
 
     if sys.platform == "win32":
-        inner = " ".join(_ps_quote(part) for part in command[1:])
-        launcher = (
-            f"Start-Process -FilePath {_ps_quote(command[0])} -WindowStyle Hidden "
-            f"-ArgumentList {_ps_quote(inner)} "
-            f"-RedirectStandardOutput {_ps_quote(str(log_path))} "
-            f"-RedirectStandardError {_ps_quote(str(log_path.with_suffix('.err.log')))}"
-        )
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        launcher = build_windows_launcher(command, log_path)
+        # Solo CREATE_NO_WINDOW: con DETACHED_PROCESS el PowerShell intermedio no
+        # tiene consola y Start-Process no llega a lanzar el actualizador.
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.Popen(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", launcher],
             cwd=str(REPO_ROOT),
@@ -387,6 +387,24 @@ def launch_detached_update(tag: str, channel: str, log_file: Path | None = None)
 
 def _ps_quote(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
+
+
+def build_windows_launcher(command: list[str], log_path: Path, *, wait: bool = False) -> str:
+    """Script de PowerShell que arranca `command` con Start-Process.
+
+    Start-Process pasa -ArgumentList tal cual como linea de comandos del proceso
+    nuevo, y el ejecutable la parte con las reglas de Windows (comillas dobles),
+    no con las de PowerShell. Por eso los argumentos se unen con list2cmdline y
+    solo la linea completa va entre comillas simples de PowerShell.
+    """
+    arguments = subprocess.list2cmdline(command[1:])
+    return (
+        f"Start-Process -FilePath {_ps_quote(command[0])} -WindowStyle Hidden "
+        f"-ArgumentList {_ps_quote(arguments)} "
+        f"-RedirectStandardOutput {_ps_quote(str(log_path))} "
+        f"-RedirectStandardError {_ps_quote(str(log_path.with_suffix('.err.log')))}"
+        + (" -Wait" if wait else "")
+    )
 
 
 # --------------------------------------------------------------------------- CLI

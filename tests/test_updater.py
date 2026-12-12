@@ -1,6 +1,9 @@
 import io
 import json
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -174,6 +177,45 @@ class CommandTests(unittest.TestCase):
             updater.launch_detached_update("v0.2.0; rm -rf /", "stable")
         with self.assertRaises(ValueError):
             updater.launch_detached_update("v0.2.0", "nightly")
+
+    def test_windows_launcher_uses_native_quoting(self):
+        command = ["powershell.exe", "-File", r"C:\Program Files\Y\update.ps1", "-Tag", "v1.0.0"]
+        launcher = updater.build_windows_launcher(command, Path(r"C:\tmp\u.log"))
+        self.assertIn(r"""-ArgumentList '-File "C:\Program Files\Y\update.ps1" -Tag v1.0.0'""", launcher)
+        self.assertNotIn("'-File'", launcher)
+
+    @unittest.skipUnless(sys.platform == "win32", "Start-Process solo existe en Windows")
+    def test_windows_launcher_runs_child_with_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "child.log"
+            command = ["powershell.exe", "-NoProfile", "-Command", "Write-Output 'hola mundo'"]
+            launcher = updater.build_windows_launcher(command, log, wait=True)
+            subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", launcher],
+                check=True,
+                timeout=60,
+            )
+            self.assertEqual(log.read_text(errors="replace").strip(), "hola mundo")
+
+    @unittest.skipUnless(sys.platform == "win32", "lanzamiento desacoplado de Windows")
+    def test_launch_detached_update_runs_script_with_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "update.ps1").write_text(
+                'param($Channel, $Tag)\n"canal=$Channel tag=$Tag"\n', encoding="utf-8"
+            )
+            log = root / "update.log"
+            with mock.patch.object(updater, "REPO_ROOT", root):
+                command = updater.build_update_command("v1.2.3-beta.1", "beta")
+                self.assertTrue(command[5].startswith(str(root)), command)  # nunca el repo real
+                updater.launch_detached_update("v1.2.3-beta.1", "beta", log_file=log)
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if log.exists() and "canal=" in log.read_text(errors="replace"):
+                    break
+                time.sleep(0.5)
+            self.assertIn("canal=beta tag=v1.2.3-beta.1", log.read_text(errors="replace"))
 
     def test_current_version_prefers_newest_of_tag_and_pyproject(self):
         with mock.patch.object(updater, "pyproject_version", return_value="0.2.0"), mock.patch.object(

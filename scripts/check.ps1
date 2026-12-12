@@ -90,7 +90,10 @@ function Restore-LocalStateAfterChecks {
 function Invoke-ValidationChecks {
     # Ruff viene en el extra [dev]; si no esta instalado (instalacion de usuario
     # que solo tiene requirements.txt) se omite para no bloquear actualizaciones.
-    & $Python -m ruff --version *> $null
+    # Se pregunta con find_spec y sin redirigir stderr: en Windows PowerShell 5.1,
+    # con ErrorActionPreference=Stop, redirigir el stderr de un ejecutable nativo
+    # convierte "No module named ruff" en un error que aborta el script.
+    & $Python -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('ruff') else 1)"
     if ($LASTEXITCODE -eq 0) {
         & $Python -m ruff check .
         if ($LASTEXITCODE -ne 0) {
