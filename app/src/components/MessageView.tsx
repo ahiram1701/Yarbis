@@ -2,6 +2,7 @@ import { Brain } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatItem } from "../lib/chat-state";
+import { SubagentCard } from "./SubagentCard";
 import { ToolCard } from "./ToolCard";
 
 export function MessageView({ item }: { item: ChatItem }) {
@@ -36,6 +37,9 @@ export function MessageView({ item }: { item: ChatItem }) {
       )}
       {item.tools.map((tool) => (
         <ToolCard key={tool.id} tool={tool} />
+      ))}
+      {item.agents?.map((agent) => (
+        <SubagentCard key={agent.id} agent={agent} />
       ))}
       {item.streaming && !item.text && !item.tools.length && <span className="animate-pulse text-muted">●</span>}
     </div>

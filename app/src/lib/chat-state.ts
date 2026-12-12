@@ -9,6 +9,15 @@ export interface ToolCallView {
   status: "running" | "done" | "error";
 }
 
+export interface SubagentView {
+  id: string;
+  type: string;
+  task: string;
+  text: string;
+  tools: string[];
+  status: "running" | "done";
+}
+
 export type ChatItem =
   | { kind: "user"; key: string; text: string }
   | {
@@ -17,6 +26,7 @@ export type ChatItem =
       text: string;
       thinking: string;
       tools: ToolCallView[];
+      agents?: SubagentView[];
       streaming: boolean;
     }
   | { kind: "notice"; key: string; tone: "error" | "info"; text: string };
@@ -115,6 +125,23 @@ export function applyEvent(state: ChatState, event: RunEvent): ChatState {
         };
       });
       return { ...state, items };
+    }
+    case "subagent.event": {
+      const inner = event.event as { type?: string; agent_type?: string; task?: string; text?: string; name?: string };
+      return updateDraft(state, (d) => {
+        const agents = [...(d.agents ?? [])];
+        let index = agents.findIndex((a) => a.id === event.agent_id);
+        if (index === -1) {
+          agents.push({ id: event.agent_id, type: inner.agent_type ?? "agente", task: inner.task ?? "", text: "", tools: [], status: "running" });
+          index = agents.length - 1;
+        }
+        const agent = { ...agents[index]!, tools: [...agents[index]!.tools] };
+        if (inner.type === "text.delta") agent.text += inner.text ?? "";
+        else if (inner.type === "tool.call.started" && inner.name) agent.tools.push(inner.name);
+        else if (inner.type === "subagent.finished") agent.status = "done";
+        agents[index] = agent;
+        d.agents = agents;
+      });
     }
     case "permission.requested":
       return { ...state, permissions: [...state.permissions, event] };

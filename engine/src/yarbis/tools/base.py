@@ -23,7 +23,9 @@ class ToolContext:
     conversation_id: str = ""
     store: Any = None  # yarbis.storage.Store (Any para no acoplar tools a storage)
     checkpoints: Any = None  # yarbis.checkpoints.CheckpointStore
+    emit: Any = None  # emisor de eventos de la ejecucion (lo fija el ejecutor)
     extras: dict[str, Any] = field(default_factory=dict[str, Any])
+    on_close: list[Callable[[], Awaitable[None]]] = field(default_factory=list[Callable[[], Awaitable[None]]])
 
     def before_write(self, path: Path) -> None:
         """Llamar antes de modificar un archivo: guarda su checkpoint."""

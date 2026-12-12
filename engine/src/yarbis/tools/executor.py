@@ -64,6 +64,7 @@ class ToolExecutor:
 
     async def execute(self, calls: list[ToolUseBlock], ctx: ToolContext, emit: Emit) -> list[ToolResultBlock]:
         """Ejecuta las llamadas en orden; las consecutivas `concurrency_safe` van en paralelo."""
+        ctx.emit = emit
         results: dict[str, ToolResultBlock] = {}
         batch: list[ToolUseBlock] = []
 

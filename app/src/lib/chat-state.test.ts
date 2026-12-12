@@ -45,6 +45,22 @@ describe("chat-state", () => {
     ]);
   });
 
+  it("agrupa los eventos de cada subagente", () => {
+    const sub = (agent_id: string, event: Record<string, unknown>) => ({ type: "subagent.event", agent_id, event });
+    const state = run([
+      { type: "run.started" },
+      sub("explorer-1", { type: "subagent.started", agent_type: "explorer", task: "busca" }),
+      sub("explorer-1", { type: "tool.call.started", name: "grep" }),
+      sub("explorer-1", { type: "text.delta", text: "encontrado" }),
+      sub("explorer-1", { type: "subagent.finished" }),
+    ] as Partial<RunEvent>[]);
+    const item = state.items[0];
+    if (item?.kind !== "assistant") throw new Error("esperaba asistente");
+    expect(item.agents).toEqual([
+      { id: "explorer-1", type: "explorer", task: "busca", text: "encontrado", tools: ["grep"], status: "done" },
+    ]);
+  });
+
   it("gestiona permisos y el fin de la ejecucion", () => {
     let state = run([
       { type: "run.started" },

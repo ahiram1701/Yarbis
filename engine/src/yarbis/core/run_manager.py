@@ -183,6 +183,7 @@ class RunManager:
             finally:
                 state.pending.pop(request.request_id, None)
 
+        ctx = None
         try:
             runner, ctx = await self._factory(state.conversation_id, approver)
             ctx.run_id = state.run_id
@@ -208,6 +209,12 @@ class RunManager:
             state.status = "failed"
             await emit(RunFailed(run_id=state.run_id, error=f"{type(exc).__name__}: {exc}"))
         finally:
+            if ctx is not None:
+                for close in ctx.on_close:
+                    try:
+                        await close()
+                    except Exception:
+                        log.exception("Fallo al cerrar recursos de %s", state.run_id)
             if self._active.get(state.conversation_id) == state.run_id:
                 del self._active[state.conversation_id]
 

@@ -82,3 +82,17 @@ test("ver el diff de una ejecucion, revertirla y gestionar la memoria", async ({
   await page.getByLabel("Buscar en la memoria").fill("oscuro");
   await expect(list.getByRole("listitem")).toHaveCount(1);
 });
+
+test("un subagente trabaja y su tarjeta muestra el resultado", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversacion" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("delega revisa el README");
+  await box.press("Enter");
+  await expect(page.getByText("Resultado: Subagente informa: revisa el README")).toBeVisible();
+  const card = page.getByTestId("subagent-card");
+  await expect(card).toContainText("explorer");
+  await card.getByRole("button").click();
+  await expect(card).toContainText("Subagente informa: revisa el README");
+});
