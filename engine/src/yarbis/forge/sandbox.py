@@ -120,6 +120,8 @@ def _posix_limits(policy: SandboxPolicy):  # type: ignore[no-untyped-def]
 
 def _windows_job(pid_handle: int, policy: SandboxPolicy) -> Any:
     """Mete el proceso en un Job Object; devuelve el handle (cerrarlo lo mata)."""
+    if sys.platform != "win32":
+        raise SandboxError("Job Object solo existe en Windows")
     import ctypes
     from ctypes import wintypes
 
@@ -200,7 +202,7 @@ async def run_sandboxed(
             env=_minimal_env(str(scratch)),
             **kwargs,
         )
-        job = None
+        job: tuple[Any, Any] | None = None
         try:
             if sys.platform == "win32":
                 # El runner espera a leer stdin: se mete en el job antes de ejecutar nada.
