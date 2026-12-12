@@ -41,6 +41,8 @@ exclude = [
   ".yarbis_runtime",
   "__pycache__",
   "tests_runtime",
+  "engine",
+  "app",
 ]
 
 [tool.ruff.lint]

@@ -1,0 +1,36 @@
+# ADR 0002: Empaquetado de escritorio: Tauri v2 + motor Python como sidecar
+
+- Estado: aceptado (2026-12-12); spike de F0
+
+## Contexto
+La app de escritorio es React servida por Tauri v2. El motor es Python 3.13
+(`engine/`). Hay que distribuirlos juntos sin exigir Python instalado y con
+auto-actualizacion firmada.
+
+## Opciones evaluadas
+| Opcion | Pros | Contras |
+|---|---|---|
+| PyInstaller/Nuitka -> un binario sidecar | un solo exe | arranque lento (onefile), falsos positivos de antivirus, plugins nativos fragiles |
+| **python-build-standalone + venv relocalizable como recurso** | Python oficial completo, `uv` instala wheels, actualizable por partes | ~60-90 MB extra |
+| Servicio Python aparte | simple | dos instaladores, versiones desacopladas |
+
+## Decision
+- En el build se descarga python-build-standalone 3.13 (`uv python install`),
+  se crea un venv con `uv pip install engine/` y se copia como recurso de Tauri
+  (`resources/engine/`).
+- Tauri arranca `python -I -m yarbis serve --port 0 --token-stdout`. El motor
+  imprime en stdout una linea JSON `{"port":N,"token":"..."}`; Tauri la lee y
+  la pasa al frontend. En Windows el proceso hijo se asigna a un Job Object con
+  `KILL_ON_JOB_CLOSE` (sin huerfanos); en Unix, grupo de procesos.
+- El motor escucha solo en 127.0.0.1, exige el token en cada peticion y valida
+  `Host`/`Origin`.
+- En desarrollo (`tauri dev`) se usa `uv run yarbis serve` del arbol.
+- Auto-actualizacion: `tauri-plugin-updater` con `latest.json` firmado
+  (`TAURI_SIGNING_PRIVATE_KEY`) publicado por `release.yml` via `tauri-action`.
+  El instalador incluye el motor, asi que una sola actualizacion lleva ambos.
+
+## Consecuencias
+- Dependencias pesadas opcionales (Playwright, whisper) no se empaquetan: se
+  instalan bajo demanda en el venv del usuario.
+- El modo headless (`yarbis serve` sin UI, servicio de usuario) reutiliza el
+  mismo motor y se actualiza con `yarbis update`.
