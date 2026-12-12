@@ -127,5 +127,7 @@ async def test_background_starts_without_keyring(tmp_path: Path):
         await runtime.save_settings(settings)
         assert await runtime.start_background()
         assert runtime.telegram is None and runtime.remote_token is None
+        runtime.set_remote_token("abc")  # sin keyring: solo en memoria
+        assert runtime.remote_token == "abc"
     finally:
         await runtime.close()

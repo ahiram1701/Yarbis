@@ -222,10 +222,14 @@ class Runtime:
         return True
 
     def set_remote_token(self, token: str | None) -> None:
-        if token is None:
-            self.secrets.delete(REMOTE_TOKEN_SECRET)
-        else:
-            self.secrets.set(REMOTE_TOKEN_SECRET, token)
+        """Sin keyring el token vale solo hasta reiniciar (no se guarda en claro)."""
+        try:
+            if token is None:
+                self.secrets.delete(REMOTE_TOKEN_SECRET)
+            else:
+                self.secrets.set(REMOTE_TOKEN_SECRET, token)
+        except SecretStoreError as exc:
+            log.warning("Token movil solo en memoria: %s", exc)
         self.remote_token = token
 
     async def apply_telegram(self, client: object | None = None) -> None:
