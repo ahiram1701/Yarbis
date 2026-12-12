@@ -93,7 +93,7 @@ describe("adjuntos", () => {
       {
         role: "user",
         content: [
-          { type: "document", attachment_id: "a1", name: "informe.pdf", media_type: "application/pdf", text: "..." },
+          { type: "document", attachment_id: "a1", name: "informe.pdf", media_type: "application/pdf", text: "...", truncated: false },
           { type: "image", media_type: "image/png", data: "AAAA", name: "foto.png" },
           { type: "text", text: "mira" },
         ],
