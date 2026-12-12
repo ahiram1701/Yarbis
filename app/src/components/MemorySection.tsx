@@ -1,10 +1,18 @@
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
-import type { MemoryEntry } from "../api/types";
+import type { MemoryEntry, Settings } from "../api/types";
 
 /** Lo que Yarbis recuerda: buscar, anadir y olvidar. */
-export function MemorySection({ api }: { api: ApiClient }) {
+export function MemorySection({
+  api,
+  settings,
+  update,
+}: {
+  api: ApiClient;
+  settings: Settings;
+  update: (patch: Partial<Settings>) => void;
+}) {
   const [query, setQuery] = useState("");
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [draft, setDraft] = useState("");
@@ -29,6 +37,32 @@ export function MemorySection({ api }: { api: ApiClient }) {
   return (
     <section className="space-y-3">
       <h2 className="section-title">Memoria</h2>
+      <label className="field">
+        <span>Modelo de embeddings (busqueda por significado; vacio = solo por palabras)</span>
+        <div className="flex gap-2">
+          <select
+            className="input w-auto"
+            aria-label="Proveedor de embeddings"
+            value={settings.memory.embedding_provider}
+            onChange={(e) => update({ memory: { ...settings.memory, embedding_provider: e.target.value } })}
+          >
+            {settings.providers
+              .filter((p) => p.kind === "openai_compat")
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label || p.id}
+                </option>
+              ))}
+          </select>
+          <input
+            className="input"
+            aria-label="Modelo de embeddings"
+            placeholder="nomic-embed-text"
+            value={settings.memory.embedding_model}
+            onChange={(e) => update({ memory: { ...settings.memory, embedding_model: e.target.value.trim() } })}
+          />
+        </div>
+      </label>
       <input className="input" aria-label="Buscar en la memoria" placeholder="Buscar…" value={query} onChange={(e) => setQuery(e.target.value)} />
       <ul className="max-h-72 space-y-1 overflow-y-auto" aria-label="Recuerdos">
         {entries.map((m) => (

@@ -152,7 +152,7 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
           </section>
 
           <ExtensionsSection api={api} settings={settings} update={update} />
-          <MemorySection api={api} />
+          <MemorySection api={api} settings={settings} update={update} />
           <ForgeSection api={api} />
 
           <section className="space-y-3">

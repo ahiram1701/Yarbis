@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import ForeignKey, Index, Integer, String, Text
+from sqlalchemy import ForeignKey, Index, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -66,6 +66,14 @@ class MemoryRow(Base):
     tags: Mapped[str] = mapped_column(String(400), default="")
     source: Mapped[str] = mapped_column(String(50), default="agent")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class MemoryVectorRow(Base):
+    __tablename__ = "memory_vectors"
+
+    memory_id: Mapped[int] = mapped_column(ForeignKey("memories.id", ondelete="CASCADE"), primary_key=True)
+    model: Mapped[str] = mapped_column(String(200), primary_key=True)
+    vector: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class ArtifactRow(Base):

@@ -2738,6 +2738,24 @@
         ],
         "title": "MemoryEntry"
       },
+      "MemorySettings": {
+        "properties": {
+          "embedding_provider": {
+            "type": "string",
+            "title": "Embedding Provider",
+            "description": "Proveedor openai_compat de embeddings",
+            "default": "ollama"
+          },
+          "embedding_model": {
+            "type": "string",
+            "title": "Embedding Model",
+            "description": "p. ej. nomic-embed-text; vacio = solo palabras",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "MemorySettings"
+      },
       "Message": {
         "properties": {
           "role": {
@@ -3459,6 +3477,9 @@
             },
             "type": "array",
             "title": "Disabled Skills"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/MemorySettings"
           }
         },
         "type": "object",
@@ -3762,6 +3783,13 @@
             "type": "boolean",
             "title": "Is Error",
             "default": false
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/ImageBlock"
+            },
+            "type": "array",
+            "title": "Images"
           }
         },
         "type": "object",

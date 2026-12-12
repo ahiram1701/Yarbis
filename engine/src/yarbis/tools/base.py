@@ -10,6 +10,7 @@ from typing import Any, get_type_hints
 
 from pydantic import BaseModel, ConfigDict, create_model
 
+from yarbis.core.messages import ImageBlock
 from yarbis.permissions import Risk, WorkspaceGuard
 from yarbis.providers.base import ToolSpec
 
@@ -33,11 +34,19 @@ class ToolContext:
             self.checkpoints.record(self.run_id, path)
 
 
+@dataclass
+class ToolOutput:
+    """Resultado con imagenes (capturas de pantalla); el texto es lo que se ve en la tarjeta."""
+
+    text: str
+    images: list[ImageBlock] = field(default_factory=list[ImageBlock])
+
+
 class ToolError(Exception):
     """Error esperado de una herramienta: su mensaje se devuelve al modelo."""
 
 
-ToolFunc = Callable[..., Awaitable[str] | str]
+ToolFunc = Callable[..., Awaitable[str] | Awaitable[ToolOutput] | str | ToolOutput]
 
 
 @dataclass
@@ -69,7 +78,7 @@ class ToolDefinition:
         value = getattr(args, self.subject_arg, None)
         return None if value is None else str(value)
 
-    async def call(self, args: BaseModel, ctx: ToolContext) -> str:
+    async def call(self, args: BaseModel, ctx: ToolContext) -> str | ToolOutput:
         kwargs = {name: getattr(args, name) for name in type(args).model_fields}
         kwargs.update(args.model_extra or {})
         if self.wants_context:
@@ -77,7 +86,7 @@ class ToolDefinition:
         result = self.func(**kwargs)
         if inspect.isawaitable(result):
             result = await result
-        return str(result)
+        return result if isinstance(result, ToolOutput) else str(result)
 
 
 def tool(

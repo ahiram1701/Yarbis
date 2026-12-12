@@ -19,7 +19,7 @@ from yarbis.core.events import (
 )
 from yarbis.core.messages import ToolResultBlock, ToolUseBlock
 from yarbis.permissions import PathOutsideWorkspaceError, PermissionPolicy, Rule
-from yarbis.tools.base import ToolContext, ToolDefinition, ToolError, ToolRegistry
+from yarbis.tools.base import ToolContext, ToolDefinition, ToolError, ToolOutput, ToolRegistry
 
 MAX_OUTPUT_CHARS = 30_000
 
@@ -90,8 +90,9 @@ class ToolExecutor:
     async def _execute_one(self, call: ToolUseBlock, ctx: ToolContext, emit: Emit) -> ToolResultBlock:
         await emit(ToolCallStarted(run_id=ctx.run_id, call_id=call.id, name=call.name, input=call.input))
         started = time.monotonic()
-        output, is_error = await self._run(call, ctx, emit)
-        output = truncate_output(output)
+        raw, is_error = await self._run(call, ctx, emit)
+        images = raw.images if isinstance(raw, ToolOutput) else []
+        output = truncate_output(raw.text if isinstance(raw, ToolOutput) else raw)
         duration = int((time.monotonic() - started) * 1000)
         await emit(
             ToolCallFinished(
@@ -114,9 +115,9 @@ class ToolExecutor:
                     "duration_ms": duration,
                 }
             )
-        return ToolResultBlock(tool_use_id=call.id, content=output, is_error=is_error)
+        return ToolResultBlock(tool_use_id=call.id, content=output, is_error=is_error, images=images)
 
-    async def _run(self, call: ToolUseBlock, ctx: ToolContext, emit: Emit) -> tuple[str, bool]:
+    async def _run(self, call: ToolUseBlock, ctx: ToolContext, emit: Emit) -> tuple[str | ToolOutput, bool]:
         definition = self.registry.get(call.name)
         if definition is None:
             known = ", ".join(self.registry.names())

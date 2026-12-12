@@ -24,7 +24,10 @@ async def memory_save(
     ctx: ToolContext,
 ) -> str:
     """Guarda un recuerdo duradero (preferencias, datos del usuario, decisiones)."""
-    entry = await _store(ctx).add_memory(content, tags, source="agent")
+    index = ctx.extras.get("memory")
+    entry = await (
+        index.save(content, tags) if index else _store(ctx).add_memory(content, tags, source="agent")
+    )
     return f"Recordado (#{entry.id})."
 
 
@@ -35,8 +38,9 @@ async def memory_search(
     *,
     ctx: ToolContext,
 ) -> str:
-    """Busca en la memoria a largo plazo."""
-    entries = await _store(ctx).search_memories(query, limit)
+    """Busca en la memoria a largo plazo (por palabras y, si hay embeddings, por significado)."""
+    index = ctx.extras.get("memory")
+    entries = await (index.search(query, limit) if index else _store(ctx).search_memories(query, limit))
     if not entries:
         return "Sin recuerdos que coincidan."
     return "\n".join(

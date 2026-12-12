@@ -79,6 +79,8 @@ class PermissionPolicy:
     ) -> Decision:
         rules = self.rules or []
         for wanted in ("deny", "allow", "ask"):
+            if wanted == "allow" and risk is Risk.CRITICAL:
+                continue  # lo critico (control del equipo...) pregunta siempre
             for rule in rules:
                 if rule.action == wanted and rule.matches(tool, subject):
                     return Decision(rule.action, f"regla {rule.action}: {rule}")

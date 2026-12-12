@@ -91,6 +91,11 @@ class McpServerConfig(BaseModel):
         return {m for v in values for m in SECRET_REF.findall(v)}
 
 
+class MemorySettings(BaseModel):
+    embedding_provider: str = Field(default="ollama", description="Proveedor openai_compat de embeddings")
+    embedding_model: str = Field(default="", description="p. ej. nomic-embed-text; vacio = solo palabras")
+
+
 class Settings(BaseModel):
     providers: list[ProviderSettings] = Field(default_factory=default_providers)
     default_provider: str = "ollama"
@@ -102,6 +107,7 @@ class Settings(BaseModel):
     mcp_servers: list[McpServerConfig] = Field(default_factory=list[McpServerConfig])
     disabled_plugins: list[str] = Field(default_factory=list[str])
     disabled_skills: list[str] = Field(default_factory=list[str])
+    memory: MemorySettings = Field(default_factory=MemorySettings)
 
     def provider(self, provider_id: str | None = None) -> ProviderSettings:
         wanted = provider_id or self.default_provider

@@ -1083,6 +1083,21 @@ export interface components {
              */
             created_at: string;
         };
+        /** MemorySettings */
+        MemorySettings: {
+            /**
+             * Embedding Provider
+             * @description Proveedor openai_compat de embeddings
+             * @default ollama
+             */
+            embedding_provider: string;
+            /**
+             * Embedding Model
+             * @description p. ej. nomic-embed-text; vacio = solo palabras
+             * @default
+             */
+            embedding_model: string;
+        };
         /** Message */
         Message: {
             /**
@@ -1407,6 +1422,7 @@ export interface components {
             disabled_plugins?: string[];
             /** Disabled Skills */
             disabled_skills?: string[];
+            memory?: components["schemas"]["MemorySettings"];
         };
         /** SettingsView */
         SettingsView: {
@@ -1563,6 +1579,8 @@ export interface components {
              * @default false
              */
             is_error: boolean;
+            /** Images */
+            images?: components["schemas"]["ImageBlock"][];
         };
         /** ToolUseBlock */
         ToolUseBlock: {
