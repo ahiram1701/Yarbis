@@ -195,5 +195,10 @@ y el lint con `ruff check .`.
   4. Las instalaciones con auto-actualizacion lo recogen solas.
 - **Prereleases del canal beta:** se publican a mano con un tag
   (`git tag v0.3.0-beta.1` y `git push origin v0.3.0-beta.1`).
+- **Rama `main` protegida:** solo entra por PR con CI en verde. El PR de
+  release lo crea `GITHUB_TOKEN`, asi que no ejecuta CI y se fusiona como admin
+  (`gh pr merge N --squash --admin`); `release.yml` vuelve a correr CI antes de
+  publicar. Con un secreto `RELEASE_PLEASE_TOKEN` (PAT) el CI corre tambien en
+  ese PR.
 
 Ver [docs/arquitectura.md](docs/arquitectura.md) para entender el diseno antes de contribuir.
