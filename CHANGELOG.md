@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.0](https://github.com/ahiram1701/Yarbis/compare/v2.0.0...v2.1.0) (2026-12-12)
+
+
+### Novedades
+
+* **app:** instaladores para macOS y Linux ([#38](https://github.com/ahiram1701/Yarbis/issues/38)) ([ded5315](https://github.com/ahiram1701/Yarbis/commit/ded531550230b1018e8275556aa2cd9dd0c1eeaf))
+* **forge:** sandbox nativo yarbis-sandbox (AppContainer, Landlock, Seatbelt) ([#37](https://github.com/ahiram1701/Yarbis/issues/37)) ([29e78d0](https://github.com/ahiram1701/Yarbis/commit/29e78d07cfdfef57ffcea883e2b8bd1dfc39e749))
+
+
+### Correcciones
+
+* lista de conversaciones sin respuestas viejas y token movil sin keyring ([#35](https://github.com/ahiram1701/Yarbis/issues/35)) ([58ec4de](https://github.com/ahiram1701/Yarbis/commit/58ec4debc03e2d4be7a495c2826e495208a791ce))
+
 ## [2.0.0](https://github.com/ahiram1701/Yarbis/compare/v0.2.1...v2.0.0) (2026-12-12)
 
 
