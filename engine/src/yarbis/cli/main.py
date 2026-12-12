@@ -29,6 +29,8 @@ config_app = typer.Typer(help="Ver y cambiar ajustes.", no_args_is_help=True)
 secret_app = typer.Typer(help="Secretos en el almacen del sistema (keyring).", no_args_is_help=True)
 app.add_typer(config_app, name="config")
 app.add_typer(secret_app, name="secret")
+plugin_app = typer.Typer(help="Instalar y gestionar plugins.", no_args_is_help=True)
+app.add_typer(plugin_app, name="plugin")
 console = Console()
 
 HomeOption = Annotated[
@@ -255,3 +257,84 @@ def secret_delete(name: str) -> None:
     """Borra un secreto."""
     KeyringSecretStore().delete(name)
     console.print(f"Secreto [bold]{name}[/] borrado.")
+
+
+# ---------------------------------------------------------------------- mcp y plugins
+
+
+@app.command("mcp-serve")
+def mcp_serve(
+    home: HomeOption = None,
+    mode: Annotated[Mode, typer.Option(help="plan (solo lectura) o accept_edits")] = Mode.PLAN,
+) -> None:
+    """Sirve las herramientas de Yarbis por MCP (stdio) para otros agentes."""
+    from yarbis.mcp.server import serve_stdio
+
+    if mode not in (Mode.PLAN, Mode.ACCEPT_EDITS):
+        typer.echo("Solo se admiten los modos plan y accept_edits.", err=True)
+        raise typer.Exit(2)
+
+    async def run() -> None:
+        runtime = await Runtime.create(home, extensions=False)
+        try:
+            await serve_stdio(runtime, mode)
+        finally:
+            await runtime.close()
+
+    asyncio.run(run())
+
+
+@plugin_app.command("list")
+def plugin_list(home: HomeOption = None) -> None:
+    """Lista los plugins instalados."""
+
+    async def action(runtime: Runtime) -> None:
+        table = Table("Plugin", "Version", "Activo", "Aporta")
+        for info in runtime.plugins.info(runtime.settings.disabled_plugins):
+            parts = [
+                f"{len(info.skills)} skills",
+                f"{len(info.agents)} agentes",
+                f"{len(info.mcp_servers)} MCP",
+            ]
+            table.add_row(info.name, info.version, "si" if info.enabled else "no", ", ".join(parts))
+        console.print(table)
+
+    asyncio.run(_with_runtime(home, action))
+
+
+@plugin_app.command("install")
+def plugin_install(
+    source: Annotated[str, typer.Argument(help="Carpeta local o URL https de git")],
+    home: HomeOption = None,
+    replace: Annotated[bool, typer.Option("--replace", help="Sustituir si ya existe")] = False,
+) -> None:
+    """Instala un plugin. Revisa antes lo que hace: puede ejecutar servidores MCP."""
+    from yarbis.plugins import PluginError
+
+    async def action(runtime: Runtime) -> None:
+        try:
+            manifest = runtime.plugins.install(source, replace=replace)
+        except PluginError as exc:
+            console.print(f"[red]{exc}[/]")
+            raise typer.Exit(1) from exc
+        console.print(f"Plugin [bold]{manifest.name}[/] {manifest.version} instalado.")
+        for server in manifest.mcp_servers:
+            console.print(f"  MCP {server.name}: {server.command or server.url} {' '.join(server.args)}")
+
+    asyncio.run(_with_runtime(home, action))
+
+
+@plugin_app.command("remove")
+def plugin_remove(name: str, home: HomeOption = None) -> None:
+    """Desinstala un plugin."""
+    from yarbis.plugins import PluginError
+
+    async def action(runtime: Runtime) -> None:
+        try:
+            runtime.plugins.remove(name)
+        except PluginError as exc:
+            console.print(f"[red]{exc}[/]")
+            raise typer.Exit(1) from exc
+        console.print(f"Plugin [bold]{name}[/] desinstalado.")
+
+    asyncio.run(_with_runtime(home, action))

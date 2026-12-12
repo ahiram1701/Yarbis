@@ -30,6 +30,11 @@ export type Health = S["Health"];
 export type FileChange = S["FileChange"];
 export type MemoryEntry = Out<S["MemoryEntry"]>;
 export type ForgedVersion = Out<S["ForgedVersion"]>;
+export type McpServerConfig = S["McpServerConfig"];
+export type McpServerStatus = Out<S["McpServerStatus"]>;
+export type CatalogEntry = Out<S["CatalogEntry"]>;
+export type SkillInfo = S["SkillInfo"];
+export type PluginInfo = Out<S["PluginInfo"]>;
 export type Mode = S["PermissionSettings"]["mode"];
 
 export type RunStarted = S["RunStarted"];

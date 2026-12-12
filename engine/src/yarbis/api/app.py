@@ -21,11 +21,13 @@ from yarbis.api.schemas import (
     MemoryCreate,
     ModelInfo,
     PermissionDecision,
+    PluginInstall,
     RunRef,
     SecretStatus,
     SecretValue,
     SendMessage,
     SettingsView,
+    SkillInfo,
     ToolInfo,
 )
 from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware
@@ -35,6 +37,8 @@ from yarbis.core.events import Event
 from yarbis.core.messages import Message
 from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
 from yarbis.forge import ForgedVersion, ForgeError, describe_backend
+from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
+from yarbis.plugins import PluginError, PluginInfo
 from yarbis.providers.factory import list_models
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
@@ -43,8 +47,11 @@ from yarbis.storage import ConversationInfo, MemoryEntry
 SSE_KEEPALIVE_SECONDS = 15.0
 
 
-def _secret_names(settings: Settings) -> list[str]:
-    return sorted({p.secret_name for p in settings.providers if p.secret_name})
+def _secret_names(runtime: Runtime) -> list[str]:
+    names = {p.secret_name for p in runtime.settings.providers if p.secret_name}
+    for server in runtime.mcp_servers():
+        names |= server.secret_names()
+    return sorted(names)
 
 
 def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] = DEFAULT_ORIGINS) -> FastAPI:
@@ -95,7 +102,7 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
 
     def settings_view() -> SettingsView:
         statuses = []
-        for name in _secret_names(runtime.settings):
+        for name in _secret_names(runtime):
             try:
                 configured = runtime.secrets.get(name) is not None
             except SecretStoreError:
@@ -118,7 +125,7 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
 
     @app.put("/api/secrets/{name}", status_code=204)
     async def put_secret(name: str, body: SecretValue) -> Response:
-        if name not in _secret_names(runtime.settings):
+        if name not in _secret_names(runtime):
             raise HTTPException(404, "Secreto desconocido")
         try:
             runtime.secrets.set(name, body.value)
@@ -310,6 +317,63 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
     async def delete_memory(memory_id: int) -> Response:
         if not await runtime.store.delete_memory(memory_id):
             raise HTTPException(404, "Recuerdo no encontrado")
+        return Response(status_code=204)
+
+    # ------------------------------------------------------- MCP, skills y plugins
+
+    @app.get("/api/mcp")
+    async def mcp_status() -> list[McpServerStatus]:
+        return runtime.mcp.status()
+
+    @app.get("/api/mcp/catalog")
+    async def mcp_catalog() -> list[CatalogEntry]:
+        return load_catalog()
+
+    @app.post("/api/mcp/{name}/reconnect", status_code=204)
+    async def mcp_reconnect(name: str) -> Response:
+        try:
+            await runtime.mcp.reconnect(name)
+        except KeyError as exc:
+            raise HTTPException(404, "Servidor MCP no activo") from exc
+        return Response(status_code=204)
+
+    @app.post("/api/mcp/{name}/logout", status_code=204)
+    async def mcp_logout(name: str) -> Response:
+        await runtime.mcp.logout(name)
+        await runtime.store.audit("mcp.logout", {"name": name})
+        return Response(status_code=204)
+
+    @app.get("/api/skills")
+    async def skills() -> list[SkillInfo]:
+        disabled = set(runtime.settings.disabled_skills)
+        found = runtime.skills(runtime.workspace_path(), include_disabled=True)
+        return [
+            SkillInfo(name=s.name, description=s.description, source=s.source, enabled=s.name not in disabled)
+            for s in sorted(found.values(), key=lambda s: s.name)
+        ]
+
+    @app.get("/api/plugins")
+    async def plugins() -> list[PluginInfo]:
+        return runtime.plugins.info(runtime.settings.disabled_plugins)
+
+    @app.post("/api/plugins")
+    async def install_plugin(body: PluginInstall) -> list[PluginInfo]:
+        try:
+            manifest = await asyncio.to_thread(runtime.plugins.install, body.source, replace=body.replace)
+        except PluginError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        await runtime.store.audit("plugin.installed", {"name": manifest.name, "source": body.source})
+        await runtime.apply_extensions()
+        return runtime.plugins.info(runtime.settings.disabled_plugins)
+
+    @app.delete("/api/plugins/{name}", status_code=204)
+    async def remove_plugin(name: str) -> Response:
+        try:
+            runtime.plugins.remove(name)
+        except PluginError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        await runtime.store.audit("plugin.removed", {"name": name})
+        await runtime.apply_extensions()
         return Response(status_code=204)
 
     # ------------------------------------------------------------------ forja

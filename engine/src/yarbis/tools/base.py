@@ -52,9 +52,14 @@ class ToolDefinition:
     subject_arg: str | None = None
     timeout: float = 120.0
     wants_context: bool = False
+    # Esquema JSON tal cual (herramientas MCP): se envia al modelo en lugar del derivado del
+    # modelo pydantic; ese modelo es entonces permisivo (extra="allow") y valida el servidor.
+    input_schema: dict[str, Any] | None = None
 
     def spec(self) -> ToolSpec:
-        schema = self.args_model.model_json_schema()
+        schema = (
+            dict(self.input_schema) if self.input_schema is not None else self.args_model.model_json_schema()
+        )
         schema.pop("title", None)
         return ToolSpec(name=self.name, description=self.description, input_schema=schema)
 
@@ -66,6 +71,7 @@ class ToolDefinition:
 
     async def call(self, args: BaseModel, ctx: ToolContext) -> str:
         kwargs = {name: getattr(args, name) for name in type(args).model_fields}
+        kwargs.update(args.model_extra or {})
         if self.wants_context:
             kwargs["ctx"] = ctx
         result = self.func(**kwargs)

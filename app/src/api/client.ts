@@ -8,7 +8,11 @@ import {
   type ConversationPatch,
   type FileChange,
   type Health,
+  type CatalogEntry,
   type ForgedVersion,
+  type McpServerStatus,
+  type PluginInfo,
+  type SkillInfo,
   type MemoryEntry,
   type RunEvent,
   type Settings,
@@ -80,6 +84,14 @@ export class ApiClient {
   addMemory = (content: string, tags: string[] = []) =>
     this.request<MemoryEntry>("POST", "/api/memories", { content, tags });
   deleteMemory = (id: number) => this.request<void>("DELETE", `/api/memories/${id}`);
+  mcpStatus = () => this.request<McpServerStatus[]>("GET", "/api/mcp");
+  mcpCatalog = () => this.request<CatalogEntry[]>("GET", "/api/mcp/catalog");
+  mcpReconnect = (name: string) => this.request<void>("POST", `/api/mcp/${name}/reconnect`);
+  mcpLogout = (name: string) => this.request<void>("POST", `/api/mcp/${name}/logout`);
+  listSkills = () => this.request<SkillInfo[]>("GET", "/api/skills");
+  listPlugins = () => this.request<PluginInfo[]>("GET", "/api/plugins");
+  installPlugin = (source: string, replace = false) => this.request<PluginInfo[]>("POST", "/api/plugins", { source, replace });
+  removePlugin = (name: string) => this.request<void>("DELETE", `/api/plugins/${name}`);
   listForged = () => this.request<ForgedVersion[]>("GET", "/api/forge");
   forgeSandbox = () => this.request<{ backend: string; os_isolation: boolean }>("GET", "/api/forge/sandbox");
   setForgedStatus = (name: string, version: number, action: "approve" | "revoke") =>
