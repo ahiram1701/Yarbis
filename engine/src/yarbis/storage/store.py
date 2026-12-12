@@ -13,7 +13,17 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from yarbis.core.messages import ContentBlock, Message
-from yarbis.storage.models import AuditRow, ConversationRow, MemoryRow, MessageRow, SettingRow, utcnow
+from yarbis.storage.models import (
+    AttachmentRow,
+    AuditRow,
+    ConversationRow,
+    MemoryRow,
+    MessageRow,
+    ProjectFileRow,
+    ProjectRow,
+    SettingRow,
+    utcnow,
+)
 
 _BLOCKS = TypeAdapter(list[ContentBlock])
 GENESIS_HASH = "0" * 64
@@ -40,6 +50,56 @@ def _memory(row: MemoryRow) -> MemoryEntry:
     tags = [t for t in row.tags.split(",") if t]
     return MemoryEntry(
         id=row.id, content=row.content, tags=tags, source=row.source, created_at=row.created_at
+    )
+
+
+class AttachmentInfo(BaseModel):
+    id: str
+    sha256: str
+    name: str
+    media_type: str
+    size: int
+    text_chars: int | None = None
+    created_at: datetime
+
+
+class ProjectInfo(BaseModel):
+    id: str
+    name: str
+    instructions: str = ""
+    workspace: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    files: list[AttachmentInfo] = []
+
+
+class KnowledgeHit(BaseModel):
+    text: str
+    attachment_id: str
+    name: str
+
+
+def _attachment(row: AttachmentRow) -> AttachmentInfo:
+    return AttachmentInfo(
+        id=row.id,
+        sha256=row.sha256,
+        name=row.name,
+        media_type=row.media_type,
+        size=row.size,
+        text_chars=row.text_chars,
+        created_at=row.created_at,
+    )
+
+
+def _project(row: ProjectRow, files: list[AttachmentInfo]) -> ProjectInfo:
+    return ProjectInfo(
+        id=row.id,
+        name=row.name,
+        instructions=row.instructions,
+        workspace=row.workspace,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        files=files,
     )
 
 
@@ -186,6 +246,119 @@ class Store:
                 session.add(SettingRow(key=key, value_json=payload))
             else:
                 row.value_json = payload
+
+    # ---------------------------------------------------------------- adjuntos
+
+    async def add_attachment(
+        self, *, sha256: str, name: str, media_type: str, size: int, text_chars: int | None
+    ) -> AttachmentInfo:
+        row = AttachmentRow(
+            id=uuid.uuid4().hex,
+            sha256=sha256,
+            name=name[:300],
+            media_type=media_type[:150],
+            size=size,
+            text_chars=text_chars,
+        )
+        async with self._session.begin() as session:
+            session.add(row)
+        return _attachment(row)
+
+    async def get_attachment(self, attachment_id: str) -> AttachmentInfo | None:
+        async with self._session() as session:
+            row = await session.get(AttachmentRow, attachment_id)
+            return _attachment(row) if row else None
+
+    # --------------------------------------------------------------- proyectos
+
+    async def create_project(
+        self, name: str, instructions: str = "", workspace: str | None = None
+    ) -> ProjectInfo:
+        row = ProjectRow(id=uuid.uuid4().hex, name=name[:200], instructions=instructions, workspace=workspace)
+        async with self._session.begin() as session:
+            session.add(row)
+        return _project(row, [])
+
+    async def list_projects(self) -> list[ProjectInfo]:
+        async with self._session() as session:
+            rows = (await session.scalars(select(ProjectRow).order_by(ProjectRow.updated_at.desc()))).all()
+        return [_project(r, []) for r in rows]
+
+    async def get_project(self, project_id: str) -> ProjectInfo | None:
+        async with self._session() as session:
+            row = await session.get(ProjectRow, project_id)
+            if row is None:
+                return None
+            files = (
+                await session.scalars(
+                    select(AttachmentRow)
+                    .join(ProjectFileRow, ProjectFileRow.attachment_id == AttachmentRow.id)
+                    .where(ProjectFileRow.project_id == project_id)
+                    .order_by(ProjectFileRow.created_at)
+                )
+            ).all()
+            return _project(row, [_attachment(f) for f in files])
+
+    async def update_project(self, project_id: str, **fields: Any) -> ProjectInfo | None:
+        async with self._session.begin() as session:
+            row = await session.get(ProjectRow, project_id)
+            if row is None:
+                return None
+            for key in ("name", "instructions", "workspace"):
+                if key in fields and fields[key] is not None:
+                    setattr(row, key, fields[key] or None if key == "workspace" else fields[key])
+            row.updated_at = utcnow()
+        return await self.get_project(project_id)
+
+    async def delete_project(self, project_id: str) -> bool:
+        async with self._session.begin() as session:
+            await session.execute(text("DELETE FROM knowledge_fts WHERE project_id = :p"), {"p": project_id})
+            await session.execute(delete(ProjectFileRow).where(ProjectFileRow.project_id == project_id))
+            result = await session.execute(delete(ProjectRow).where(ProjectRow.id == project_id))
+            return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    async def add_project_file(self, project_id: str, attachment_id: str, chunks: list[str]) -> None:
+        async with self._session.begin() as session:
+            exists = await session.get(ProjectFileRow, (project_id, attachment_id))
+            if exists is None:
+                session.add(ProjectFileRow(project_id=project_id, attachment_id=attachment_id))
+            await session.execute(
+                text("DELETE FROM knowledge_fts WHERE project_id = :p AND attachment_id = :a"),
+                {"p": project_id, "a": attachment_id},
+            )
+            for chunk in chunks:
+                await session.execute(
+                    text("INSERT INTO knowledge_fts (chunk, project_id, attachment_id) VALUES (:c, :p, :a)"),
+                    {"c": chunk, "p": project_id, "a": attachment_id},
+                )
+
+    async def remove_project_file(self, project_id: str, attachment_id: str) -> bool:
+        async with self._session.begin() as session:
+            await session.execute(
+                text("DELETE FROM knowledge_fts WHERE project_id = :p AND attachment_id = :a"),
+                {"p": project_id, "a": attachment_id},
+            )
+            result = await session.execute(
+                delete(ProjectFileRow).where(
+                    ProjectFileRow.project_id == project_id, ProjectFileRow.attachment_id == attachment_id
+                )
+            )
+            return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    async def search_knowledge(self, project_id: str, query: str, limit: int = 6) -> list[KnowledgeHit]:
+        fts = _fts_query(query)
+        if not fts:
+            return []
+        async with self._session() as session:
+            rows = await session.execute(
+                text(
+                    "SELECT k.chunk, k.attachment_id, a.name FROM knowledge_fts k "
+                    "JOIN attachments a ON a.id = k.attachment_id "
+                    "WHERE knowledge_fts MATCH :q AND k.project_id = :p ORDER BY rank LIMIT :n"
+                ),
+                {"q": fts, "p": project_id, "n": limit},
+            )
+            return [KnowledgeHit(text=r[0], attachment_id=r[1], name=r[2]) for r in rows]
 
     # --------------------------------------------------------------- auditoria
 

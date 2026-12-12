@@ -34,6 +34,8 @@ export type McpServerConfig = S["McpServerConfig"];
 export type McpServerStatus = Out<S["McpServerStatus"]>;
 export type CatalogEntry = Out<S["CatalogEntry"]>;
 export type SkillInfo = S["SkillInfo"];
+export type AttachmentInfo = Out<S["AttachmentInfo"]>;
+export type ProjectInfo = Omit<Out<S["ProjectInfo"]>, "files"> & { files: AttachmentInfo[] };
 export type PluginInfo = Out<S["PluginInfo"]>;
 export type Mode = S["PermissionSettings"]["mode"];
 

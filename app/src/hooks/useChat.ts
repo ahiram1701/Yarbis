@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ConversationInfo, FileChange, Message, RunEvent } from "../api/types";
-import { addUserMessage, applyEvent, emptyChat, fromMessages, type ChatState } from "../lib/chat-state";
+import { addUserMessage, applyEvent, emptyChat, fromMessages, type ChatState, type UserAttachment } from "../lib/chat-state";
 
 type Action =
   | { type: "reset"; state: ChatState }
   | { type: "event"; event: RunEvent }
-  | { type: "user"; text: string }
+  | { type: "user"; text: string; attachments?: UserAttachment[] }
   | { type: "running"; runId: string };
 
 function reducer(state: ChatState, action: Action): ChatState {
@@ -16,7 +16,7 @@ function reducer(state: ChatState, action: Action): ChatState {
     case "event":
       return applyEvent(state, action.event);
     case "user":
-      return addUserMessage(state, action.text);
+      return addUserMessage(state, action.text, action.attachments);
     case "running":
       return { ...state, runId: action.runId };
   }
@@ -89,12 +89,12 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
   }, [api, conversationId, followRun]);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, attachments: { id: string; view: UserAttachment }[] = []) => {
       if (!conversationId) return;
       setError(null);
-      dispatch({ type: "user", text });
+      dispatch({ type: "user", text, attachments: attachments.map((a) => a.view) });
       try {
-        const { run_id } = await api.sendMessage(conversationId, text);
+        const { run_id } = await api.sendMessage(conversationId, text, attachments.map((a) => a.id));
         followRun(run_id);
         activity.current?.();
       } catch (e) {
@@ -139,6 +139,7 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     state,
     conversation,
     error,
+    setError,
     changes,
     send,
     cancel,

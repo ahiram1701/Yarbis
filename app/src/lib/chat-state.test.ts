@@ -87,6 +87,29 @@ describe("chat-state", () => {
   });
 });
 
+describe("adjuntos", () => {
+  it("reconstruye documentos e imagenes de los mensajes del usuario", () => {
+    const [item] = fromMessages([
+      {
+        role: "user",
+        content: [
+          { type: "document", attachment_id: "a1", name: "informe.pdf", media_type: "application/pdf", text: "...", truncated: false },
+          { type: "image", media_type: "image/png", data: "AAAA", name: "foto.png" },
+          { type: "text", text: "mira" },
+        ],
+      },
+    ]);
+    expect(item).toMatchObject({
+      kind: "user",
+      text: "mira",
+      attachments: [
+        { name: "informe.pdf", mediaType: "application/pdf" },
+        { name: "foto.png", mediaType: "image/png", image: "data:image/png;base64,AAAA" },
+      ],
+    });
+  });
+});
+
 describe("sse", () => {
   it("parsea bloques con id, evento y comentarios", () => {
     expect(parseBlock(": keepalive")).toBeNull();

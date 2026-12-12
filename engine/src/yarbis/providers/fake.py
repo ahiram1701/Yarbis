@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import AsyncIterator, Callable, Sequence
 
+from yarbis.core.messages import DocumentBlock, ImageBlock
 from yarbis.providers.base import ModelRequest, ProviderEvent, PStop, PTextDelta, PToolCall
 
 Turn = Sequence[ProviderEvent]
@@ -72,6 +74,13 @@ def demo_script(request: ModelRequest) -> Turn:
         text = f"No pude: {result.content}" if result.is_error else "Hecho. He escrito **nota.txt**."
         return [PTextDelta(text=text)]
     text = last.text.strip()
+    received = [f"{b.name} ({len(b.text)} caracteres)" for b in last.content if isinstance(b, DocumentBlock)]
+    received += [f"imagen {b.name}" for b in last.content if isinstance(b, ImageBlock)]
+    if received:
+        return [PTextDelta(text="Recibido: " + ", ".join(received))]
+    if text.lower() == "proyecto?":
+        match = re.search(r"# Proyecto: (.+)", request.system)
+        return [PTextDelta(text=f"Proyecto activo: {match.group(1) if match else 'ninguno'}")]
     if text.lower().startswith("delega "):
         args = {"task": text[7:], "agent_type": "explorer"}
         return [PToolCall(id="demo-agent", name="spawn_agent", input=args)]

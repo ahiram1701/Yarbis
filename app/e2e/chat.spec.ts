@@ -156,3 +156,34 @@ test("conectar un servidor MCP, ver skills e instalar un plugin", async ({ page 
   await expect(page.getByTestId("plugin")).toContainText("e2e-plugin");
   await expect(page.getByRole("list", { name: "Skills" })).toContainText("saludo");
 });
+
+test("adjuntar un documento y trabajar dentro de un proyecto", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversacion" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByLabel("Elegir ficheros").setInputFiles({ name: "informe.md", mimeType: "text/markdown", buffer: Buffer.from("# Ventas\nSubieron un 20%.") });
+  await expect(page.getByLabel("Adjuntos pendientes")).toContainText("informe.md");
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("resume esto");
+  await box.press("Enter");
+  await expect(page.getByText(/Recibido: informe\.md \(\d+ caracteres\)/)).toBeVisible();
+  await expect(page.getByTestId("attachment-chip")).toContainText("informe.md");
+
+  page.once("dialog", (d) => void d.accept("Mi proyecto"));
+  await page.getByRole("button", { name: "Crear proyecto" }).click();
+  await expect(page.getByRole("heading", { name: "Proyecto: Mi proyecto" })).toBeVisible();
+  await page.getByLabel("Instrucciones del proyecto").fill("Responde siempre en tono formal.");
+  await page.getByRole("button", { name: "Guardar proyecto" }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+  await page.getByLabel("Anadir ficheros al proyecto").setInputFiles({ name: "glosario.txt", mimeType: "text/plain", buffer: Buffer.from("Yarbis: asistente personal.") });
+  await expect(page.getByRole("list", { name: "Ficheros del proyecto" })).toContainText("glosario.txt");
+  await page.getByRole("button", { name: "Cerrar proyecto" }).click();
+
+  await page.getByRole("button", { name: "Crear conversacion" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await box.fill("proyecto?");
+  await box.press("Enter");
+  await expect(page.getByText("Proyecto activo: Mi proyecto")).toBeVisible();
+  await page.getByRole("button", { name: "Todas las conversaciones" }).click();
+  await expect(page.getByRole("navigation", { name: "Conversaciones" })).toContainText("resume esto");
+});

@@ -2,14 +2,28 @@
 
 from __future__ import annotations
 
+import asyncio
+import base64
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from yarbis.agents import MAX_DEPTH, SPAWN_TOOLS, AgentType, SubagentHub, load_agent_types
+from yarbis.attachments import (
+    IMAGE_TYPES,
+    MAX_IMAGE_BYTES,
+    MAX_TEXT_CHARS,
+    MAX_UPLOAD_BYTES,
+    AttachmentError,
+    BlobStore,
+    chunk_text,
+    extract_text,
+    guess_media_type,
+)
 from yarbis.checkpoints import CheckpointStore
 from yarbis.config import McpServerConfig, Settings, yarbis_home
 from yarbis.core.loop import AgentConfig, AgentRunner
+from yarbis.core.messages import ContentBlock, DocumentBlock, ImageBlock, Message, TextBlock
 from yarbis.core.prompts import system_prompt
 from yarbis.core.run_manager import RunManager
 from yarbis.forge import ForgeStore
@@ -20,12 +34,13 @@ from yarbis.providers.base import ModelProvider
 from yarbis.providers.factory import build_provider
 from yarbis.secrets import KeyringSecretStore, SecretStore
 from yarbis.skills import Skill, load_skills, prompt_section
-from yarbis.storage import Store, create_engine_for, migrate
+from yarbis.storage import AttachmentInfo, ProjectInfo, Store, create_engine_for, migrate
 from yarbis.tools.base import ToolContext, ToolRegistry
 from yarbis.tools.builtin import builtin_registry
 from yarbis.tools.executor import Approver, ToolExecutor
 
 SETTINGS_KEY = "settings"
+PROJECT_INLINE_CHARS = 30_000  # conocimiento que cabe en el prompt; si no, project_search
 
 
 @dataclass
@@ -51,6 +66,7 @@ class Runtime:
     forge: ForgeStore = field(init=False)
     plugins: PluginStore = field(init=False)
     mcp: McpManager = field(init=False)
+    blobs: BlobStore = field(init=False)
     extensions: bool = True  # False: no conecta servidores MCP (p. ej. en mcp-serve)
 
     def __post_init__(self) -> None:
@@ -59,6 +75,7 @@ class Runtime:
         self.forge = ForgeStore(self.home / "forge")
         self.plugins = PluginStore(self.home / "plugins")
         self.mcp = McpManager(self.secrets, self.home / "logs")
+        self.blobs = BlobStore(self.home / "blobs")
 
     def mcp_servers(self) -> list[McpServerConfig]:
         """Los del usuario + los de plugins activos (si coincide el nombre, gana el del usuario)."""
@@ -135,6 +152,97 @@ class Runtime:
 
     # ------------------------------------------------------------------ fabrica
 
+    # ------------------------------------------------------- adjuntos y proyectos
+
+    async def ingest(self, data: bytes, name: str, media_type: str | None = None) -> AttachmentInfo:
+        """Guarda un fichero subido (y comprueba que se puede leer)."""
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise AttachmentError(f"El fichero supera {MAX_UPLOAD_BYTES // (1024 * 1024)} MB")
+        media = guess_media_type(name, media_type)
+        if media in IMAGE_TYPES and len(data) > MAX_IMAGE_BYTES:
+            raise AttachmentError(f"La imagen supera {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
+        text = None if media in IMAGE_TYPES else await asyncio.to_thread(extract_text, data, name, media)
+        digest = await asyncio.to_thread(self.blobs.put, data)
+        return await self.store.add_attachment(
+            sha256=digest,
+            name=name,
+            media_type=media,
+            size=len(data),
+            text_chars=None if text is None else len(text),
+        )
+
+    async def attachment_text(self, info: AttachmentInfo) -> str | None:
+        data = await asyncio.to_thread(self.blobs.get, info.sha256)
+        return await asyncio.to_thread(extract_text, data, info.name, info.media_type)
+
+    async def user_message(self, text: str, attachment_ids: list[str] | None = None) -> Message:
+        blocks: list[ContentBlock] = []
+        for attachment_id in attachment_ids or []:
+            info = await self.store.get_attachment(attachment_id)
+            if info is None:
+                raise AttachmentError(f"Adjunto desconocido: {attachment_id}")
+            if info.media_type in IMAGE_TYPES:
+                data = await asyncio.to_thread(self.blobs.get, info.sha256)
+                encoded = base64.b64encode(data).decode()
+                blocks.append(ImageBlock(media_type=info.media_type, data=encoded, name=info.name))
+                continue
+            content = await self.attachment_text(info)
+            if content is None:
+                content = f"(fichero binario de {info.size} bytes: no se puede leer como texto)"
+            blocks.append(
+                DocumentBlock(
+                    attachment_id=info.id,
+                    name=info.name,
+                    media_type=info.media_type,
+                    text=content[:MAX_TEXT_CHARS],
+                    truncated=len(content) > MAX_TEXT_CHARS,
+                )
+            )
+        blocks.append(TextBlock(text=text))
+        return Message(role="user", content=blocks)
+
+    async def add_project_file(self, project_id: str, attachment_id: str) -> ProjectInfo:
+        info = await self.store.get_attachment(attachment_id)
+        if info is None:
+            raise AttachmentError(f"Adjunto desconocido: {attachment_id}")
+        content = None if info.media_type in IMAGE_TYPES else await self.attachment_text(info)
+        await self.store.add_project_file(project_id, attachment_id, chunk_text(content) if content else [])
+        project = await self.store.get_project(project_id)
+        if project is None:
+            raise AttachmentError("Proyecto desconocido")
+        return project
+
+    async def conversation_context(
+        self, settings: dict[str, Any]
+    ) -> tuple[dict[str, Any], ProjectInfo | None]:
+        """Ajustes efectivos de una conversacion (el workspace del proyecto si no tiene uno propio)."""
+        project_id = settings.get("project_id")
+        project = await self.store.get_project(project_id) if project_id else None
+        if project and project.workspace and not settings.get("workspace"):
+            settings = {**settings, "workspace": project.workspace}
+        return settings, project
+
+    async def project_prompt(self, project: ProjectInfo) -> str:
+        lines = [f"\n# Proyecto: {project.name}"]
+        if project.instructions.strip():
+            lines.append(project.instructions.strip())
+        texts: list[tuple[str, str]] = []
+        for file in project.files:
+            if file.media_type in IMAGE_TYPES:
+                continue
+            content = await self.attachment_text(file)
+            if content:
+                texts.append((file.name, content))
+        if texts:
+            total = sum(len(c) for _, c in texts)
+            lines.append("\n## Conocimiento del proyecto")
+            if total <= PROJECT_INLINE_CHARS:
+                lines += [f'<documento nombre="{n}">\n{c}\n</documento>' for n, c in texts]
+            else:
+                lines.append("Ficheros: " + ", ".join(n for n, _ in texts))
+                lines.append("Son demasiado largos para incluirlos: busca en ellos con `project_search`.")
+        return "\n".join(lines) + "\n"
+
     def workspace_path(self, conversation_settings: dict[str, Any] | None = None) -> Path:
         conv = conversation_settings or {}
         if self.overrides.workspace is not None:
@@ -151,7 +259,7 @@ class Runtime:
         self, conversation_id: str, approver: Approver
     ) -> tuple[AgentRunner, ToolContext]:
         info = await self.store.get_conversation(conversation_id)
-        conv = info.settings if info else {}
+        conv, project = await self.conversation_context(info.settings if info else {})
         provider_id = conv.get("provider")
         provider = self.overrides.provider or build_provider(
             self.settings.provider(provider_id), self.secrets
@@ -173,7 +281,7 @@ class Runtime:
         base_prompt = system_prompt(
             workspace=str(workspace.primary),
             custom_instructions=self.settings.custom_instructions,
-            extra=prompt_section(skills),
+            extra=prompt_section(skills) + (await self.project_prompt(project) if project else ""),
         )
         config = AgentConfig(model=model, system_prompt=base_prompt, max_turns=self.settings.max_turns)
 
@@ -193,7 +301,12 @@ class Runtime:
                 conversation_id=parent.conversation_id,
                 store=self.store,
                 checkpoints=self.checkpoints,
-                extras={"subagents": hub, "forge": self.forge, "skills": skills},
+                extras={
+                    "subagents": hub,
+                    "forge": self.forge,
+                    "skills": skills,
+                    "project_id": conv.get("project_id"),
+                },
             )
 
         hub = SubagentHub(
@@ -207,7 +320,12 @@ class Runtime:
             workspace=workspace,
             store=self.store,
             checkpoints=self.checkpoints,
-            extras={"subagents": hub, "forge": self.forge, "skills": skills},
+            extras={
+                "subagents": hub,
+                "forge": self.forge,
+                "skills": skills,
+                "project_id": conv.get("project_id"),
+            },
         )
         ctx.on_close.append(hub.close)
         return AgentRunner(provider, executor, config), ctx

@@ -8,10 +8,12 @@ import {
   type ConversationPatch,
   type FileChange,
   type Health,
+  type AttachmentInfo,
   type CatalogEntry,
   type ForgedVersion,
   type McpServerStatus,
   type PluginInfo,
+  type ProjectInfo,
   type SkillInfo,
   type MemoryEntry,
   type RunEvent,
@@ -59,15 +61,16 @@ export class ApiClient {
   }
 
   health = () => this.request<Health>("GET", "/api/health");
-  listConversations = () => this.request<ConversationInfo[]>("GET", "/api/conversations");
+  listConversations = (projectId?: string) =>
+    this.request<ConversationInfo[]>("GET", `/api/conversations${projectId ? `?project_id=${projectId}` : ""}`);
   createConversation = (body: ConversationCreate = {}) =>
     this.request<ConversationInfo>("POST", "/api/conversations", body);
   getConversation = (id: string) => this.request<ConversationDetail>("GET", `/api/conversations/${id}`);
   patchConversation = (id: string, body: ConversationPatch) =>
     this.request<ConversationInfo>("PATCH", `/api/conversations/${id}`, body);
   deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
-  sendMessage = (id: string, text: string) =>
-    this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, { text });
+  sendMessage = (id: string, text: string, attachmentIds: string[] = []) =>
+    this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, { text, attachment_ids: attachmentIds });
   cancelRun = (runId: string) => this.request<void>("POST", `/api/runs/${runId}/cancel`);
   decidePermission = (runId: string, requestId: string, allowed: boolean, remember = false) =>
     this.request<void>("POST", `/api/runs/${runId}/permissions/${requestId}`, { allowed, remember });
@@ -92,6 +95,30 @@ export class ApiClient {
   listPlugins = () => this.request<PluginInfo[]>("GET", "/api/plugins");
   installPlugin = (source: string, replace = false) => this.request<PluginInfo[]>("POST", "/api/plugins", { source, replace });
   removePlugin = (name: string) => this.request<void>("DELETE", `/api/plugins/${name}`);
+  async uploadAttachment(file: File): Promise<AttachmentInfo> {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    const response = await this.fetchImpl(`${this.conn.baseUrl}/api/attachments`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${this.conn.token}` },
+      body: form,
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { detail?: unknown };
+      throw new ApiError(response.status, typeof payload.detail === "string" ? payload.detail : response.statusText);
+    }
+    return (await response.json()) as AttachmentInfo;
+  }
+  listProjects = () => this.request<ProjectInfo[]>("GET", "/api/projects");
+  createProject = (name: string) => this.request<ProjectInfo>("POST", "/api/projects", { name });
+  getProject = (id: string) => this.request<ProjectInfo>("GET", `/api/projects/${id}`);
+  patchProject = (id: string, body: { name?: string; instructions?: string; workspace?: string }) =>
+    this.request<ProjectInfo>("PATCH", `/api/projects/${id}`, body);
+  deleteProject = (id: string) => this.request<void>("DELETE", `/api/projects/${id}`);
+  addProjectFile = (id: string, attachmentId: string) =>
+    this.request<ProjectInfo>("POST", `/api/projects/${id}/files`, { attachment_id: attachmentId });
+  removeProjectFile = (id: string, attachmentId: string) =>
+    this.request<ProjectInfo>("DELETE", `/api/projects/${id}/files/${attachmentId}`);
   listForged = () => this.request<ForgedVersion[]>("GET", "/api/forge");
   forgeSandbox = () => this.request<{ backend: string; os_isolation: boolean }>("GET", "/api/forge/sandbox");
   setForgedStatus = (name: string, version: number, action: "approve" | "revoke") =>
