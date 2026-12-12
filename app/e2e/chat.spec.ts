@@ -96,3 +96,29 @@ test("un subagente trabaja y su tarjeta muestra el resultado", async ({ page }) 
   await card.getByRole("button").click();
   await expect(card).toContainText("Subagente informa: revisa el README");
 });
+
+test("forjar una herramienta, aprobarla en ajustes y usarla", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversacion" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("forja");
+  await box.press("Enter");
+  await expect(page.getByText(/CUARENTENA/)).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  const tool = page.getByTestId("forged-tool").filter({ hasText: "shout" });
+  await expect(tool).toContainText("en cuarentena");
+  await tool.getByRole("button").first().click();
+  await expect(tool).toContainText("text.upper()");
+  page.once("dialog", (d) => void d.accept());
+  await tool.getByRole("button", { name: "Aprobar" }).click();
+  await expect(tool).toContainText("aprobada");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Crear conversacion" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await box.fill("grita hola mundo");
+  await box.press("Enter");
+  await expect(page.getByText("Resultado: HOLA MUNDO")).toBeVisible({ timeout: 30_000 });
+});

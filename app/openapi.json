@@ -811,6 +811,144 @@
         }
       }
     },
+    "/api/forge": {
+      "get": {
+        "summary": "Forge List",
+        "operationId": "forge_list_api_forge_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ForgedVersion"
+                  },
+                  "type": "array",
+                  "title": "Response Forge List Api Forge Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forge/sandbox": {
+      "get": {
+        "summary": "Forge Sandbox",
+        "operationId": "forge_sandbox_api_forge_sandbox_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Forge Sandbox Api Forge Sandbox Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forge/{name}/{version}/approve": {
+      "post": {
+        "summary": "Forge Approve",
+        "operationId": "forge_approve_api_forge__name___version__approve_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgedVersion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forge/{name}/{version}/revoke": {
+      "post": {
+        "summary": "Forge Revoke",
+        "operationId": "forge_revoke_api_forge__name___version__revoke_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgedVersion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/_schema/event": {
       "get": {
         "summary": " Event Schema",
@@ -891,6 +1029,41 @@
   },
   "components": {
     "schemas": {
+      "Capabilities": {
+        "properties": {
+          "network": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Network",
+            "description": "Hosts permitidos ('*' = cualquiera)"
+          },
+          "fs_read": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fs Read",
+            "description": "Rutas del workspace que puede leer"
+          },
+          "fs_write": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fs Write",
+            "description": "Rutas del workspace que puede escribir"
+          },
+          "subprocess": {
+            "type": "boolean",
+            "title": "Subprocess",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "Capabilities"
+      },
       "ConversationCreate": {
         "properties": {
           "title": {
@@ -1115,6 +1288,95 @@
           "diff"
         ],
         "title": "FileChange"
+      },
+      "ForgedVersion": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "quarantined",
+              "approved",
+              "revoked"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Checks",
+            "default": []
+          },
+          "tests": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Tests",
+            "default": []
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "default": ""
+          },
+          "test_code": {
+            "type": "string",
+            "title": "Test Code",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "description",
+          "parameters",
+          "capabilities",
+          "status",
+          "created_at"
+        ],
+        "title": "ForgedVersion"
       },
       "HTTPValidationError": {
         "properties": {

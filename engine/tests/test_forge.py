@@ -1,0 +1,155 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from yarbis.core.messages import Message
+from yarbis.forge import Capabilities, ForgeError, ForgeStore, static_check
+from yarbis.forge.sandbox import SandboxPolicy, run_sandboxed
+from yarbis.providers.base import ModelRequest, PTextDelta, PToolCall
+from yarbis.providers.fake import FakeProvider
+
+GOOD_CODE = "def run(text: str) -> str:\n    return text.upper()\n"
+GOOD_TESTS = "from tool import run\n\ndef test_upper():\n    assert run(text='ab') == 'AB'\n"
+PARAMS = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
+
+
+async def propose(store: ForgeStore, code: str = GOOD_CODE, tests: str = GOOD_TESTS, **caps):
+    capabilities = Capabilities(**caps)
+    return await store.propose(
+        name="shout",
+        description="Pasa texto a mayusculas",
+        parameters=PARAMS,
+        code=code,
+        test_code=tests,
+        capabilities=capabilities,
+        policy=SandboxPolicy(network=capabilities.network, subprocess=capabilities.subprocess),
+    )
+
+
+def test_static_check_blocks_dangerous_code():
+    caps = Capabilities()
+    assert static_check(GOOD_CODE, caps) == []
+    assert any("subprocess" in p for p in static_check("import subprocess\ndef run(): pass", caps))
+    assert any("socket" in p for p in static_check("import socket\ndef run(): pass", caps))
+    assert static_check("import socket\ndef run(): pass", Capabilities(network=["x.com"])) == []
+    assert any("eval" in p for p in static_check("def run():\n    return eval('1')", caps))
+    assert any(
+        "__subclasses__" in p for p in static_check("def run():\n    ().__class__.__subclasses__()", caps)
+    )
+    assert any("run(" in p for p in static_check("x = 1", caps))
+    assert any("sintaxis" in p for p in static_check("def run(:", caps))
+
+
+async def test_lifecycle_quarantine_approve_revoke(tmp_path: Path):
+    store = ForgeStore(tmp_path)
+    entry = await propose(store)
+    assert entry.status == "quarantined", entry.checks
+    assert entry.tests == [{"name": "test_upper", "ok": True}]
+    assert store.approved() == []
+    with pytest.raises(ForgeError):
+        store.set_status("shout", 1, "quarantined")  # transicion no permitida
+    store.set_status("shout", 1, "revoked")
+    with pytest.raises(ForgeError):
+        store.set_status("shout", 1, "approved")  # revocada no vuelve
+    store2 = ForgeStore(tmp_path)
+    second = await propose(store2)
+    assert second.version == 2
+    assert store2.set_status("shout", 2, "approved").approved_at is not None
+    assert [e.version for e in store2.approved()] == [2]
+    assert store2.get("shout").code == GOOD_CODE
+    store2.set_status("shout", 2, "revoked")
+    assert store2.approved() == []
+
+
+async def test_failing_tests_stay_draft(tmp_path: Path):
+    entry = await propose(
+        ForgeStore(tmp_path), tests="from tool import run\n\ndef test_x():\n    assert run(text='a') == 'z'\n"
+    )
+    assert entry.status == "draft"
+    assert entry.tests[0]["ok"] is False and "AssertionError" in entry.tests[0]["error"]
+
+
+async def test_invalid_name(tmp_path: Path):
+    with pytest.raises(ForgeError):
+        await ForgeStore(tmp_path).propose(
+            name="../evil", description="xxxxxxxxxx", parameters=PARAMS, code=GOOD_CODE,
+            test_code=GOOD_TESTS, capabilities=Capabilities(), policy=SandboxPolicy(),
+        )  # fmt: skip
+
+
+def write_tool(folder: Path, code: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "tool.py").write_text(code, encoding="utf-8")
+    return folder
+
+
+async def test_runtime_guard_blocks_files_network_and_processes(tmp_path: Path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("no")
+    allowed = tmp_path / "out"
+    allowed.mkdir()
+    folder = write_tool(
+        tmp_path / "t",
+        "import importlib\n"
+        "def run(what: str):\n"
+        "    if what == 'read':\n"
+        f"        return open({str(secret)!r}).read()\n"
+        "    if what == 'write':\n"
+        f"        open({str(allowed / 'ok.txt')!r}, 'w').write('si')\n"
+        "        return 'escrito'\n"
+        "    if what == 'net':\n"
+        "        return str(importlib.import_module('socket'))\n"
+        "    if what == 'proc':\n"
+        "        return str(importlib.import_module('os').system('echo hi'))\n",
+    )
+    policy = SandboxPolicy(write=[str(allowed)], timeout=30)
+
+    async def call(what: str):
+        return await run_sandboxed(folder, {"mode": "call", "args": {"what": what}}, policy)
+
+    read = await call("read")
+    assert not read["ok"] and "Lectura no permitida" in read["error"]
+    assert (await call("write"))["result"] == "escrito"
+    assert (allowed / "ok.txt").read_text() == "si"
+    net = await call("net")
+    assert not net["ok"] and "socket" in net["error"]
+    proc = await call("proc")
+    assert not proc["ok"] and "procesos" in proc["error"]
+
+
+async def test_timeout(tmp_path: Path):
+    from yarbis.forge.sandbox import SandboxError
+
+    folder = write_tool(tmp_path / "t", "def run():\n    while True:\n        pass\n")
+    with pytest.raises(SandboxError, match="tardo"):
+        await run_sandboxed(folder, {"mode": "call", "args": {}}, SandboxPolicy(timeout=2))
+
+
+async def test_agent_forges_tool_and_uses_it_after_approval(make_runtime):
+    def script(request: ModelRequest):
+        last = request.messages[-1]
+        names = {t.name for t in request.tools}
+        if last.tool_results:
+            return [PTextDelta(text=last.tool_results[0].content)]
+        if "forged_shout" in names:
+            return [PToolCall(id="u", name="forged_shout", input={"text": "hola"})]
+        args = {"name": "shout", "description": "Pasa texto a mayusculas", "parameters": PARAMS,
+                "code": GOOD_CODE, "tests": GOOD_TESTS}  # fmt: skip
+        return [PToolCall(id="f", name="forge_propose_tool", input=args)]
+
+    runtime = await make_runtime(FakeProvider(script))
+    conv = await runtime.store.create_conversation()
+    run_id = await runtime.runs.start(conv.id, Message.user("crea una herramienta"))
+    await runtime.runs.wait(run_id)
+    messages = await runtime.store.load_messages(conv.id)
+    assert "CUARENTENA" in messages[-1].text
+    assert "forged_shout" not in runtime.tool_registry().names()
+
+    runtime.forge.set_status("shout", 1, "approved")
+    assert "forged_shout" in runtime.tool_registry().names()
+    run_id = await runtime.runs.start(conv.id, Message.user("usala"))
+    await runtime.runs.wait(run_id)
+    messages = await runtime.store.load_messages(conv.id)
+    assert messages[-1].text.startswith("HOLA")
