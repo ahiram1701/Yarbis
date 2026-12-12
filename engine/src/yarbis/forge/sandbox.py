@@ -2,10 +2,12 @@
 
 Capas (de fuera a dentro):
 1. Sistema operativo:
-   - Linux con bubblewrap: raiz de solo lectura, /tmp propio, sin red salvo que
-     el manifiesto la pida, y solo las rutas de escritura montadas en rw.
-   - Windows: Job Object con limite de memoria, de procesos y KILL_ON_JOB_CLOSE.
-   - Otros: limites de recursos (rlimit) si existen.
+   - `yarbis-sandbox` (binario Rust, ADR 0004) si esta disponible: AppContainer +
+     Job Object en Windows, Landlock + seccomp en Linux, Seatbelt en macOS. Solo
+     ve el interprete, la herramienta y las rutas del manifiesto; sin red ni
+     subprocesos salvo que el manifiesto los pida.
+   - Si no: bubblewrap en Linux; en Windows un Job Object con limite de memoria,
+     de procesos y KILL_ON_JOB_CLOSE; en otros, limites de recursos (rlimit).
 2. Proceso: `python -I` (sin site del usuario ni variables PYTHON*), entorno
    minimo, cwd en una carpeta temporal y timeout duro.
 3. Audit hook dentro del runner (ver runner.py).
@@ -30,6 +32,8 @@ from typing import Any
 RUNNER = Path(__file__).with_name("runner.py")
 DEFAULT_TIMEOUT = 60.0
 DEFAULT_MEMORY_MB = 512
+SANDBOX_EXE = "yarbis-sandbox.exe" if sys.platform == "win32" else "yarbis-sandbox"
+SANDBOX_FAILED = 125  # yarbis-sandbox no pudo aislar y no ejecuto nada
 
 
 @dataclass
@@ -72,7 +76,46 @@ def _bwrap_works() -> bool:
     return probe.returncode == 0
 
 
+@dataclass(frozen=True)
+class NativeSandbox:
+    path: str
+    backend: str
+
+
+def _native_candidates() -> list[Path]:
+    explicit = os.environ.get("YARBIS_SANDBOX")
+    if explicit:
+        return [Path(explicit)]
+    # Empaquetado: junto al Python embebido (bundle_engine.py lo copia ahi).
+    candidates = [Path(sys.prefix) / SANDBOX_EXE, Path(sys.base_prefix) / SANDBOX_EXE]
+    found = shutil.which("yarbis-sandbox")
+    if found:
+        candidates.append(Path(found))
+    return candidates
+
+
+@functools.cache
+def native_sandbox() -> NativeSandbox | None:
+    """El binario `yarbis-sandbox`, si existe y el sistema lo soporta (`--probe`)."""
+    for candidate in _native_candidates():
+        if not candidate.is_file():
+            continue
+        try:
+            probe = subprocess.run(  # noqa: S603
+                [str(candidate), "--probe"], capture_output=True, timeout=30, check=False
+            )
+            info = json.loads(probe.stdout.decode("utf-8", errors="replace") or "{}")
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+            continue
+        if probe.returncode == 0 and info.get("available"):
+            return NativeSandbox(path=str(candidate), backend=str(info.get("backend", "native")))
+    return None
+
+
 def describe_backend() -> dict[str, Any]:
+    native = native_sandbox()
+    if native is not None:
+        return {"backend": native.backend, "os_isolation": True, "native": True}
     if sys.platform.startswith("linux") and _bwrap_works():
         return {"backend": "bubblewrap", "os_isolation": True}
     if sys.platform == "win32":
@@ -102,6 +145,20 @@ def _bwrap_prefix(policy: SandboxPolicy, tool_dir: Path, scratch: Path) -> list[
     for path in policy.write:
         cmd += ["--bind", path, path]
     return cmd
+
+
+def _native_policy(policy: SandboxPolicy, tool_dir: Path, scratch: Path, python: str) -> dict[str, Any]:
+    """Politica para yarbis-sandbox: el interprete, el runner y la herramienta se
+    leen; solo `scratch` y las rutas de escritura del manifiesto se escriben."""
+    executables = {sys.prefix, sys.base_prefix, str(Path(python).parent)}
+    return {
+        "network": bool(policy.network),
+        "exec": sorted(executables),
+        "read": [*policy.read, str(tool_dir), str(RUNNER.parent)],
+        "write": [*policy.write, str(scratch)],
+        "memory_mb": policy.memory_mb,
+        "max_processes": 0 if policy.subprocess else 1,
+    }
 
 
 def _posix_limits(policy: SandboxPolicy):  # type: ignore[no-untyped-def]
@@ -182,12 +239,16 @@ async def run_sandboxed(
     """Ejecuta el runner y devuelve su respuesta JSON."""
     # En Windows el python.exe de un venv es un lanzador que crea OTRO proceso (el limite
     # de un proceso del job lo impediria): se usa el interprete base. El runner solo usa stdlib.
-    python = python or getattr(sys, "_base_executable", None) or sys.executable
+    python = python or str(getattr(sys, "_base_executable", None) or sys.executable)
     with tempfile.TemporaryDirectory(prefix="yarbis-forge-") as tmp:
         scratch = Path(tmp)
         command = [python, "-I", "-X", "utf8", str(RUNNER), str(tool_dir)]
         kwargs: dict[str, Any] = {}
-        if describe_backend()["backend"] == "bubblewrap":
+        native = native_sandbox()
+        if native is not None:
+            policy_json = json.dumps(_native_policy(policy, tool_dir, scratch, python))
+            command = [native.path, "--policy", policy_json, "--", *command]
+        elif describe_backend()["backend"] == "bubblewrap":
             command = [*_bwrap_prefix(policy, tool_dir, scratch), *command]
         elif sys.platform != "win32":
             kwargs["preexec_fn"] = _posix_limits(policy)
@@ -204,7 +265,7 @@ async def run_sandboxed(
         )
         job: tuple[Any, Any] | None = None
         try:
-            if sys.platform == "win32":
+            if sys.platform == "win32" and native is None:
                 # El runner espera a leer stdin: se mete en el job antes de ejecutar nada.
                 job = _windows_job(int(process._transport.get_extra_info("subprocess")._handle), policy)  # type: ignore[attr-defined]
             payload = json.dumps({**request, "policy": policy.for_runner()}).encode() + b"\n"
@@ -218,6 +279,8 @@ async def run_sandboxed(
                 kernel32, handle = job
                 kernel32.CloseHandle(handle)
         line = out.decode("utf-8", errors="replace").strip().splitlines()
+        if not line and process.returncode == SANDBOX_FAILED and native is not None:
+            raise SandboxError(f"No se pudo aislar la herramienta: {err.decode(errors='replace')[-2000:]}")
         if not line:
             raise SandboxError(f"La herramienta no respondio. stderr: {err.decode(errors='replace')[-2000:]}")
         try:

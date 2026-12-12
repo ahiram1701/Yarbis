@@ -7,6 +7,7 @@
 | `engine/gateway/puter_worker.js` | Pasarela de Puter (Cloudflare Worker) que usa el proveedor `puter`. |
 | `app/` | Interfaz React 19 + Vite + Tailwind v4. Tipos de la API generados desde OpenAPI. |
 | `app/src-tauri/` | App de escritorio Tauri v2: arranca el motor empaquetado y gestiona las actualizaciones. |
+| `sandbox/` | `yarbis-sandbox` (Rust): aísla las herramientas forjadas con AppContainer (Windows), Landlock + seccomp (Linux) o Seatbelt (macOS). |
 | `app/scripts/bundle_engine.py` | Empaqueta python-build-standalone 3.13, el motor (con los extras `browser` y `computer`) y la interfaz web. |
 | `docs/adr/` | Decisiones de arquitectura. |
 
@@ -18,6 +19,19 @@ uv run yarbis doctor
 uv run pytest
 uv run ruff check . ; uv run ruff format --check .
 uv run pyright
+```
+
+## Sandbox de la forja
+```powershell
+cd sandbox
+cargo clippy --all-targets -- -D warnings
+$env:YARBIS_TEST_PYTHON = (cd ../engine; uv run python -c "import sys; print(sys._base_executable)")
+cargo test            # lanza Python dentro del sandbox e intenta escapar
+```
+El motor busca el binario en `$YARBIS_SANDBOX`, junto al Python empaquetado o en el `PATH`. Si no lo encuentra, usa bubblewrap o los límites de proceso. Para probar la forja con él:
+```powershell
+$env:YARBIS_SANDBOX = "$PWD\target\debug\yarbis-sandbox.exe"
+cd ../engine; uv run pytest tests/test_forge.py
 ```
 
 ## App
@@ -41,5 +55,4 @@ pnpm tauri dev        # app de escritorio con el motor del repo (uv)
 
 ## Pendiente
 - **Firma Authenticode del instalador**: hace falta un certificado de firma de código. Hasta tenerlo, Windows SmartScreen puede avisar en la primera instalación. La integridad de las actualizaciones ya está garantizada por la firma del updater.
-- **Sandbox de la forja**: hoy se ejecuta en un proceso aparte, sin red y con límites. El sandbox nativo en Rust (AppContainer, bubblewrap, Seatbelt) está planificado.
 - **Instaladores para macOS y Linux.**
