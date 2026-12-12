@@ -18,6 +18,7 @@ from yarbis.api.schemas import (
     ConversationDetail,
     ConversationPatch,
     Health,
+    MemoryCreate,
     ModelInfo,
     PermissionDecision,
     RunRef,
@@ -28,6 +29,7 @@ from yarbis.api.schemas import (
     ToolInfo,
 )
 from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware
+from yarbis.checkpoints import CheckpointError, FileChange
 from yarbis.config import Settings
 from yarbis.core.events import Event
 from yarbis.core.messages import Message
@@ -35,7 +37,7 @@ from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
 from yarbis.providers.factory import list_models
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
-from yarbis.storage import ConversationInfo
+from yarbis.storage import ConversationInfo, MemoryEntry
 
 SSE_KEEPALIVE_SECONDS = 15.0
 
@@ -256,6 +258,56 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
             run_id, request_id, allowed=body.allowed, remember=body.remember
         ):
             raise HTTPException(404, "No hay una solicitud de permiso pendiente con ese id")
+        return Response(status_code=204)
+
+    # ------------------------------------------------------- cambios (checkpoints)
+
+    async def run_workspace(run_id: str):  # type: ignore[no-untyped-def]
+        try:
+            state = runtime.runs.get(run_id)
+        except UnknownRunError:
+            return None
+        info = await runtime.store.get_conversation(state.conversation_id)
+        return runtime.workspace_path(info.settings if info else None)
+
+    @app.get("/api/runs/{run_id}/changes")
+    async def run_changes(run_id: str) -> list[FileChange]:
+        try:
+            return runtime.checkpoints.changes(run_id, relative_to=await run_workspace(run_id))
+        except CheckpointError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/runs/{run_id}/revert")
+    async def revert_run(run_id: str) -> list[str]:
+        try:
+            state = runtime.runs.get(run_id)
+            if state.status == "running":
+                raise HTTPException(409, "La ejecucion sigue en curso")
+        except UnknownRunError:
+            pass
+        try:
+            reverted = runtime.checkpoints.revert(run_id)
+        except CheckpointError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        await runtime.store.audit("run.reverted", {"run_id": run_id, "files": reverted})
+        return reverted
+
+    # ---------------------------------------------------------------- memoria
+
+    @app.get("/api/memories")
+    async def list_memories(
+        q: str = "", limit: Annotated[int, Query(ge=1, le=500)] = 100
+    ) -> list[MemoryEntry]:
+        return await runtime.store.search_memories(q, limit)
+
+    @app.post("/api/memories", status_code=201)
+    async def add_memory(body: MemoryCreate) -> MemoryEntry:
+        return await runtime.store.add_memory(body.content, body.tags, source="user")
+
+    @app.delete("/api/memories/{memory_id}", status_code=204)
+    async def delete_memory(memory_id: int) -> Response:
+        if not await runtime.store.delete_memory(memory_id):
+            raise HTTPException(404, "Recuerdo no encontrado")
         return Response(status_code=204)
 
     # Tipos para la UI: el esquema de eventos SSE no aparece en OpenAPI por si solo.

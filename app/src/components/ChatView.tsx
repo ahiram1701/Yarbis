@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type Mode } from "../api/types";
 import { useChat } from "../hooks/useChat";
+import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
 import { PermissionCard } from "./PermissionCard";
 
@@ -67,6 +68,9 @@ export function ChatView({
               onDecide={(allowed, remember) => void chat.decide(request.request_id, allowed, remember)}
             />
           ))}
+          {chat.changes && !chat.running && (
+            <ChangesCard files={chat.changes.files} onRevert={() => void chat.revert()} />
+          )}
           {chat.error && <p className="text-sm text-danger">{chat.error}</p>}
           <div ref={bottom} />
         </div>

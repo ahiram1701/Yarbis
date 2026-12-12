@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type Mode, type SettingsView } from "../api/types";
+import { MemorySection } from "./MemorySection";
 import { setUpdateChannel, updateChannel } from "./UpdateBanner";
 
 export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClose: () => void; onSaved: () => void }) {
@@ -11,7 +12,16 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    api.getSettings().then(setView).catch((e: unknown) => setStatus(String(e)));
+    // Ignorar respuestas tardias: si llegan despues de que el usuario edite,
+    // pisarian el formulario (y "Guardar" enviaria los valores viejos).
+    let stale = false;
+    api
+      .getSettings()
+      .then((v) => !stale && setView((current) => current ?? v))
+      .catch((e: unknown) => !stale && setStatus(String(e)));
+    return () => {
+      stale = true;
+    };
   }, [api]);
 
   const providerId = view?.settings.default_provider;
@@ -138,6 +148,8 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
               <input className="input" value={settings.workspace ?? ""} onChange={(e) => update({ workspace: e.target.value || null })} />
             </label>
           </section>
+
+          <MemorySection api={api} />
 
           <section className="space-y-3">
             <h2 className="section-title">Actualizaciones</h2>

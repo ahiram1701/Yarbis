@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from yarbis.checkpoints import CheckpointStore
 from yarbis.config import Settings, yarbis_home
 from yarbis.core.loop import AgentConfig, AgentRunner
 from yarbis.core.prompts import system_prompt
@@ -41,9 +42,11 @@ class Runtime:
     settings: Settings
     overrides: Overrides = field(default_factory=Overrides)
     runs: RunManager = field(init=False)
+    checkpoints: CheckpointStore = field(init=False)
 
     def __post_init__(self) -> None:
         self.runs = RunManager(self.store, self._runner_factory)
+        self.checkpoints = CheckpointStore(self.home / "checkpoints")
 
     @classmethod
     async def create(
@@ -119,4 +122,5 @@ class Runtime:
             ),
             max_turns=self.settings.max_turns,
         )
-        return AgentRunner(provider, executor, config), ToolContext(workspace=workspace)
+        ctx = ToolContext(workspace=workspace, store=self.store, checkpoints=self.checkpoints)
+        return AgentRunner(provider, executor, config), ctx
