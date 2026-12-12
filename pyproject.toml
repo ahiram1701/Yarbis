@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yarbis"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agente personal autonomo multiplataforma con memoria persistente, herramientas y auto-actualizacion."
 readme = "README.md"
 requires-python = ">=3.11"
