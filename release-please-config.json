@@ -52,7 +52,6 @@
         }
       ],
       "package-name": "yarbis",
-      "release-as": "2.0.0",
       "extra-files": [
         {
           "type": "generic",

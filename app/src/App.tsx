@@ -1,5 +1,5 @@
 import { Menu } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient } from "./api/client";
 import { resolveConnection, type EngineConnection } from "./api/connection";
 import type { ConversationInfo, Mode, ProjectInfo } from "./api/types";
@@ -35,11 +35,22 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const [defaultMode, setDefaultMode] = useState<Mode>("ask");
   const [error, setError] = useState<string | null>(null);
 
+  // Quien llame a un refresh "viejo" (p. ej. al terminar una ejecucion) usa igualmente el
+  // filtro actual, y solo se aplica la respuesta de la ultima peticion.
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const refreshSeq = useRef(0);
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     try {
-      const [list, projectList] = await Promise.all([api.listConversations(project ?? undefined), api.listProjects()]);
-      setConversations(list);
-      setProjects(projectList);
+      const [list, projectList] = await Promise.all([
+        api.listConversations(projectRef.current ?? undefined),
+        api.listProjects(),
+      ]);
+      if (seq === refreshSeq.current) {
+        setConversations(list);
+        setProjects(projectList);
+      }
       return list;
     } catch (e) {
       setError(String(e));
