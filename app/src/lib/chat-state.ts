@@ -18,8 +18,15 @@ export interface SubagentView {
   status: "running" | "done";
 }
 
+/** Adjunto de un mensaje del usuario: ficha (documento) o miniatura (imagen). */
+export interface UserAttachment {
+  name: string;
+  mediaType: string;
+  image?: string; // data URL
+}
+
 export type ChatItem =
-  | { kind: "user"; key: string; text: string }
+  | { kind: "user"; key: string; text: string; attachments?: UserAttachment[] }
   | {
       kind: "assistant";
       key: string;
@@ -65,7 +72,13 @@ export function fromMessages(messages: Message[]): ChatItem[] {
           }
         }
       }
-      if (text) items.push({ kind: "user", key: nextKey("u"), text });
+      const attachments: UserAttachment[] = [];
+      for (const block of message.content) {
+        if (block.type === "document") attachments.push({ name: block.name, mediaType: block.media_type });
+        else if (block.type === "image")
+          attachments.push({ name: block.name ?? "imagen", mediaType: block.media_type, image: `data:${block.media_type};base64,${block.data}` });
+      }
+      if (text) items.push({ kind: "user", key: nextKey("u"), text, ...(attachments.length ? { attachments } : {}) });
       continue;
     }
     const item: ChatItem = { kind: "assistant", key: nextKey("a"), text: "", thinking: "", tools: [], streaming: false };
@@ -183,6 +196,7 @@ export function applyEvent(state: ChatState, event: RunEvent): ChatState {
   }
 }
 
-export function addUserMessage(state: ChatState, text: string): ChatState {
-  return { ...state, items: [...state.items, { kind: "user", key: nextKey("u"), text }] };
+export function addUserMessage(state: ChatState, text: string, attachments?: UserAttachment[]): ChatState {
+  const item: ChatItem = { kind: "user", key: nextKey("u"), text, ...(attachments?.length ? { attachments } : {}) };
+  return { ...state, items: [...state.items, item] };
 }

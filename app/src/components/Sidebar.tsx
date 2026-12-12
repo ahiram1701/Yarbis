@@ -1,5 +1,5 @@
-import { MessageSquarePlus, Settings, Trash2 } from "lucide-react";
-import type { ConversationInfo } from "../api/types";
+import { Folder, FolderPlus, MessageSquarePlus, Pencil, Settings, Trash2 } from "lucide-react";
+import type { ConversationInfo, ProjectInfo } from "../api/types";
 
 export function Sidebar({
   conversations,
@@ -8,7 +8,17 @@ export function Sidebar({
   onNew,
   onDelete,
   onSettings,
+  projects,
+  project,
+  onProject,
+  onNewProject,
+  onEditProject,
 }: {
+  projects: ProjectInfo[];
+  project: string | null;
+  onProject: (id: string | null) => void;
+  onNewProject: () => void;
+  onEditProject: (id: string) => void;
   conversations: ConversationInfo[];
   selected: string | null;
   onSelect: (id: string) => void;
@@ -24,7 +34,34 @@ export function Sidebar({
           <MessageSquarePlus className="size-5" />
         </button>
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2" aria-label="Conversaciones">
+      <div className="px-2 pb-2">
+        <div className="flex items-center justify-between px-2 py-1 text-xs uppercase tracking-wide text-muted">
+          Proyectos
+          <button type="button" aria-label="Crear proyecto" className="hover:text-fg" onClick={onNewProject}>
+            <FolderPlus className="size-4" />
+          </button>
+        </div>
+        <nav aria-label="Proyectos" className="space-y-0.5">
+          <button
+            type="button"
+            className={`w-full rounded-md px-3 py-1.5 text-left text-sm ${project === null ? "bg-hover" : "hover:bg-hover"}`}
+            onClick={() => onProject(null)}
+          >
+            Todas las conversaciones
+          </button>
+          {projects.map((p) => (
+            <div key={p.id} className={`group flex items-center rounded-md ${p.id === project ? "bg-hover" : "hover:bg-hover"}`}>
+              <button type="button" className="flex flex-1 items-center gap-2 truncate px-3 py-1.5 text-left text-sm" onClick={() => onProject(p.id)}>
+                <Folder className="size-4 shrink-0 text-accent" /> {p.name}
+              </button>
+              <button type="button" aria-label={`Editar proyecto ${p.name}`} className="invisible px-2 text-muted group-hover:visible" onClick={() => onEditProject(p.id)}>
+                <Pencil className="size-3.5" />
+              </button>
+            </div>
+          ))}
+        </nav>
+      </div>
+      <nav className="flex-1 space-y-0.5 overflow-y-auto border-t border-border px-2 pt-2" aria-label="Conversaciones">
         {conversations.map((c) => (
           <div
             key={c.id}

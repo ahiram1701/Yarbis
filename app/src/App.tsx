@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClient } from "./api/client";
 import { resolveConnection, type EngineConnection } from "./api/connection";
-import type { ConversationInfo, Mode } from "./api/types";
+import type { ConversationInfo, Mode, ProjectInfo } from "./api/types";
 import { ChatView } from "./components/ChatView";
+import { ProjectPanel } from "./components/ProjectPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Sidebar } from "./components/Sidebar";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -26,19 +27,23 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const [conversations, setConversations] = useState<ConversationInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [projects, setProjects] = useState<ProjectInfo[]>([]);
+  const [project, setProject] = useState<string | null>(null);
+  const [editingProject, setEditingProject] = useState<string | null>(null);
   const [defaultMode, setDefaultMode] = useState<Mode>("ask");
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const list = await api.listConversations();
+      const [list, projectList] = await Promise.all([api.listConversations(project ?? undefined), api.listProjects()]);
       setConversations(list);
+      setProjects(projectList);
       return list;
     } catch (e) {
       setError(String(e));
       return [];
     }
-  }, [api]);
+  }, [api, project]);
 
   const loadDefaults = useCallback(() => {
     api.getSettings().then((v) => setDefaultMode(v.settings.permissions.mode)).catch(() => {});
@@ -50,9 +55,10 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   }, [refresh, loadDefaults]);
 
   const newConversation = async () => {
-    const created = await api.createConversation({});
+    const created = await api.createConversation(project ? { project_id: project } : {});
     await refresh();
     setShowSettings(false);
+    setEditingProject(null);
     setSelected(created.id);
   };
 
@@ -78,6 +84,28 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         onNew={() => void newConversation()}
         onDelete={(id) => void remove(id)}
         onSettings={() => setShowSettings(true)}
+        projects={projects}
+        project={project}
+        onProject={(id) => {
+          setProject(id);
+          setSelected(null);
+          setShowSettings(false);
+          setEditingProject(null);
+        }}
+        onNewProject={() => {
+          const name = window.prompt("Nombre del proyecto");
+          if (!name?.trim()) return;
+          void api.createProject(name.trim()).then((created) => {
+            setProject(created.id);
+            setSelected(null);
+            setShowSettings(false);
+            setEditingProject(created.id);
+          });
+        }}
+        onEditProject={(id) => {
+          setShowSettings(false);
+          setEditingProject(id);
+        }}
       />
       <main className="flex min-w-0 flex-1 flex-col">
         <UpdateBanner api={api} />
@@ -85,6 +113,19 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         <div className="min-h-0 flex-1">
         {showSettings ? (
           <SettingsPanel api={api} onClose={() => setShowSettings(false)} onSaved={loadDefaults} />
+        ) : editingProject ? (
+          <ProjectPanel
+            key={editingProject}
+            api={api}
+            projectId={editingProject}
+            onClose={() => setEditingProject(null)}
+            onChanged={() => void refresh()}
+            onDeleted={() => {
+              setEditingProject(null);
+              setProject(null);
+              void refresh();
+            }}
+          />
         ) : selected ? (
           <ChatView key={selected} api={api} conversationId={selected} defaultMode={defaultMode} onActivity={() => void refresh()} />
         ) : (
