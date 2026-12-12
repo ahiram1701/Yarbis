@@ -38,7 +38,7 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_JOB_MEMORY, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess, InitializeProcThreadAttributeList,
+    CreateMutexW, CreateProcessW, DeleteProcThreadAttributeList, ReleaseMutex, GetExitCodeProcess, InitializeProcThreadAttributeList,
     ResumeThread, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject, CREATE_NO_WINDOW,
     CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, INFINITE,
     LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
@@ -65,9 +65,19 @@ impl ContainerSid {
         let name = wide(PROFILE_NAME);
         let display = wide("Yarbis - herramientas forjadas");
         let mut sid: PSID = null_mut();
+        // Crear el perfil a la vez desde dos procesos (herramientas en paralelo)
+        // devuelve E_UNEXPECTED: se serializa con un mutex con nombre.
+        let lock = wide(r"Local\Yarbis.Forge.Profile");
+        let mutex = Handle(unsafe { CreateMutexW(null(), 0, lock.as_ptr()) });
+        if !mutex.0.is_null() {
+            unsafe { WaitForSingleObject(mutex.0, 30_000) };
+        }
         let hr = unsafe {
             CreateAppContainerProfile(name.as_ptr(), display.as_ptr(), display.as_ptr(), null(), 0, &mut sid)
         };
+        if !mutex.0.is_null() {
+            unsafe { ReleaseMutex(mutex.0) };
+        }
         if hr == HRESULT_ALREADY_EXISTS {
             let hr = unsafe { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
             if hr < 0 {

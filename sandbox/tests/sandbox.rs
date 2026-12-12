@@ -51,7 +51,11 @@ impl Drop for Scratch {
 }
 
 fn run(python: &Path, policy: serde_json::Value, code: &str) -> Output {
+    // Como el motor: cwd en una carpeta escribible (si no, un `python` hijo sin -I
+    // mete el cwd en sys.path y falla al no poder leerlo).
+    let cwd = policy["write"][0].as_str().map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     Command::new(SANDBOX)
+        .current_dir(cwd)
         .arg("--policy")
         .arg(policy.to_string())
         .arg("--")
