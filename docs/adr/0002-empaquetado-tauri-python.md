@@ -34,3 +34,26 @@ auto-actualizacion firmada.
   instalan bajo demanda en el venv del usuario.
 - El modo headless (`yarbis serve` sin UI, servicio de usuario) reutiliza el
   mismo motor y se actualiza con `yarbis update`.
+
+## Implementacion (F2)
+
+- `app/scripts/bundle_engine.py` descarga python-build-standalone 3.13
+  (`install_only`), verifica el SHA256 contra el `SHA256SUMS` del release, lo
+  extrae en `app/src-tauri/resources/engine/`, instala el motor con
+  `uv pip install --python` y poda Tcl/Tk, tests e IDLE. No hay venv: el
+  interprete standalone ya es relocalizable y se ejecuta con `-I`.
+- `src-tauri/src/engine.rs` lanza `python -I -m yarbis serve --port 0`, lee la
+  primera linea de stdout (`{"port","token"}`), sigue drenando stdout y mete el
+  proceso en un Job Object con `KILL_ON_JOB_CLOSE`. En `tauri dev` usa
+  `uv run --project engine`.
+- La UI pide la conexion con el comando `engine_connection`. En el navegador
+  (desarrollo/e2e) se pasa `?engine=...&token=...`, que se guarda en
+  sessionStorage y se borra de la URL.
+- **Updater por canales:** las releases de la app usan tags `app-vX.Y.Z[-alpha.N|-beta.N]`,
+  que el updater legacy ignora. `app-release.yml` publica el instalador NSIS
+  firmado (minisign; clave en los secretos `TAURI_SIGNING_PRIVATE_KEY*`) y copia
+  `latest.json` como `latest-<canal>.json` en el release fijo `app-updates`.
+  Una alfa va al canal alpha; una beta, a alpha y beta; una estable, a los tres.
+  La app solo instala con el motor inactivo (`/api/health` → `idle`).
+- **Compilacion:** el CI compila Tauri en Windows con MSVC. En local hace falta MSVC
+  Build Tools (la toolchain GNU necesita ademas `dlltool` de MinGW).

@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { ApiClient } from "../api/client";
+import type { ConversationInfo, Message, RunEvent } from "../api/types";
+import { addUserMessage, applyEvent, emptyChat, fromMessages, type ChatState } from "../lib/chat-state";
+
+type Action =
+  | { type: "reset"; state: ChatState }
+  | { type: "event"; event: RunEvent }
+  | { type: "user"; text: string }
+  | { type: "running"; runId: string };
+
+function reducer(state: ChatState, action: Action): ChatState {
+  switch (action.type) {
+    case "reset":
+      return action.state;
+    case "event":
+      return applyEvent(state, action.event);
+    case "user":
+      return addUserMessage(state, action.text);
+    case "running":
+      return { ...state, runId: action.runId };
+  }
+}
+
+export function untilLastUserText(messages: Message[]): Message[] {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role === "user" && m.content.some((b) => b.type === "text")) return messages.slice(0, i + 1);
+  }
+  return messages;
+}
+
+export function useChat(api: ApiClient, conversationId: string | null, onActivity?: () => void) {
+  const [state, dispatch] = useReducer(reducer, emptyChat);
+  const [conversation, setConversation] = useState<ConversationInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const follow = useRef<AbortController | null>(null);
+  // Ref estable: si el callback cambiara en cada render, el efecto de carga
+  // se repetiria y reproduciria la ejecucion activa por duplicado.
+  const activity = useRef(onActivity);
+  activity.current = onActivity;
+
+  const followRun = useCallback(
+    (runId: string) => {
+      follow.current?.abort();
+      const controller = new AbortController();
+      follow.current = controller;
+      dispatch({ type: "running", runId });
+      api
+        .followRun(runId, (event) => dispatch({ type: "event", event }), controller.signal)
+        .catch((e: unknown) => setError(String(e)))
+        .finally(() => activity.current?.());
+    },
+    [api],
+  );
+
+  useEffect(() => {
+    follow.current?.abort();
+    setError(null);
+    if (!conversationId) {
+      dispatch({ type: "reset", state: emptyChat });
+      setConversation(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getConversation(conversationId)
+      .then((detail) => {
+        if (cancelled) return;
+        setConversation(detail.conversation);
+        // Con una ejecucion en curso, lo persistido tras su mensaje de usuario
+        // lo reconstruye la reproduccion SSE (desde el evento 0).
+        const messages = detail.active_run_id ? untilLastUserText(detail.messages) : detail.messages;
+        dispatch({ type: "reset", state: { ...emptyChat, items: fromMessages(messages) } });
+        if (detail.active_run_id) followRun(detail.active_run_id);
+      })
+      .catch((e: unknown) => !cancelled && setError(String(e)));
+    return () => {
+      cancelled = true;
+      follow.current?.abort();
+    };
+  }, [api, conversationId, followRun]);
+
+  const send = useCallback(
+    async (text: string) => {
+      if (!conversationId) return;
+      setError(null);
+      dispatch({ type: "user", text });
+      try {
+        const { run_id } = await api.sendMessage(conversationId, text);
+        followRun(run_id);
+        activity.current?.();
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    [api, conversationId, followRun],
+  );
+
+  const cancel = useCallback(async () => {
+    if (state.runId) await api.cancelRun(state.runId).catch((e: unknown) => setError(String(e)));
+  }, [api, state.runId]);
+
+  const decide = useCallback(
+    async (requestId: string, allowed: boolean, remember = false) => {
+      if (!state.runId) return;
+      await api.decidePermission(state.runId, requestId, allowed, remember).catch((e: unknown) => setError(String(e)));
+    },
+    [api, state.runId],
+  );
+
+  const updateConversation = useCallback(
+    async (patch: Parameters<ApiClient["patchConversation"]>[1]) => {
+      if (!conversationId) return;
+      setConversation(await api.patchConversation(conversationId, patch));
+      activity.current?.();
+    },
+    [api, conversationId],
+  );
+
+  return { state, conversation, error, send, cancel, decide, updateConversation, running: state.runId !== null };
+}

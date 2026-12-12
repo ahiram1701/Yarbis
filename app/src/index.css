@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #f8f7f4;
+  --color-sidebar: #efede7;
+  --color-panel: #ffffff;
+  --color-hover: #e6e3da;
+  --color-border: #ddd9ce;
+  --color-code: #f1efe9;
+  --color-user: #e9e5da;
+  --color-fg: #1f1e1b;
+  --color-muted: #6f6b62;
+  --color-accent: #c96442;
+  --color-ok: #2f7d4f;
+  --color-warn: #b7791f;
+  --color-danger: #c0392b;
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #1f1e1b;
+    --color-sidebar: #191816;
+    --color-panel: #2a2926;
+    --color-hover: #34322e;
+    --color-border: #3b3934;
+    --color-code: #24231f;
+    --color-user: #393730;
+    --color-fg: #ece9e1;
+    --color-muted: #a29e93;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+@layer components {
+  .btn {
+    @apply rounded-md border border-border px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50;
+  }
+  .btn-danger {
+    @apply rounded-md border border-danger/40 px-3 py-1.5 text-sm text-danger hover:bg-danger/10;
+  }
+  .btn-icon {
+    @apply grid size-8 place-items-center rounded-md hover:bg-hover disabled:opacity-40;
+  }
+  .btn-icon-primary {
+    @apply grid size-8 place-items-center rounded-lg bg-accent text-white hover:opacity-90 disabled:opacity-40;
+  }
+  .input {
+    @apply w-full rounded-md border border-border bg-panel px-3 py-2 outline-none focus:border-accent;
+  }
+  .field {
+    @apply flex flex-col gap-1 text-sm;
+  }
+  .section-title {
+    @apply text-xs font-semibold uppercase tracking-wide text-muted;
+  }
+  .prose-yarbis {
+    @apply leading-relaxed;
+  }
+  .prose-yarbis p {
+    @apply my-2;
+  }
+  .prose-yarbis pre {
+    @apply my-2 overflow-x-auto rounded-lg bg-code p-3 text-sm;
+  }
+  .prose-yarbis code {
+    @apply rounded bg-code px-1 text-[0.9em];
+  }
+  .prose-yarbis pre code {
+    @apply bg-transparent p-0;
+  }
+  .prose-yarbis ul {
+    @apply my-2 list-disc pl-6;
+  }
+  .prose-yarbis ol {
+    @apply my-2 list-decimal pl-6;
+  }
+  .prose-yarbis a {
+    @apply text-accent underline;
+  }
+  .prose-yarbis table {
+    @apply my-2 border-collapse text-sm;
+  }
+  .prose-yarbis th,
+  .prose-yarbis td {
+    @apply border border-border px-2 py-1;
+  }
+}

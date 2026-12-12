@@ -1,0 +1,125 @@
+name: App release
+
+# Publica la app de escritorio de Yarbis 2.0 (instalador firmado para el updater).
+# Tags `app-vX.Y.Z[-alpha.N|-beta.N]`: el auto-updater del legacy (tags vX.Y.Z) las ignora.
+#
+# Canales del updater: el release fijo `app-updates` guarda latest-<canal>.json.
+# - alpha: recibe alfas, betas y estables
+# - beta:  recibe betas y estables
+# - stable: solo estables
+
+on:
+  push:
+    tags: ["app-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag a publicar (app-vX.Y.Z...)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  windows:
+    needs: ci
+    name: Build and publish (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve version and channels
+        id: meta
+        shell: bash
+        run: |
+          VERSION="${TAG#app-v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]; then
+            echo "Tag invalido: $TAG"; exit 1
+          fi
+          case "$VERSION" in
+            *-alpha.*) CHANNELS="alpha"; PRE=true ;;
+            *-beta.*)  CHANNELS="alpha beta"; PRE=true ;;
+            *)         CHANNELS="alpha beta stable"; PRE=false ;;
+          esac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "channels=$CHANNELS" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp version
+        shell: bash
+        working-directory: app
+        run: |
+          node -e "const f='src-tauri/tauri.conf.json';const c=require('./'+f);c.version='${{ steps.meta.outputs.version }}';require('fs').writeFileSync(f, JSON.stringify(c,null,2)+'\n')"
+          sed -i 's/^version = ".*"/version = "${{ steps.meta.outputs.version }}"/' src-tauri/Cargo.toml
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Install dependencies
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      - name: Bundle the engine (python-build-standalone + yarbis)
+        run: python app/scripts/bundle_engine.py
+
+      - name: Build, sign and create the release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tagName: ${{ env.TAG }}
+          releaseName: Yarbis ${{ steps.meta.outputs.version }}
+          releaseBody: Yarbis 2.0 (app de escritorio). Instala `Yarbis_*_x64-setup.exe`; se actualiza sola.
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          includeUpdaterJson: true
+
+      - name: Publish the updater manifest to its channels
+        shell: bash
+        run: |
+          gh release download "$TAG" --pattern latest.json --dir manifest --clobber
+          if ! gh release view app-updates >/dev/null 2>&1; then
+            gh release create app-updates --title "Canales del updater de la app" \
+              --notes "Manifiestos latest-<canal>.json que consulta la app. No borrar." --prerelease
+          fi
+          for channel in ${{ steps.meta.outputs.channels }}; do
+            cp manifest/latest.json "manifest/latest-$channel.json"
+            gh release upload app-updates "manifest/latest-$channel.json" --clobber
+          done

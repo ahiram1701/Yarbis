@@ -1,0 +1,270 @@
+"""API HTTP del motor: REST para comandos y SSE para eventos de ejecucion."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+from collections.abc import AsyncIterator, Iterable
+from typing import Annotated, Any
+
+from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+
+from yarbis import __version__
+from yarbis.api.schemas import (
+    ConversationCreate,
+    ConversationDetail,
+    ConversationPatch,
+    Health,
+    ModelInfo,
+    PermissionDecision,
+    RunRef,
+    SecretStatus,
+    SecretValue,
+    SendMessage,
+    SettingsView,
+    ToolInfo,
+)
+from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware
+from yarbis.config import Settings
+from yarbis.core.events import Event
+from yarbis.core.messages import Message
+from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
+from yarbis.providers.factory import list_models
+from yarbis.runtime import Runtime
+from yarbis.secrets import SecretStoreError
+from yarbis.storage import ConversationInfo
+
+SSE_KEEPALIVE_SECONDS = 15.0
+
+
+def _secret_names(settings: Settings) -> list[str]:
+    return sorted({p.secret_name for p in settings.providers if p.secret_name})
+
+
+def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] = DEFAULT_ORIGINS) -> FastAPI:
+    origins = list(allowed_origins)
+    app = FastAPI(title="Yarbis", version=__version__, docs_url=None, redoc_url=None)
+    app.add_middleware(LocalSecurityMiddleware, token=token, allowed_origins=origins)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Last-Event-ID"],
+    )
+    app.state.runtime = runtime
+
+    async def require_conversation(conversation_id: str) -> ConversationInfo:
+        info = await runtime.store.get_conversation(conversation_id)
+        if info is None:
+            raise HTTPException(404, "Conversacion no encontrada")
+        return info
+
+    # ----------------------------------------------------------------- general
+
+    @app.get("/api/health")
+    async def health() -> Health:
+        return Health(version=__version__, idle=runtime.runs.idle)
+
+    @app.get("/api/tools")
+    async def tools() -> list[ToolInfo]:
+        out: list[ToolInfo] = []
+        for name in runtime.registry.names():
+            definition = runtime.registry.get(name)
+            if definition is None:
+                continue
+            spec = definition.spec()
+            out.append(
+                ToolInfo(
+                    name=name,
+                    description=spec.description,
+                    risk=str(definition.risk),
+                    category=definition.category,
+                    input_schema=spec.input_schema,
+                )
+            )
+        return out
+
+    # ----------------------------------------------------------------- ajustes
+
+    def settings_view() -> SettingsView:
+        statuses = []
+        for name in _secret_names(runtime.settings):
+            try:
+                configured = runtime.secrets.get(name) is not None
+            except SecretStoreError:
+                configured = False
+            statuses.append(SecretStatus(name=name, configured=configured))
+        return SettingsView(settings=runtime.settings, secrets=statuses)
+
+    @app.get("/api/settings")
+    async def get_settings() -> SettingsView:
+        return settings_view()
+
+    @app.put("/api/settings")
+    async def put_settings(settings: Settings) -> SettingsView:
+        try:
+            settings.permissions.rules()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        await runtime.save_settings(settings)
+        return settings_view()
+
+    @app.put("/api/secrets/{name}", status_code=204)
+    async def put_secret(name: str, body: SecretValue) -> Response:
+        if name not in _secret_names(runtime.settings):
+            raise HTTPException(404, "Secreto desconocido")
+        try:
+            runtime.secrets.set(name, body.value)
+        except SecretStoreError as exc:
+            raise HTTPException(500, str(exc)) from exc
+        return Response(status_code=204)
+
+    @app.delete("/api/secrets/{name}", status_code=204)
+    async def delete_secret(name: str) -> Response:
+        runtime.secrets.delete(name)
+        return Response(status_code=204)
+
+    @app.get("/api/providers/{provider_id}/models")
+    async def provider_models(provider_id: str) -> list[ModelInfo]:
+        try:
+            provider = runtime.settings.provider(provider_id)
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        try:
+            return [ModelInfo(id=m) for m in await list_models(provider, runtime.secrets)]
+        except Exception as exc:
+            raise HTTPException(502, f"No pude listar modelos: {exc}") from exc
+
+    # ---------------------------------------------------------- conversaciones
+
+    @app.get("/api/conversations")
+    async def list_conversations(include_archived: bool = False) -> list[ConversationInfo]:
+        return await runtime.store.list_conversations(include_archived=include_archived)
+
+    @app.post("/api/conversations", status_code=201)
+    async def create_conversation(body: ConversationCreate) -> ConversationInfo:
+        settings = body.model_dump(exclude={"title"}, exclude_none=True, mode="json")
+        return await runtime.store.create_conversation(body.title, **settings)
+
+    @app.get("/api/conversations/{conversation_id}")
+    async def get_conversation(conversation_id: str) -> ConversationDetail:
+        info = await require_conversation(conversation_id)
+        return ConversationDetail(
+            conversation=info,
+            messages=await runtime.store.load_messages(conversation_id),
+            active_run_id=runtime.runs.active_run(conversation_id),
+        )
+
+    @app.patch("/api/conversations/{conversation_id}")
+    async def patch_conversation(conversation_id: str, body: ConversationPatch) -> ConversationInfo:
+        await require_conversation(conversation_id)
+        settings: dict[str, Any] = body.model_dump(
+            exclude={"title", "archived"}, exclude_unset=True, mode="json"
+        )
+        info = await runtime.store.update_conversation(
+            conversation_id, title=body.title, archived=body.archived, settings=settings or None
+        )
+        if info is None:
+            raise HTTPException(404, "Conversacion no encontrada")
+        return info
+
+    @app.delete("/api/conversations/{conversation_id}", status_code=204)
+    async def delete_conversation(conversation_id: str) -> Response:
+        if runtime.runs.active_run(conversation_id):
+            raise HTTPException(409, "La conversacion tiene una ejecucion en curso")
+        if not await runtime.store.delete_conversation(conversation_id):
+            raise HTTPException(404, "Conversacion no encontrada")
+        return Response(status_code=204)
+
+    @app.post("/api/conversations/{conversation_id}/messages", status_code=202)
+    async def send_message(conversation_id: str, body: SendMessage) -> RunRef:
+        info = await require_conversation(conversation_id)
+        if info.title == "Nueva conversacion":
+            await runtime.store.update_conversation(
+                conversation_id, title=body.text.strip().splitlines()[0][:60]
+            )
+        try:
+            run_id = await runtime.runs.start(conversation_id, Message.user(body.text))
+        except ConversationBusyError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return RunRef(run_id=run_id)
+
+    # --------------------------------------------------------------- ejecuciones
+
+    def get_run(run_id: str):  # type: ignore[no-untyped-def]
+        try:
+            return runtime.runs.get(run_id)
+        except UnknownRunError as exc:
+            raise HTTPException(404, "Ejecucion no encontrada") from exc
+
+    @app.get("/api/runs/{run_id}/events", response_class=StreamingResponse)
+    async def run_events(
+        run_id: str,
+        after: Annotated[int, Query(ge=0)] = 0,
+        last_event_id: Annotated[str | None, Header()] = None,
+    ) -> StreamingResponse:
+        get_run(run_id)
+        start = after
+        if last_event_id and last_event_id.isdigit():
+            start = max(start, int(last_event_id))
+
+        async def stream() -> AsyncIterator[str]:
+            iterator = runtime.runs.subscribe(run_id, start).__aiter__()
+            next_item: asyncio.Task[tuple[int, Event]] | None = None
+            try:
+                while True:
+                    next_item = next_item or asyncio.ensure_future(iterator.__anext__())
+                    done, _ = await asyncio.wait({next_item}, timeout=SSE_KEEPALIVE_SECONDS)
+                    if not done:
+                        yield ": keepalive\n\n"
+                        continue
+                    try:
+                        seq, event = next_item.result()
+                    except StopAsyncIteration:
+                        return
+                    next_item = None
+                    payload = event.model_dump_json()
+                    yield f"id: {seq}\nevent: {event.type}\ndata: {payload}\n\n"
+            finally:
+                # Cliente desconectado: hay que esperar a que la tarea pendiente
+                # termine de cancelarse antes de cerrar el generador.
+                if next_item is not None and not next_item.done():
+                    next_item.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                        await next_item
+                await iterator.aclose()  # type: ignore[attr-defined]
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/api/runs/{run_id}/cancel", status_code=204)
+    async def cancel_run(run_id: str) -> Response:
+        get_run(run_id)
+        await runtime.runs.cancel(run_id)
+        return Response(status_code=204)
+
+    @app.post("/api/runs/{run_id}/permissions/{request_id}", status_code=204)
+    async def decide_permission(run_id: str, request_id: str, body: PermissionDecision) -> Response:
+        get_run(run_id)
+        if not runtime.runs.resolve_permission(
+            run_id, request_id, allowed=body.allowed, remember=body.remember
+        ):
+            raise HTTPException(404, "No hay una solicitud de permiso pendiente con ese id")
+        return Response(status_code=204)
+
+    # Tipos para la UI: el esquema de eventos SSE no aparece en OpenAPI por si solo.
+    @app.get("/api/_schema/event", include_in_schema=True, response_model=Event)
+    async def _event_schema() -> None:  # pragma: no cover - solo para el esquema
+        raise HTTPException(404)
+
+    return app
+
+
+def openapi_json(app: FastAPI) -> str:
+    return json.dumps(app.openapi(), indent=2, ensure_ascii=False)

@@ -117,3 +117,113 @@ jobs:
 
       - name: Pytest
         run: uv run pytest --cov --cov-report=term
+
+  app:
+    # Frontend React (app/): tipos, tests, tipos de la API al dia, build y e2e.
+    name: App (UI + e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --locked --python 3.13 --project ../engine
+
+      - name: Generated API types are up to date
+        run: |
+          pnpm run gen:api
+          git diff --exit-code -- openapi.json src/api/schema.d.ts
+
+      - name: Typecheck and unit tests
+        run: |
+          pnpm run typecheck
+          pnpm test
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Playwright e2e
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run e2e
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: app/test-results
+          retention-days: 7
+
+  tauri:
+    # Compila el envoltorio de escritorio (Rust) sin empaquetar el instalador.
+    name: Tauri (Windows build)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Clippy
+        shell: bash
+        run: |
+          mkdir -p src-tauri/resources/engine dist
+          touch src-tauri/resources/engine/.placeholder dist/index.html
+          cd src-tauri && cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Build (no bundle)
+        run: pnpm tauri build --no-bundle

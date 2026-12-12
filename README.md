@@ -145,6 +145,23 @@ automaticamente desde `.yarbis_runtime/updates/`.
 Requisitos del actualizador: Git en el `PATH`, Python (si no hay `.venv`), y
 permisos de administrador cuando el servicio SCM `Yarbis` esta instalado.
 
+## Yarbis 2.0 (en desarrollo)
+
+La nueva version vive en `engine/` (motor Python 3.13) y `app/` (React + Tauri).
+
+```powershell
+# Motor: API local con proveedor falso (sin modelo real)
+cd engine; uv run yarbis serve --fake-provider --port 8765 --token dev
+# UI en el navegador: http://localhost:1420/?engine=http://127.0.0.1:8765&token=dev
+cd app; pnpm install; pnpm dev
+# Tests
+cd engine; uv run pytest
+cd app; pnpm test; pnpm e2e
+```
+
+La app de escritorio se publica con tags `app-vX.Y.Z[-alpha.N|-beta.N]` (workflow
+`app-release.yml`) y se actualiza sola por canales; ver `docs/adr/0002-empaquetado-tauri-python.md`.
+
 ## Estructura del repositorio
 
 - Modulos Python del core, canales y herramientas (ver [docs/modulos.md](docs/modulos.md)).

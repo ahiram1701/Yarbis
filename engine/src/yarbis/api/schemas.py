@@ -1,0 +1,80 @@
+"""Modelos de peticion/respuesta de la API (de aqui salen los tipos TS de la UI)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from yarbis.config import Settings
+from yarbis.core.messages import Message
+from yarbis.permissions import Mode
+from yarbis.storage import ConversationInfo
+
+
+class Health(BaseModel):
+    status: str = "ok"
+    version: str
+    idle: bool
+
+
+class ConversationCreate(BaseModel):
+    title: str = "Nueva conversacion"
+    provider: str | None = None
+    model: str | None = None
+    mode: Mode | None = None
+    workspace: str | None = None
+
+
+class ConversationPatch(BaseModel):
+    title: str | None = None
+    archived: bool | None = None
+    provider: str | None = None
+    model: str | None = None
+    mode: Mode | None = None
+    workspace: str | None = None
+
+
+class ConversationDetail(BaseModel):
+    conversation: ConversationInfo
+    messages: list[Message]
+    active_run_id: str | None = None
+
+
+class SendMessage(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class RunRef(BaseModel):
+    run_id: str
+
+
+class PermissionDecision(BaseModel):
+    allowed: bool
+    remember: bool = False
+
+
+class SecretValue(BaseModel):
+    value: str = Field(min_length=1)
+
+
+class SecretStatus(BaseModel):
+    name: str
+    configured: bool
+
+
+class ModelInfo(BaseModel):
+    id: str
+
+
+class SettingsView(BaseModel):
+    settings: Settings
+    secrets: list[SecretStatus]
+
+
+class ToolInfo(BaseModel):
+    name: str
+    description: str
+    risk: str
+    category: str
+    input_schema: dict[str, Any]

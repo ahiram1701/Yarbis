@@ -1,0 +1,161 @@
+import type { Message, PermissionRequested, RunEvent } from "../api/types";
+
+export interface ToolCallView {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+  output?: string;
+  isError?: boolean;
+  status: "running" | "done" | "error";
+}
+
+export type ChatItem =
+  | { kind: "user"; key: string; text: string }
+  | {
+      kind: "assistant";
+      key: string;
+      text: string;
+      thinking: string;
+      tools: ToolCallView[];
+      streaming: boolean;
+    }
+  | { kind: "notice"; key: string; tone: "error" | "info"; text: string };
+
+export interface ChatState {
+  items: ChatItem[];
+  runId: string | null;
+  /** Indice del item de asistente que recibe los deltas, o null. */
+  draft: number | null;
+  permissions: PermissionRequested[];
+  usage: { input: number; output: number };
+}
+
+export const emptyChat: ChatState = { items: [], runId: null, draft: null, permissions: [], usage: { input: 0, output: 0 } };
+
+let keySeq = 0;
+const nextKey = (prefix: string) => `${prefix}-${++keySeq}`;
+
+/** Convierte el historial persistido en items de chat. */
+export function fromMessages(messages: Message[]): ChatItem[] {
+  const items: ChatItem[] = [];
+  const tools = new Map<string, ToolCallView>();
+  for (const message of messages) {
+    if (message.role === "user") {
+      const text = message.content
+        .filter((b) => b.type === "text")
+        .map((b) => (b.type === "text" ? b.text : ""))
+        .join("");
+      for (const block of message.content) {
+        if (block.type === "tool_result") {
+          const view = tools.get(block.tool_use_id);
+          if (view) {
+            view.output = block.content;
+            view.isError = block.is_error ?? false;
+            view.status = view.isError ? "error" : "done";
+          }
+        }
+      }
+      if (text) items.push({ kind: "user", key: nextKey("u"), text });
+      continue;
+    }
+    const item: ChatItem = { kind: "assistant", key: nextKey("a"), text: "", thinking: "", tools: [], streaming: false };
+    for (const block of message.content) {
+      if (block.type === "text") item.text += block.text;
+      else if (block.type === "thinking") item.thinking += block.text;
+      else if (block.type === "tool_use") {
+        const view: ToolCallView = { id: block.id, name: block.name, input: block.input ?? {}, status: "running" };
+        tools.set(block.id, view);
+        item.tools.push(view);
+      }
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+function updateDraft(state: ChatState, update: (item: Extract<ChatItem, { kind: "assistant" }>) => void): ChatState {
+  const items = [...state.items];
+  let draft = state.draft;
+  if (draft === null || items[draft]?.kind !== "assistant") {
+    items.push({ kind: "assistant", key: nextKey("a"), text: "", thinking: "", tools: [], streaming: true });
+    draft = items.length - 1;
+  }
+  const current = items[draft] as Extract<ChatItem, { kind: "assistant" }>;
+  const copy = { ...current, tools: [...current.tools] };
+  update(copy);
+  items[draft] = copy;
+  return { ...state, items, draft };
+}
+
+export function applyEvent(state: ChatState, event: RunEvent): ChatState {
+  switch (event.type) {
+    case "run.started":
+      return { ...state, runId: event.run_id, draft: null };
+    case "text.delta":
+      return updateDraft(state, (d) => (d.text += event.text));
+    case "thinking.delta":
+      return updateDraft(state, (d) => (d.thinking += event.text));
+    case "tool.call.started": {
+      // Normalmente la tarjeta ya existe (la creo message.completed con el tool_use).
+      if (state.items.some((i) => i.kind === "assistant" && i.tools.some((t) => t.id === event.call_id))) return state;
+      return updateDraft(state, (d) =>
+        d.tools.push({ id: event.call_id, name: event.name, input: event.input, status: "running" }),
+      );
+    }
+    case "tool.call.finished": {
+      const items = state.items.map((item) => {
+        if (item.kind !== "assistant" || !item.tools.some((t) => t.id === event.call_id)) return item;
+        return {
+          ...item,
+          tools: item.tools.map((t) =>
+            t.id === event.call_id
+              ? { ...t, output: event.output, isError: event.is_error ?? false, status: event.is_error ? ("error" as const) : ("done" as const) }
+              : t,
+          ),
+        };
+      });
+      return { ...state, items };
+    }
+    case "permission.requested":
+      return { ...state, permissions: [...state.permissions, event] };
+    case "permission.resolved":
+      return { ...state, permissions: state.permissions.filter((p) => p.request_id !== event.request_id) };
+    case "message.completed": {
+      if (event.message.role !== "assistant") return state;
+      const uses = (event.message.content ?? []).filter((b) => b.type === "tool_use");
+      if (state.draft === null && !uses.length) return state;
+      const withTools = updateDraft(state, (d) => {
+        for (const b of uses) {
+          if (b.type === "tool_use" && !d.tools.some((t) => t.id === b.id))
+            d.tools.push({ id: b.id, name: b.name, input: b.input ?? {}, status: "running" });
+        }
+        d.streaming = false;
+      });
+      return { ...withTools, draft: null };
+    }
+    case "usage":
+      return {
+        ...state,
+        usage: {
+          input: state.usage.input + (event.input_tokens ?? 0),
+          output: state.usage.output + (event.output_tokens ?? 0),
+        },
+      };
+    case "run.finished":
+    case "run.cancelled":
+    case "run.failed": {
+      const items = state.items.map((item) =>
+        item.kind === "assistant" && item.streaming ? { ...item, streaming: false } : item,
+      );
+      if (event.type === "run.failed") items.push({ kind: "notice", key: nextKey("n"), tone: "error", text: event.error });
+      if (event.type === "run.cancelled") items.push({ kind: "notice", key: nextKey("n"), tone: "info", text: "Cancelado." });
+      return { ...state, items, runId: null, draft: null, permissions: [] };
+    }
+    default:
+      return state;
+  }
+}
+
+export function addUserMessage(state: ChatState, text: string): ChatState {
+  return { ...state, items: [...state.items, { kind: "user", key: nextKey("u"), text }] };
+}
