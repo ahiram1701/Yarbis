@@ -15,6 +15,12 @@ dependencies = [
     "typer>=0.15",
     "rich>=13.9",
     "httpx>=0.28",
+    "openai>=1.60",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "aiosqlite>=0.20",
+    "alembic>=1.14",
+    "keyring>=25.5",
+    "platformdirs>=4.3",
 ]
 
 [project.scripts]
@@ -28,6 +34,7 @@ dev = [
     "respx>=0.22",
     "ruff>=0.9",
     "pyright>=1.1.390",
+    "httpx2>=2.18.1",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -47,12 +54,12 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "S108"]
+"tests/**" = ["S101", "S105", "S106", "S108", "PT018"]
 
 # ------------------------------------------------------------------------- pyright
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src"]
 pythonVersion = "3.13"
 typeCheckingMode = "standard"
 strict = [

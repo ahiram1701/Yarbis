@@ -1,0 +1,126 @@
+"""Eventos que emite una ejecucion del agente (se transmiten por SSE a la UI)."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field, TypeAdapter
+
+from yarbis.core.messages import Message
+
+
+class RunStarted(BaseModel):
+    type: Literal["run.started"] = "run.started"
+    run_id: str
+    conversation_id: str
+    model: str
+
+
+class TextDelta(BaseModel):
+    type: Literal["text.delta"] = "text.delta"
+    run_id: str
+    text: str
+
+
+class ThinkingDelta(BaseModel):
+    type: Literal["thinking.delta"] = "thinking.delta"
+    run_id: str
+    text: str
+
+
+class ToolCallStarted(BaseModel):
+    type: Literal["tool.call.started"] = "tool.call.started"
+    run_id: str
+    call_id: str
+    name: str
+    input: dict[str, Any]
+
+
+class ToolCallFinished(BaseModel):
+    type: Literal["tool.call.finished"] = "tool.call.finished"
+    run_id: str
+    call_id: str
+    name: str
+    output: str
+    is_error: bool = False
+    duration_ms: int = 0
+
+
+class PermissionRequested(BaseModel):
+    type: Literal["permission.requested"] = "permission.requested"
+    run_id: str
+    request_id: str
+    call_id: str
+    tool: str
+    input: dict[str, Any]
+    risk: str
+    reason: str
+
+
+class PermissionResolved(BaseModel):
+    type: Literal["permission.resolved"] = "permission.resolved"
+    run_id: str
+    request_id: str
+    allowed: bool
+    remember: bool = False
+
+
+class MessageCompleted(BaseModel):
+    type: Literal["message.completed"] = "message.completed"
+    run_id: str
+    message: Message
+
+
+class Usage(BaseModel):
+    type: Literal["usage"] = "usage"
+    run_id: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+class SubagentEvent(BaseModel):
+    """Evento de un subagente, anidado bajo la ejecucion del padre (F6)."""
+
+    type: Literal["subagent.event"] = "subagent.event"
+    run_id: str
+    agent_id: str
+    event: dict[str, Any]
+
+
+class RunFinished(BaseModel):
+    type: Literal["run.finished"] = "run.finished"
+    run_id: str
+    stop_reason: str
+
+
+class RunFailed(BaseModel):
+    type: Literal["run.failed"] = "run.failed"
+    run_id: str
+    error: str
+
+
+class RunCancelled(BaseModel):
+    type: Literal["run.cancelled"] = "run.cancelled"
+    run_id: str
+
+
+Event = Annotated[
+    RunStarted
+    | TextDelta
+    | ThinkingDelta
+    | ToolCallStarted
+    | ToolCallFinished
+    | PermissionRequested
+    | PermissionResolved
+    | MessageCompleted
+    | Usage
+    | SubagentEvent
+    | RunFinished
+    | RunFailed
+    | RunCancelled,
+    Field(discriminator="type"),
+]
+
+EventAdapter: TypeAdapter[Event] = TypeAdapter(Event)
+
+TERMINAL_EVENT_TYPES = frozenset({"run.finished", "run.failed", "run.cancelled"})
