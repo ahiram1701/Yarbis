@@ -14,11 +14,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -43,9 +46,24 @@ def default_target() -> str:
 
 
 def fetch(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "yarbis-bundler"})  # noqa: S310
-    with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310
-        return response.read()
+    """Descarga con reintentos. En CI la API de GitHub se llama con el token del job:
+    sin el, los runners compartidos agotan el limite anonimo (403 rate limit)."""
+    headers = {"User-Agent": "yarbis-bundler"}
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if token and url.startswith("https://api.github.com/"):
+        headers["Authorization"] = f"Bearer {token}"
+    for attempt in range(5):
+        try:
+            request = urllib.request.Request(url, headers=headers)  # noqa: S310
+            with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310
+                return response.read()
+        except (urllib.error.URLError, TimeoutError) as exc:
+            if attempt == 4:
+                raise
+            wait = 15 * (attempt + 1)
+            print(f"Fallo descargando {url} ({exc}); reintento en {wait}s")
+            time.sleep(wait)
+    raise AssertionError("inalcanzable")
 
 
 def pick_asset(release: dict, target: str) -> tuple[str, str]:
