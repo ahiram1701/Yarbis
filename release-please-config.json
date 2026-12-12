@@ -6,19 +6,73 @@
   "include-v-in-tag": true,
   "packages": {
     ".": {
-      "release-type": "python",
-      "package-name": "yarbis",
+      "release-type": "simple",
       "changelog-path": "CHANGELOG.md",
       "changelog-sections": [
-        { "type": "feat", "section": "Novedades" },
-        { "type": "fix", "section": "Correcciones" },
-        { "type": "perf", "section": "Rendimiento" },
-        { "type": "security", "section": "Seguridad" },
-        { "type": "refactor", "section": "Refactorizacion", "hidden": true },
-        { "type": "docs", "section": "Documentacion", "hidden": true },
-        { "type": "ci", "section": "CI/CD", "hidden": true },
-        { "type": "test", "section": "Tests", "hidden": true },
-        { "type": "chore", "section": "Mantenimiento", "hidden": true }
+        {
+          "type": "feat",
+          "section": "Novedades"
+        },
+        {
+          "type": "fix",
+          "section": "Correcciones"
+        },
+        {
+          "type": "perf",
+          "section": "Rendimiento"
+        },
+        {
+          "type": "security",
+          "section": "Seguridad"
+        },
+        {
+          "type": "refactor",
+          "section": "Refactorizacion",
+          "hidden": true
+        },
+        {
+          "type": "docs",
+          "section": "Documentacion",
+          "hidden": true
+        },
+        {
+          "type": "ci",
+          "section": "CI/CD",
+          "hidden": true
+        },
+        {
+          "type": "test",
+          "section": "Tests",
+          "hidden": true
+        },
+        {
+          "type": "chore",
+          "section": "Mantenimiento",
+          "hidden": true
+        }
+      ],
+      "package-name": "yarbis",
+      "release-as": "2.0.0",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "engine/src/yarbis/__about__.py"
+        },
+        {
+          "type": "json",
+          "path": "app/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "app/src-tauri/tauri.conf.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "toml",
+          "path": "app/src-tauri/Cargo.toml",
+          "jsonpath": "$.package.version"
+        }
       ]
     }
   }

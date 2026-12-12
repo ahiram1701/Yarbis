@@ -237,3 +237,17 @@ async def test_sse_disconnect_mid_stream_closes_cleanly(make_runtime, caplog):
         loop.set_exception_handler(None)
     assert not [e for e in errors if "already running" in str(e)]
     assert "already running" not in caplog.text
+
+
+async def test_import_legacy_endpoint(client_for, tmp_path):
+    client = await client_for()
+    old = tmp_path / "Yarbis-0.2"
+    old.mkdir()
+    state = {"state_schema_version": 5, "messages": [{"role": "user", "content": "hola"}]}
+    (old / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    missing = await client.post("/api/import-legacy", json={"path": str(tmp_path / "nada")}, headers=AUTH)
+    assert missing.status_code == 404
+    report = (await client.post("/api/import-legacy", json={"path": str(old)}, headers=AUTH)).json()
+    assert report["messages"] == 1 and not report["skipped"]
+    again = (await client.post("/api/import-legacy", json={"path": str(old)}, headers=AUTH)).json()
+    assert again["skipped"]

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "yarbis"
-version = "2.0.0.dev0"
+dynamic = ["version"]
 description = "Motor de Yarbis 2.0: agente personal con herramientas, subagentes y forja de herramientas."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -51,6 +51,9 @@ dev = [
     "pillow>=11",
     "types-croniter>=6.2.4.20261122",
 ]
+
+[tool.hatch.version]
+path = "src/yarbis/__about__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/yarbis"]

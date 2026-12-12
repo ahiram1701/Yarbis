@@ -89,7 +89,7 @@ def main() -> None:
     python = OUT_DIR / ("python.exe" if sys.platform == "win32" else "bin/python3")
     uv = shutil.which("uv") or "uv"
     subprocess.run(  # noqa: S603
-        [uv, "pip", "install", "--python", str(python), "--no-cache", "--compile-bytecode", str(ENGINE_DIR)],
+        [uv, "pip", "install", "--python", str(python), "--no-cache", "--compile-bytecode", f"{ENGINE_DIR}[browser,computer]"],
         check=True,
     )
     for rel in PRUNE:

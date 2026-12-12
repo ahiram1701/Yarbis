@@ -1,0 +1,45 @@
+# Desarrollo
+
+## Estructura
+| Carpeta | Qué hay |
+|---|---|
+| `engine/` | Motor (`yarbis`): Python 3.13 con uv, FastAPI, SQLAlchemy y Alembic. CLI `yarbis`. |
+| `engine/gateway/puter_worker.js` | Pasarela de Puter (Cloudflare Worker) que usa el proveedor `puter`. |
+| `app/` | Interfaz React 19 + Vite + Tailwind v4. Tipos de la API generados desde OpenAPI. |
+| `app/src-tauri/` | App de escritorio Tauri v2: arranca el motor empaquetado y gestiona las actualizaciones. |
+| `app/scripts/bundle_engine.py` | Empaqueta python-build-standalone 3.13, el motor (con los extras `browser` y `computer`) y la interfaz web. |
+| `docs/adr/` | Decisiones de arquitectura. |
+
+## Motor
+```powershell
+cd engine
+uv sync
+uv run yarbis doctor
+uv run pytest
+uv run ruff check . ; uv run ruff format --check .
+uv run pyright
+```
+
+## App
+```powershell
+cd app
+pnpm install
+pnpm run gen:api      # regenera src/api/schema.d.ts (el CI comprueba que esta al dia)
+pnpm dev              # interfaz contra un motor: ?engine=http://127.0.0.1:PUERTO&token=TOKEN
+pnpm test             # vitest
+pnpm e2e              # Playwright contra `yarbis serve --fake-provider`
+pnpm tauri dev        # app de escritorio con el motor del repo (uv)
+```
+
+## Versiones y releases
+- **Commits**: [Conventional Commits](https://www.conventionalcommits.org/). Todo entra por PR con el CI en verde; los merges son squash.
+- **Estables**: [release-please](https://github.com/googleapis/release-please) mantiene un PR de release.
+  - El PR sube la versión a la vez en `engine/src/yarbis/__about__.py`, `app/package.json`, `tauri.conf.json` y `Cargo.toml`.
+  - Al fusionarlo se crean el tag `vX.Y.Z` y el release, y `app-release.yml` compila, firma y publica el instalador, el SBOM (SPDX) y los `SHA256SUMS`.
+- **Prereleases**: tag a mano `app-vX.Y.Z-alpha.N` o `app-vX.Y.Z-beta.N`.
+- **Canales del updater**: el release fijo `app-updates` guarda `latest-<canal>.json` (alpha, beta, stable). La app verifica la firma del updater (minisign) antes de instalar.
+
+## Pendiente
+- **Firma Authenticode del instalador**: hace falta un certificado de firma de código. Hasta tenerlo, Windows SmartScreen puede avisar en la primera instalación. La integridad de las actualizaciones ya está garantizada por la firma del updater.
+- **Sandbox de la forja**: hoy se ejecuta en un proceso aparte, sin red y con límites. El sandbox nativo en Rust (AppContainer, bubblewrap, Seatbelt) está planificado.
+- **Instaladores para macOS y Linux.**

@@ -118,6 +118,11 @@ class TelegramStatus(BaseModel):
     paired: bool
 
 
+class LegacyImportRequest(BaseModel):
+    path: str
+    force: bool = False
+
+
 class RemoteStatus(BaseModel):
     enabled: bool
     host: str

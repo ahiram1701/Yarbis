@@ -2,22 +2,10 @@
 __pycache__/
 **/__pycache__/
 *.py[cod]
-state.json
-state.json.tmp
-state.json.tmp-*
 *.log
 tests_runtime/
-.yarbis_checkpoints/
-.yarbis_instances/
-.yarbis_memory_backups/
-.yarbis_runtime/
-.yarbis_self_changes.jsonl
-.yarbis_self_changes.versioned-*.jsonl
 *.egg-info/
-service_host/bin/
-service_host/obj/
 tmp*/
-_tmp_tools_test/
 
 # Motor 2.0
 .coverage
@@ -32,3 +20,8 @@ app/dist/
 app/e2e/.tmp/
 app/test-results/
 app/playwright-report/
+
+# Datos locales (Yarbis 0.x y herramientas de desarrollo)
+state.json
+.yarbis_*/
+.claude/
