@@ -49,10 +49,10 @@ pnpm tauri dev        # app de escritorio con el motor del repo (uv)
 - **Commits**: [Conventional Commits](https://www.conventionalcommits.org/). Todo entra por PR con el CI en verde; los merges son squash.
 - **Estables**: [release-please](https://github.com/googleapis/release-please) mantiene un PR de release.
   - El PR sube la versión a la vez en `engine/src/yarbis/__about__.py`, `app/package.json`, `tauri.conf.json` y `Cargo.toml`.
-  - Al fusionarlo se crean el tag `vX.Y.Z` y el release, y `app-release.yml` compila, firma y publica el instalador, el SBOM (SPDX) y los `SHA256SUMS`.
+  - Al fusionarlo se crean el tag `vX.Y.Z` y el release. Después `app-release.yml` compila y firma los instaladores de Windows (NSIS), macOS (dmg y `.app.tar.gz`) y Linux (AppImage y deb), y publica un `latest.json` con las tres plataformas, el SBOM (SPDX) y los `SHA256SUMS`.
 - **Prereleases**: tag a mano `app-vX.Y.Z-alpha.N` o `app-vX.Y.Z-beta.N`.
 - **Canales del updater**: el release fijo `app-updates` guarda `latest-<canal>.json` (alpha, beta, stable). La app verifica la firma del updater (minisign) antes de instalar.
 
 ## Pendiente
-- **Firma Authenticode del instalador**: hace falta un certificado de firma de código. Hasta tenerlo, Windows SmartScreen puede avisar en la primera instalación. La integridad de las actualizaciones ya está garantizada por la firma del updater.
-- **Instaladores para macOS y Linux.**
+- **Firma Authenticode (Windows) y notarización (macOS)**: hacen falta certificados de pago. Hasta tenerlos, SmartScreen y Gatekeeper pueden avisar en la primera instalación. La firma del updater ya garantiza la integridad de las actualizaciones.
+- **macOS Intel**: no hay build (ver ADR 0002).

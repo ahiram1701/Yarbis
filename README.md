@@ -19,20 +19,28 @@ Yarbis es un **asistente personal que corre en tu equipo**: chatea, usa herramie
 
 ## Instalación
 
-1. Descarga `Yarbis_*_x64-setup.exe` del [último release](https://github.com/ahiram1701/Yarbis/releases/latest) e instálalo; no pide permisos de administrador.
+1. Descarga el instalador de tu sistema del [último release](https://github.com/ahiram1701/Yarbis/releases/latest):
+
+   | Sistema | Archivo | Notas |
+   |---|---|---|
+   | Windows 10/11 (x64) | `Yarbis_*_x64-setup.exe` | No pide permisos de administrador. |
+   | macOS 11+ (Apple Silicon) | `Yarbis_*_aarch64.dmg` | Arrastra Yarbis a Aplicaciones. No está notarizada: la primera vez, clic derecho → **Abrir**. Si macOS dice que está dañada, ejecuta `xattr -dr com.apple.quarantine /Applications/Yarbis.app`. |
+   | Linux (x86_64) | `Yarbis_*_amd64.AppImage` o `.deb` | El AppImage se actualiza solo (`chmod +x` y ejecútalo). El `.deb` (`sudo apt install ./Yarbis_*.deb`) se actualiza instalando el nuevo. |
+
+   Comprueba la descarga con `SHA256SUMS` si quieres.
 2. Abre Yarbis → **Ajustes** → elige un proveedor:
    - **Ollama**: instala [Ollama](https://ollama.com) y descarga un modelo con tool calling (p. ej. `qwen3`).
    - **Puter** o una **API compatible con OpenAI**: pega la clave. Se guarda en el almacén seguro del sistema, nunca en texto plano.
 3. Escribe. La app se actualiza sola; el canal (estable o beta) se elige en Ajustes.
 
-Por ahora el instalador es para Windows. El motor (`engine/`) funciona también en Linux y macOS: consulta [desarrollo](docs/desarrollo.md).
+El motor (`engine/`) también se puede usar sin la app (servidor o servicio): consulta [desarrollo](docs/desarrollo.md).
 
 ## Seguridad
 
 - El motor solo escucha en `127.0.0.1`, con un token por arranque y validación de `Host` y `Origin`. El acceso móvil es opcional, se limita a una IP que tú eliges y usa un token de dispositivo revocable.
 - **Permisos por modo** (plan, preguntar, aceptar ediciones, automático, proactivo) y reglas `allow/ask/deny` por patrón. Las acciones críticas siempre preguntan.
 - Auditoría append-only encadenada con hashes, checkpoints para deshacer ediciones y artefactos en un iframe aislado con CSP estricta.
-- Las herramientas forjadas se ejecutan fuera del proceso y no se usan sin tu aprobación.
+- Las herramientas forjadas no se usan sin tu aprobación. Se ejecutan fuera del proceso dentro de `yarbis-sandbox`, que las aísla con AppContainer en Windows, Landlock y seccomp en Linux y Seatbelt en macOS: sin acceso a tus archivos ni a la red, salvo lo que declare la herramienta.
 
 ## Documentación
 

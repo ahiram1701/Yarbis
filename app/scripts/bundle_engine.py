@@ -2,9 +2,11 @@
 
 Descarga python-build-standalone 3.13 ("install_only") de astral-sh, verifica su
 SHA256 contra el SHA256SUMS del release, lo extrae en
-src-tauri/resources/engine e instala alli el motor (`engine/`) con uv.
+src-tauri/resources/engine e instala alli el motor (`engine/`) con uv. Copia
+tambien `yarbis-sandbox` (el aislamiento de la forja) junto al interprete, que es
+donde el motor lo busca.
 
-Uso: python app/scripts/bundle_engine.py [--target x86_64-pc-windows-msvc]
+Uso: python app/scripts/bundle_engine.py [--target x86_64-pc-windows-msvc] [--sandbox ruta]
 """
 
 from __future__ import annotations
@@ -64,10 +66,21 @@ def expected_sha(release: dict, name: str) -> str:
     raise SystemExit(f"{name} no aparece en SHA256SUMS")
 
 
+def default_sandbox() -> Path:
+    exe = "yarbis-sandbox.exe" if sys.platform == "win32" else "yarbis-sandbox"
+    return APP_DIR.parent / "sandbox" / "target" / "release" / exe
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", default=default_target())
+    parser.add_argument(
+        "--sandbox", type=Path, default=default_sandbox(), help="binario yarbis-sandbox compilado"
+    )
+    parser.add_argument("--allow-missing-sandbox", action="store_true", help="solo para pruebas locales")
     args = parser.parse_args()
+    if not args.sandbox.is_file() and not args.allow_missing_sandbox:
+        raise SystemExit(f"Falta {args.sandbox}: cargo build --release --manifest-path sandbox/Cargo.toml")
 
     release = json.loads(fetch(RELEASES))
     name, url = pick_asset(release, args.target)
@@ -98,8 +111,16 @@ def main() -> None:
             shutil.rmtree(target)
         elif target.exists():
             target.unlink()
-    for pip_meta in (OUT_DIR / "Lib" / "site-packages").glob("pip-*.dist-info"):
-        shutil.rmtree(pip_meta)
+    windows_site = OUT_DIR / "Lib" / "site-packages"
+    posix_site = OUT_DIR / "lib" / f"python{PYTHON_MINOR}" / "site-packages"
+    for site in (windows_site, posix_site):
+        for pip_meta in site.glob("pip-*.dist-info"):
+            shutil.rmtree(pip_meta)
+    if args.sandbox.is_file():
+        sandbox = OUT_DIR / args.sandbox.name
+        shutil.copy2(args.sandbox, sandbox)
+        probe = subprocess.run([str(sandbox), "--probe"], check=True, capture_output=True, text=True)  # noqa: S603
+        print(f"Sandbox de la forja: {probe.stdout.strip()}")
     # Interfaz web para el acceso movil (yarbis serve la sirve desde <python>/ui).
     dist = APP_DIR / "dist"
     if (dist / "index.html").is_file():

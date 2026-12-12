@@ -221,3 +221,62 @@ jobs:
 
       - name: Build (no bundle)
         run: pnpm tauri build --no-bundle
+
+  tauri-unix:
+    # La app tambien se publica para macOS y Linux: clippy y compilacion sin bundle
+    # para detectar a tiempo codigo que solo compila en Windows.
+    name: Tauri (${{ matrix.os }} build)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest]
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Clippy
+        run: |
+          mkdir -p src-tauri/resources/engine dist
+          touch src-tauri/resources/engine/.placeholder dist/index.html
+          cd src-tauri && cargo update --workspace && cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Build (no bundle)
+        run: pnpm tauri build --no-bundle

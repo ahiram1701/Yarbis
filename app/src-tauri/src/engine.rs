@@ -49,6 +49,13 @@ impl EngineState {
 
     pub fn stop(&self) {
         if let Some(mut child) = self.child.lock().unwrap().take() {
+            // En macOS/Linux el motor tiene su propio grupo de procesos: se cierra
+            // entero (servidores MCP, navegador...), como hace el Job en Windows.
+            #[cfg(unix)]
+            if let Ok(pid) = i32::try_from(child.id()) {
+                // SAFETY: kill(2) con un pid negativo = el grupo de procesos del motor.
+                unsafe { libc::kill(-pid, libc::SIGTERM) };
+            }
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -115,6 +122,11 @@ fn spawn_engine(app: &AppHandle) -> Result<Child, String> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
     }
     let child = command.spawn().map_err(|e| format!("no pude lanzar el motor: {e}"))?;
     #[cfg(windows)]

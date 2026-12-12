@@ -55,5 +55,25 @@ auto-actualizacion firmada.
   `latest.json` como `latest-<canal>.json` en el release fijo `app-updates`.
   Una alfa va al canal alpha; una beta, a alpha y beta; una estable, a los tres.
   La app solo instala con el motor inactivo (`/api/health` → `idle`).
-- **Compilacion:** el CI compila Tauri en Windows con MSVC. En local hace falta MSVC
+- **Multiplataforma (2.1):** `app-release.yml` tiene tres jobs.
+  - `prepare`: crea el release.
+  - `build`: una matriz que compila `yarbis-sandbox` y empaqueta el motor con el
+    python-build-standalone del target. Luego ejecuta `tauri-action` con
+    `--bundles` y `includeUpdaterJson: false`.
+
+    | Sistema | Runner | Bundles |
+    |---|---|---|
+    | Windows | windows-latest | NSIS |
+    | macOS arm64 | macos-latest | app + dmg, con firma ad hoc (`signingIdentity: "-"`), sin notarizar |
+    | Linux x86_64 | ubuntu-22.04, por la glibc | AppImage + deb |
+  - `publish`: genera un unico `latest.json` con las tres plataformas
+    (`app/scripts/updater_manifest.py`, a partir de las `.sig`), el SBOM, los
+    `SHA256SUMS` y los canales. Si cada build fusionara el manifiesto, los jobs
+    en paralelo se pisarian.
+  - En Linux el updater solo actualiza el AppImage; el `.deb` se actualiza a mano.
+  - En macOS y Linux el motor arranca en su propio grupo de procesos y la app
+    cierra el grupo entero al salir, el equivalente al Job Object de Windows.
+  - No se publica para macOS Intel: los runners son ARM y el Python empaquetado
+    tendria que compilarse en cruzado.
+- **Compilacion:** el CI compila Tauri en Windows con MSVC, y en macOS y Linux sin bundle. En local hace falta MSVC
   Build Tools (la toolchain GNU necesita ademas `dlltool` de MinGW).

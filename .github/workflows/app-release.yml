@@ -1,9 +1,14 @@
 name: App release
 
-# Publica la app de escritorio de Yarbis 2.0 (instalador firmado para el updater).
+# Publica la app de escritorio de Yarbis 2.0 para Windows, macOS y Linux.
 # - Estables: release-please crea el tag vX.Y.Z y llama a este workflow.
 # - Prereleases: tags `app-vX.Y.Z-alpha.N|-beta.N` a mano (el auto-updater del legacy
 #   de v0.2.x ignora ese prefijo; de vX.Y.Z solo avisa si es un salto de version mayor).
+#
+# Jobs: prepare (version, canales y el release) -> build (matriz por sistema; cada
+# uno sube su instalador y su firma) -> publish (un unico latest.json con todas las
+# plataformas, SBOM, SHA256SUMS y los canales del updater). El manifiesto se genera
+# al final para que los builds en paralelo no se pisen.
 #
 # Canales del updater: el release fijo `app-updates` guarda latest-<canal>.json.
 # - alpha: recibe alfas, betas y estables
@@ -24,6 +29,10 @@ on:
       tag:
         description: "Tag a publicar (vX.Y.Z o app-vX.Y.Z...)"
         required: true
+      dry_run:
+        description: "Solo compilar los instaladores de la rama elegida (sin release ni canales)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -32,28 +41,32 @@ concurrency:
   group: app-release
   cancel-in-progress: false
 
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_NOTES: >-
+    Yarbis 2.0 para Windows, macOS (Apple Silicon) y Linux. Windows: `Yarbis_*_x64-setup.exe`.
+    macOS: `Yarbis_*_aarch64.dmg` (sin notarizar: la primera vez, clic derecho > Abrir).
+    Linux: `.AppImage` (se actualiza sola) o `.deb`. Vienes de la 0.2.x: instala la app y
+    ejecuta `yarbis import-legacy` (ver docs/migracion.md).
+
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  windows:
+  prepare:
     needs: ci
-    name: Build and publish (Windows)
-    runs-on: windows-latest
-    timeout-minutes: 45
+    name: Prepare the release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      channels: ${{ steps.meta.outputs.channels }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
+      GH_REPO: ${{ github.repository }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-
       - name: Resolve version and channels
         id: meta
-        shell: bash
         run: |
           VERSION="${TAG#app-}"; VERSION="${VERSION#v}"
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]; then
@@ -68,12 +81,64 @@ jobs:
           echo "channels=$CHANNELS" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
 
-      - name: Stamp version
+      - name: Create the release if it does not exist
+        if: ${{ !inputs.dry_run }}
+        run: |
+          # release-please ya lo crea para vX.Y.Z; los tags app-v* llegan sin release.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            flags=()
+            [ "${{ steps.meta.outputs.prerelease }}" = true ] && flags+=(--prerelease)
+            gh release create "$TAG" --verify-tag --title "Yarbis ${{ steps.meta.outputs.version }}" \
+              --notes "$RELEASE_NOTES" "${flags[@]}"
+          fi
+
+  build:
+    needs: prepare
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - name: macOS
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - name: Linux
+            # 22.04: la glibc mas antigua con webkit2gtk-4.1, para que el AppImage
+            # funcione en mas distribuciones.
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    defaults:
+      run:
         shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ (inputs.dry_run && github.ref) || inputs.tag || github.ref }}
+
+      - name: Stamp version
         working-directory: app
         run: |
-          node -e "const f='src-tauri/tauri.conf.json';const c=require('./'+f);c.version='${{ steps.meta.outputs.version }}';require('fs').writeFileSync(f, JSON.stringify(c,null,2)+'\n')"
-          sed -i 's/^version = ".*"/version = "${{ steps.meta.outputs.version }}"/' src-tauri/Cargo.toml
+          node -e "const f='src-tauri/tauri.conf.json';const c=require('./'+f);c.version='$VERSION';require('fs').writeFileSync(f, JSON.stringify(c,null,2)+'\n')"
+          sed -i.bak 's/^version = ".*"/version = "'"$VERSION"'"/' src-tauri/Cargo.toml && rm src-tauri/Cargo.toml.bak
+
+      - name: Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
@@ -92,11 +157,16 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: app/src-tauri
+          workspaces: |
+            app/src-tauri
+            sandbox
+          key: ${{ matrix.target }}
 
       - name: Install dependencies
         working-directory: app
@@ -106,10 +176,16 @@ jobs:
         working-directory: app
         run: pnpm build
 
-      - name: Bundle the engine (python-build-standalone + yarbis)
-        run: python app/scripts/bundle_engine.py
+      - name: Build the forge sandbox (yarbis-sandbox)
+        run: cargo build --release --locked --manifest-path sandbox/Cargo.toml --target ${{ matrix.target }}
 
-      - name: Build, sign and create the release
+      - name: Bundle the engine (python-build-standalone + yarbis + sandbox)
+        run: |
+          exe=yarbis-sandbox; [ "$RUNNER_OS" = Windows ] && exe=yarbis-sandbox.exe
+          uv run --no-project --python 3.13 app/scripts/bundle_engine.py --target ${{ matrix.target }} \
+            --sandbox "sandbox/target/${{ matrix.target }}/release/$exe"
+
+      - name: Build, sign and upload the installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -117,39 +193,78 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: app
-          tagName: ${{ env.TAG }}
-          releaseName: Yarbis ${{ steps.meta.outputs.version }}
-          releaseBody: "Yarbis 2.0 (app de escritorio). Instala `Yarbis_*_x64-setup.exe`; se actualiza sola. Vienes de la 0.2.x: instala la app y ejecuta `yarbis import-legacy` (ver docs/migracion.md)."
-          prerelease: ${{ steps.meta.outputs.prerelease }}
-          includeUpdaterJson: true
+          tagName: ${{ (!inputs.dry_run && env.TAG) || '' }}
+          releaseName: Yarbis ${{ env.VERSION }}
+          releaseBody: ${{ env.RELEASE_NOTES }}
+          prerelease: ${{ needs.prepare.outputs.prerelease }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          includeUpdaterJson: false
 
-      - name: SBOM (SPDX) of the app and the engine
+      - name: Keep the installers (dry run)
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          retention-days: 3
+          path: |
+            app/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
+            app/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
+            app/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.app.tar.gz
+            app/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.AppImage
+            app/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
+            app/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.sig
+
+  publish:
+    if: ${{ !inputs.dry_run }}
+    needs: [prepare, build]
+    name: Publish manifest, SBOM and checksums
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Updater manifest with every platform
+        run: |
+          gh release download "$TAG" --pattern "*.sig" --dir sigs --clobber
+          python3 app/scripts/updater_manifest.py --sigs sigs --repo "$GH_REPO" --tag "$TAG" \
+            --version "$VERSION" --notes "$RELEASE_NOTES" --out latest.json \
+            --require windows-x86_64 darwin-aarch64 linux-x86_64
+          gh release upload "$TAG" latest.json --clobber
+
+      - name: SBOM (SPDX) of the app, the engine and the sandbox
         uses: anchore/sbom-action@v0
         with:
           path: .
           format: spdx-json
-          output-file: yarbis-${{ steps.meta.outputs.version }}.spdx.json
+          output-file: yarbis-${{ needs.prepare.outputs.version }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
 
       - name: Upload SBOM and SHA256SUMS
-        shell: bash
         run: |
           mkdir -p sums
-          gh release download "$TAG" --pattern "*.exe" --pattern "*.msi" --dir sums --clobber || true
-          cp "yarbis-${{ steps.meta.outputs.version }}.spdx.json" sums/
-          (cd sums && sha256sum * > SHA256SUMS)
-          gh release upload "$TAG" "yarbis-${{ steps.meta.outputs.version }}.spdx.json" sums/SHA256SUMS --clobber
+          for pattern in "*.exe" "*.dmg" "*.app.tar.gz" "*.AppImage" "*.deb"; do
+            gh release download "$TAG" --pattern "$pattern" --dir sums --clobber || true
+          done
+          cp "yarbis-$VERSION.spdx.json" sums/
+          (cd sums && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          gh release upload "$TAG" "yarbis-$VERSION.spdx.json" sums/SHA256SUMS --clobber
 
       - name: Publish the updater manifest to its channels
-        shell: bash
         run: |
-          gh release download "$TAG" --pattern latest.json --dir manifest --clobber
           if ! gh release view app-updates >/dev/null 2>&1; then
             gh release create app-updates --title "Canales del updater de la app" \
               --notes "Manifiestos latest-<canal>.json que consulta la app. No borrar." --prerelease
           fi
-          for channel in ${{ steps.meta.outputs.channels }}; do
-            cp manifest/latest.json "manifest/latest-$channel.json"
+          mkdir -p manifest
+          for channel in ${{ needs.prepare.outputs.channels }}; do
+            cp latest.json "manifest/latest-$channel.json"
             gh release upload app-updates "manifest/latest-$channel.json" --clobber
           done
