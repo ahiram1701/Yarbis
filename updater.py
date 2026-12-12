@@ -319,7 +319,11 @@ def describe_update(check: UpdateCheck) -> str:
 # --------------------------------------------------------------------------- lanzamiento
 
 
-def build_update_command(tag: str, channel: str, platform: str = sys.platform, repo_root: Path = REPO_ROOT) -> list[str]:
+def build_update_command(
+    tag: str, channel: str, platform: str = sys.platform, repo_root: Path | None = None
+) -> list[str]:
+    # repo_root se resuelve al llamar (no al definir) para respetar REPO_ROOT actual.
+    repo_root = REPO_ROOT if repo_root is None else repo_root
     if platform == "win32":
         script = repo_root / "scripts" / "update.ps1"
         return [
@@ -356,7 +360,9 @@ def launch_detached_update(tag: str, channel: str, log_file: Path | None = None)
 
     if sys.platform == "win32":
         launcher = build_windows_launcher(command, log_path)
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        # Solo CREATE_NO_WINDOW: con DETACHED_PROCESS el PowerShell intermedio no
+        # tiene consola y Start-Process no llega a lanzar el actualizador.
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.Popen(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", launcher],
             cwd=str(REPO_ROOT),

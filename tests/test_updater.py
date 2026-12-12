@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -195,6 +196,26 @@ class CommandTests(unittest.TestCase):
                 timeout=60,
             )
             self.assertEqual(log.read_text(errors="replace").strip(), "hola mundo")
+
+    @unittest.skipUnless(sys.platform == "win32", "lanzamiento desacoplado de Windows")
+    def test_launch_detached_update_runs_script_with_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "update.ps1").write_text(
+                'param($Channel, $Tag)\n"canal=$Channel tag=$Tag"\n', encoding="utf-8"
+            )
+            log = root / "update.log"
+            with mock.patch.object(updater, "REPO_ROOT", root):
+                command = updater.build_update_command("v1.2.3-beta.1", "beta")
+                self.assertTrue(command[5].startswith(str(root)), command)  # nunca el repo real
+                updater.launch_detached_update("v1.2.3-beta.1", "beta", log_file=log)
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if log.exists() and "canal=" in log.read_text(errors="replace"):
+                    break
+                time.sleep(0.5)
+            self.assertIn("canal=beta tag=v1.2.3-beta.1", log.read_text(errors="replace"))
 
     def test_current_version_prefers_newest_of_tag_and_pyproject(self):
         with mock.patch.object(updater, "pyproject_version", return_value="0.2.0"), mock.patch.object(
