@@ -31,6 +31,8 @@ app.add_typer(config_app, name="config")
 app.add_typer(secret_app, name="secret")
 plugin_app = typer.Typer(help="Instalar y gestionar plugins.", no_args_is_help=True)
 app.add_typer(plugin_app, name="plugin")
+service_app = typer.Typer(help="Yarbis como servicio de usuario (24/7, sin la app).", no_args_is_help=True)
+app.add_typer(service_app, name="service")
 console = Console()
 
 HomeOption = Annotated[
@@ -92,6 +94,7 @@ def serve(
     fake_provider: Annotated[bool, typer.Option("--fake-provider", help="Proveedor falso (e2e)")] = False,
     workspace: Annotated[Path | None, typer.Option(help="Carpeta de trabajo")] = None,
     origin: Annotated[list[str] | None, typer.Option(help="Origin adicional permitido")] = None,
+    ui_dir: Annotated[Path | None, typer.Option(help="Interfaz web a servir (acceso movil)")] = None,
     home: HomeOption = None,
 ) -> None:
     """Arranca la API local; la primera linea de stdout es {"port":..,"token":..}."""
@@ -105,6 +108,7 @@ def serve(
             fake_provider=fake_provider,
             workspace=workspace.resolve() if workspace else None,
             extra_origins=origin,
+            ui_dir=ui_dir,
         )
     )
 
@@ -338,3 +342,34 @@ def plugin_remove(name: str, home: HomeOption = None) -> None:
         console.print(f"Plugin [bold]{name}[/] desinstalado.")
 
     asyncio.run(_with_runtime(home, action))
+
+
+@service_app.command("install")
+def service_install(
+    port: Annotated[int, typer.Option(help="Puerto local del servicio")] = 8765,
+    home: HomeOption = None,
+) -> None:
+    """Arranca Yarbis al iniciar sesion, como tu usuario (nunca como SYSTEM/root)."""
+    from yarbis.remote import install_service
+
+    try:
+        typer.echo(install_service(port, home))
+    except RuntimeError as exc:
+        typer.echo(f"No se pudo instalar: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@service_app.command("uninstall")
+def service_uninstall() -> None:
+    """Quita el servicio de usuario."""
+    from yarbis.remote import uninstall_service
+
+    typer.echo(uninstall_service())
+
+
+@service_app.command("status")
+def service_status_command() -> None:
+    """Estado del servicio de usuario."""
+    from yarbis.remote import service_status
+
+    typer.echo(service_status())

@@ -118,6 +118,16 @@ class TelegramStatus(BaseModel):
     paired: bool
 
 
+class RemoteStatus(BaseModel):
+    enabled: bool
+    host: str
+    port: int
+    active: bool
+    ui_available: bool
+    pairing_url: str | None
+    addresses: list[str]
+
+
 class PairingCode(BaseModel):
     code: str
     expires_in: int

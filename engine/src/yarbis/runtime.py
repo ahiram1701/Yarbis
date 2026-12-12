@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,8 @@ from yarbis.plugins import PluginStore
 from yarbis.proactive import Notifier, Scheduler
 from yarbis.providers.base import ModelProvider
 from yarbis.providers.factory import build_provider
-from yarbis.secrets import KeyringSecretStore, SecretStore
+from yarbis.remote import REMOTE_TOKEN_SECRET, BackgroundLock
+from yarbis.secrets import KeyringSecretStore, SecretStore, SecretStoreError
 from yarbis.skills import Skill, load_skills, prompt_section
 from yarbis.storage import AttachmentInfo, ProjectInfo, Store, create_engine_for, migrate
 from yarbis.tools.base import ToolContext, ToolRegistry
@@ -46,6 +48,9 @@ from yarbis.tools.executor import Approver, ToolExecutor
 
 SETTINGS_KEY = "settings"
 PROJECT_INLINE_CHARS = 30_000  # conocimiento que cabe en el prompt; si no, project_search
+
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -80,6 +85,9 @@ class Runtime:
     scheduler: Scheduler = field(init=False)
     telegram: TelegramChannel | None = field(init=False, default=None)
     background: bool = field(init=False, default=False)
+    remote_token: str | None = field(init=False, default=None)
+    remote_listening: bool = field(init=False, default=False)
+    _lock: BackgroundLock | None = field(init=False, default=None)
     _embedder_cache: tuple[tuple[str, str], Embedder] | None = field(init=False, default=None)
     extensions: bool = True  # False: no conecta servidores MCP (p. ej. en mcp-serve)
 
@@ -96,6 +104,7 @@ class Runtime:
         self.notifier = Notifier(self)
         self.scheduler = Scheduler(self)
         self.runs.listeners.append(self.notifier.on_event)
+        self.remote_token = self.optional_secret(REMOTE_TOKEN_SECRET)
 
     def embedder(self) -> Embedder | None:
         """Modelo de embeddings de los ajustes (None = memoria solo por palabras)."""
@@ -190,14 +199,37 @@ class Runtime:
         if self.background:
             await self.apply_telegram()
 
-    async def start_background(self) -> None:
-        """Planificador y Telegram: solo en `yarbis serve` (no en la CLI ni en los tests)."""
+    def optional_secret(self, name: str) -> str | None:
+        """Secreto que puede faltar: sin keyring (Linux headless) no impide arrancar."""
+        try:
+            return self.secrets.get(name)
+        except SecretStoreError as exc:
+            log.warning("Secreto %s no disponible: %s", name, exc)
+            return None
+
+    async def start_background(self) -> bool:
+        """Planificador y Telegram: solo en `yarbis serve` y en un unico proceso.
+
+        Si la app y el servicio de usuario corren a la vez, el primero se queda con el
+        cerrojo y el otro solo sirve la API (asi las tareas no se ejecutan dos veces)."""
+        lock = BackgroundLock(self.home / "background.lock")
+        if not lock.acquire():
+            return False
+        self._lock = lock
         self.background = True
         self.scheduler.start()
         await self.apply_telegram()
+        return True
+
+    def set_remote_token(self, token: str | None) -> None:
+        if token is None:
+            self.secrets.delete(REMOTE_TOKEN_SECRET)
+        else:
+            self.secrets.set(REMOTE_TOKEN_SECRET, token)
+        self.remote_token = token
 
     async def apply_telegram(self, client: object | None = None) -> None:
-        token = self.secrets.get(TOKEN_SECRET)
+        token = self.optional_secret(TOKEN_SECRET)
         wanted = self.settings.telegram.enabled and bool(token)
         if wanted and self.telegram is None and token:
             channel = TelegramChannel(self, token, client=client)  # type: ignore[arg-type]
@@ -213,6 +245,8 @@ class Runtime:
 
     async def close(self) -> None:
         await self.scheduler.stop()
+        if self._lock is not None:
+            self._lock.release()
         if self.telegram is not None:
             await self.telegram.stop()
         await self.browser.close()

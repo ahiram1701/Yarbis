@@ -886,6 +886,52 @@
         }
       }
     },
+    "/api/remote": {
+      "get": {
+        "summary": "Remote Status",
+        "operationId": "remote_status_api_remote_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote/token": {
+      "post": {
+        "summary": "Remote New Token",
+        "description": "Crea (o renueva, revocando los moviles emparejados) el token de dispositivo.",
+        "operationId": "remote_new_token_api_remote_token_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remote Revoke",
+        "operationId": "remote_revoke_api_remote_token_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
     "/api/memories": {
       "get": {
         "summary": "List Memories",
@@ -3588,6 +3634,84 @@
         ],
         "title": "ProviderSettings"
       },
+      "RemoteSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "host": {
+            "type": "string",
+            "title": "Host",
+            "description": "IP propia en la que escuchar, p. ej. 100.x de Tailscale",
+            "default": ""
+          },
+          "port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1024.0,
+            "title": "Port",
+            "default": 8766
+          }
+        },
+        "type": "object",
+        "title": "RemoteSettings",
+        "description": "Acceso desde el movil: el motor escucha tambien en esta IP (LAN o Tailscale)."
+      },
+      "RemoteStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "ui_available": {
+            "type": "boolean",
+            "title": "Ui Available"
+          },
+          "pairing_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Url"
+          },
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addresses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "host",
+          "port",
+          "active",
+          "ui_available",
+          "pairing_url",
+          "addresses"
+        ],
+        "title": "RemoteStatus"
+      },
       "RunCancelled": {
         "properties": {
           "type": {
@@ -3929,6 +4053,9 @@
           },
           "telegram": {
             "$ref": "#/components/schemas/TelegramSettings"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/RemoteSettings"
           }
         },
         "type": "object",

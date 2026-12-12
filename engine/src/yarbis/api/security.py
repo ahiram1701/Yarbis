@@ -5,6 +5,9 @@ navegador puede intentar hablar con localhost (CSRF, DNS rebinding). Por eso:
 - `Host` debe ser 127.0.0.1/localhost (rechaza DNS rebinding).
 - `Origin`, si viene, debe estar en la lista permitida (app Tauri, Vite dev).
 - Toda ruta salvo /api/health exige `Authorization: Bearer <token>`.
+
+Con el acceso remoto (movil) activado se admite ademas el Host de esa interfaz y un
+token de dispositivo aparte, que se puede revocar sin tocar el de la app.
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from __future__ import annotations
 import hmac
 import json
 import secrets
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -32,17 +35,27 @@ def new_token() -> str:
 
 
 class LocalSecurityMiddleware:
-    def __init__(self, app: ASGIApp, *, token: str, allowed_origins: Iterable[str] = DEFAULT_ORIGINS) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        token: str,
+        allowed_origins: Iterable[str] = DEFAULT_ORIGINS,
+        extra_hosts: Iterable[str] = (),
+        extra_tokens: Callable[[], Iterable[str]] = tuple,
+    ) -> None:
         self.app = app
         self.token = token
         self.allowed_origins = frozenset(allowed_origins)
+        self.hosts = _LOCAL_HOSTS | frozenset(extra_hosts)
+        self.extra_tokens = extra_tokens
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
-        if _hostname(headers.get("host", "")) not in _LOCAL_HOSTS:
+        if _hostname(headers.get("host", "")) not in self.hosts:
             await _deny(send, 421, "Host no permitido")
             return
         origin = headers.get("origin")
@@ -53,9 +66,11 @@ class LocalSecurityMiddleware:
         if scope["method"] == "OPTIONS" or path in PUBLIC_PATHS or not path.startswith("/api/"):
             await self.app(scope, receive, send)
             return
-        supplied = headers.get("authorization", "")
-        expected = f"Bearer {self.token}"
-        if not hmac.compare_digest(supplied.encode(), expected.encode()):
+        supplied = headers.get("authorization", "").encode()
+        valid = [self.token, *(t for t in self.extra_tokens() if t)]
+        # Compara con todos (sin cortar) para no filtrar cual coincide por el tiempo.
+        matches = [hmac.compare_digest(supplied, f"Bearer {t}".encode()) for t in valid]
+        if not any(matches):
             await _deny(send, 401, "Token invalido")
             return
         await self.app(scope, receive, send)

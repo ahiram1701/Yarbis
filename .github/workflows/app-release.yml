@@ -94,6 +94,10 @@ jobs:
         working-directory: app
         run: pnpm install --frozen-lockfile
 
+      - name: Build the web UI (also served to phones by the engine)
+        working-directory: app
+        run: pnpm build
+
       - name: Bundle the engine (python-build-standalone + yarbis)
         run: python app/scripts/bundle_engine.py
 

@@ -1,0 +1,204 @@
+"""Acceso remoto (movil), cerrojo del modo proactivo y servicio de usuario."""
+
+from __future__ import annotations
+
+import contextlib
+import ipaddress
+import os
+import socket
+import subprocess
+import sys
+from pathlib import Path
+from typing import IO, Any
+
+REMOTE_TOKEN_SECRET = "remote-device-token"  # noqa: S105 - nombre de la entrada en keyring
+SERVICE_NAME = "Yarbis"
+UNIT_NAME = "yarbis.service"
+PLIST_LABEL = "com.yarbis.engine"
+
+
+# ------------------------------------------------------------------ red
+
+
+def local_addresses() -> list[str]:
+    """IPv4 propias (no loopback) para escuchar: Tailscale (100.64/10) primero."""
+    found: set[str] = set()
+    with contextlib.suppress(OSError):
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            found.add(str(info[4][0]))
+    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.connect(("192.0.2.1", 9))  # no envia nada: solo elige la interfaz de salida
+        found.add(probe.getsockname()[0])
+    tailscale = ipaddress.ip_network("100.64.0.0/10")
+    addresses = [a for a in found if not ipaddress.ip_address(a).is_loopback]
+    return sorted(addresses, key=lambda a: (ipaddress.ip_address(a) not in tailscale, a))
+
+
+def is_local_address(host: str) -> bool:
+    return host in local_addresses()
+
+
+# ------------------------------------------------------------- cerrojo
+
+
+class BackgroundLock:
+    """Solo un proceso (app o servicio) ejecuta el planificador y Telegram."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._file: IO[str] | None = None
+
+    def acquire(self) -> bool:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle = self.path.open("a+")
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            return False
+        handle.seek(0)
+        handle.truncate()
+        handle.write(str(os.getpid()))
+        handle.flush()
+        self._file = handle
+        return True
+
+    def release(self) -> None:
+        if self._file is None:
+            return
+        with contextlib.suppress(OSError):
+            if sys.platform == "win32":
+                import msvcrt
+
+                self._file.seek(0)
+                msvcrt.locking(self._file.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._file.fileno(), fcntl.LOCK_UN)
+        self._file.close()
+        self._file = None
+
+
+# ---------------------------------------------------- servicio de usuario
+
+
+def serve_command(port: int, home: Path | None = None) -> list[str]:
+    python = Path(sys.executable)
+    if sys.platform == "win32":
+        windowless = python.with_name("pythonw.exe")
+        python = windowless if windowless.exists() else python
+    command = [str(python), "-m", "yarbis", "serve", "--port", str(port)]
+    if home is not None:
+        command += ["--home", str(home)]
+    return command
+
+
+def systemd_unit(command: list[str]) -> str:
+    quoted = " ".join(f'"{part}"' if " " in part else part for part in command)
+    return (
+        "[Unit]\nDescription=Yarbis (motor del asistente)\nAfter=network-online.target\n\n"
+        f"[Service]\nExecStart={quoted}\nRestart=on-failure\nRestartSec=10\n\n"
+        "[Install]\nWantedBy=default.target\n"
+    )
+
+
+def launchd_plist(command: list[str]) -> str:
+    args = "".join(f"\n    <string>{part}</string>" for part in command)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+        '<plist version="1.0">\n<dict>\n'
+        f"  <key>Label</key><string>{PLIST_LABEL}</string>\n"
+        f"  <key>ProgramArguments</key>\n  <array>{args}\n  </array>\n"
+        "  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n"
+        "</dict>\n</plist>\n"
+    )
+
+
+def schtasks_create(command: list[str]) -> list[str]:
+    # Tarea del usuario al iniciar sesion, con privilegios limitados (nunca SYSTEM).
+    action = subprocess.list2cmdline(command)
+    return [
+        "schtasks",
+        "/Create",
+        "/F",
+        "/TN",
+        SERVICE_NAME,
+        "/SC",
+        "ONLOGON",
+        "/RL",
+        "LIMITED",
+        "/TR",
+        action,
+    ]
+
+
+def _paths() -> dict[str, Path]:
+    home = Path.home()
+    return {
+        "systemd": home / ".config" / "systemd" / "user" / UNIT_NAME,
+        "launchd": home / "Library" / "LaunchAgents" / f"{PLIST_LABEL}.plist",
+    }
+
+
+def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, capture_output=True, text=True, check=False)  # noqa: S603
+
+
+def install_service(port: int, home: Path | None = None, *, runner: Any = _run) -> str:
+    command = serve_command(port, home)
+    if sys.platform == "win32":
+        result = runner(schtasks_create(command))
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr or result.stdout)
+        runner(["schtasks", "/Run", "/TN", SERVICE_NAME])
+        return f"Tarea programada «{SERVICE_NAME}» creada: arranca al iniciar sesion."
+    if sys.platform == "darwin":
+        path = _paths()["launchd"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(launchd_plist(command), encoding="utf-8")
+        runner(["launchctl", "load", "-w", str(path)])
+        return f"LaunchAgent instalado en {path}."
+    path = _paths()["systemd"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(systemd_unit(command), encoding="utf-8")
+    runner(["systemctl", "--user", "daemon-reload"])
+    result = runner(["systemctl", "--user", "enable", "--now", UNIT_NAME])
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr or result.stdout)
+    return f"Servicio de usuario {UNIT_NAME} activado (systemctl --user)."
+
+
+def uninstall_service(*, runner: Any = _run) -> str:
+    if sys.platform == "win32":
+        runner(["schtasks", "/End", "/TN", SERVICE_NAME])
+        runner(["schtasks", "/Delete", "/F", "/TN", SERVICE_NAME])
+        return "Tarea programada eliminada."
+    if sys.platform == "darwin":
+        path = _paths()["launchd"]
+        runner(["launchctl", "unload", "-w", str(path)])
+        path.unlink(missing_ok=True)
+        return "LaunchAgent eliminado."
+    runner(["systemctl", "--user", "disable", "--now", UNIT_NAME])
+    _paths()["systemd"].unlink(missing_ok=True)
+    runner(["systemctl", "--user", "daemon-reload"])
+    return "Servicio de usuario eliminado."
+
+
+def service_status(*, runner: Any = _run) -> str:
+    if sys.platform == "win32":
+        result = runner(["schtasks", "/Query", "/TN", SERVICE_NAME, "/FO", "LIST"])
+    elif sys.platform == "darwin":
+        result = runner(["launchctl", "list", PLIST_LABEL])
+    else:
+        result = runner(["systemctl", "--user", "status", UNIT_NAME, "--no-pager"])
+    return (result.stdout or result.stderr).strip() or "No instalado."

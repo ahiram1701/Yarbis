@@ -121,6 +121,14 @@ class TelegramSettings(BaseModel):
     )
 
 
+class RemoteSettings(BaseModel):
+    """Acceso desde el movil: el motor escucha tambien en esta IP (LAN o Tailscale)."""
+
+    enabled: bool = False
+    host: str = Field(default="", description="IP propia en la que escuchar, p. ej. 100.x de Tailscale")
+    port: int = Field(default=8766, ge=1024, le=65535)
+
+
 class Settings(BaseModel):
     providers: list[ProviderSettings] = Field(default_factory=default_providers)
     default_provider: str = "ollama"
@@ -135,6 +143,7 @@ class Settings(BaseModel):
     memory: MemorySettings = Field(default_factory=MemorySettings)
     proactive: ProactiveSettings = Field(default_factory=ProactiveSettings)
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)
+    remote: RemoteSettings = Field(default_factory=RemoteSettings)
 
     def provider(self, provider_id: str | None = None) -> ProviderSettings:
         wanted = provider_id or self.default_provider

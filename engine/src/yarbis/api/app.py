@@ -6,11 +6,14 @@ import asyncio
 import contextlib
 import json
 from collections.abc import AsyncIterator, Iterable
+from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from yarbis import __version__
 from yarbis.api.schemas import (
@@ -27,6 +30,7 @@ from yarbis.api.schemas import (
     ProjectCreate,
     ProjectFileAdd,
     ProjectPatch,
+    RemoteStatus,
     RunRef,
     ScheduledTaskStatus,
     SecretStatus,
@@ -37,7 +41,7 @@ from yarbis.api.schemas import (
     TelegramStatus,
     ToolInfo,
 )
-from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware
+from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware, new_token
 from yarbis.attachments import IMAGE_TYPES, MAX_UPLOAD_BYTES, AttachmentError
 from yarbis.channels.telegram import PAIRING_SECONDS, TOKEN_SECRET
 from yarbis.checkpoints import CheckpointError, FileChange
@@ -49,6 +53,7 @@ from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
 from yarbis.plugins import PluginError, PluginInfo
 from yarbis.proactive import valid_schedule
 from yarbis.providers.factory import list_models
+from yarbis.remote import local_addresses
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
 from yarbis.storage import (
@@ -72,10 +77,24 @@ def _secret_names(runtime: Runtime) -> list[str]:
     return sorted(names)
 
 
-def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] = DEFAULT_ORIGINS) -> FastAPI:
-    origins = list(allowed_origins)
+def create_app(
+    runtime: Runtime,
+    *,
+    token: str,
+    allowed_origins: Iterable[str] = DEFAULT_ORIGINS,
+    ui_dir: Path | None = None,
+) -> FastAPI:
+    remote = runtime.settings.remote
+    remote_origin = [f"http://{remote.host}:{remote.port}"] if remote.enabled and remote.host else []
+    origins = [*allowed_origins, *remote_origin]
     app = FastAPI(title="Yarbis", version=__version__, docs_url=None, redoc_url=None)
-    app.add_middleware(LocalSecurityMiddleware, token=token, allowed_origins=origins)
+    app.add_middleware(
+        LocalSecurityMiddleware,
+        token=token,
+        allowed_origins=origins,
+        extra_hosts=[remote.host] if remote.enabled and remote.host else [],
+        extra_tokens=lambda: [runtime.remote_token or ""],
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -372,7 +391,7 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
     async def telegram_status() -> TelegramStatus:
         return TelegramStatus(
             enabled=runtime.settings.telegram.enabled,
-            token_set=bool(runtime.secrets.get(TOKEN_SECRET)),
+            token_set=bool(runtime.optional_secret(TOKEN_SECRET)),
             running=runtime.telegram is not None,
             paired=runtime.settings.telegram.chat_id is not None,
         )
@@ -388,6 +407,36 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
         settings = runtime.settings.model_copy(deep=True)
         settings.telegram.chat_id = None
         await runtime.save_settings(settings)
+        return Response(status_code=204)
+
+    # ----------------------------------------------------------------- movil
+
+    @app.get("/api/remote")
+    async def remote_status() -> RemoteStatus:
+        remote = runtime.settings.remote
+        url = None
+        if remote.enabled and remote.host and runtime.remote_token:
+            base = f"http://{remote.host}:{remote.port}"
+            url = f"{base}/?{urlencode({'engine': base, 'token': runtime.remote_token})}"
+        return RemoteStatus(
+            enabled=remote.enabled,
+            host=remote.host,
+            port=remote.port,
+            active=runtime.remote_listening,
+            ui_available=ui_dir is not None,
+            pairing_url=url,
+            addresses=local_addresses(),
+        )
+
+    @app.post("/api/remote/token")
+    async def remote_new_token() -> RemoteStatus:
+        """Crea (o renueva, revocando los moviles emparejados) el token de dispositivo."""
+        runtime.set_remote_token(new_token())
+        return await remote_status()
+
+    @app.delete("/api/remote/token", status_code=204)
+    async def remote_revoke() -> Response:
+        runtime.set_remote_token(None)
         return Response(status_code=204)
 
     # ---------------------------------------------------------------- memoria
@@ -583,6 +632,9 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
     @app.get("/api/_schema/event", include_in_schema=True, response_model=Event)
     async def _event_schema() -> None:  # pragma: no cover - solo para el esquema
         raise HTTPException(404)
+
+    if ui_dir is not None:
+        app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")
 
     return app
 

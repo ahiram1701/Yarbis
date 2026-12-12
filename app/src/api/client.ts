@@ -12,6 +12,7 @@ import {
   type NotificationInfo,
   type ScheduledTaskStatus,
   type TelegramStatus,
+  type RemoteStatus,
   type ArtifactInfo,
   type AttachmentInfo,
   type CatalogEntry,
@@ -121,6 +122,9 @@ export class ApiClient {
   telegramStatus = () => this.request<TelegramStatus>("GET", "/api/telegram");
   telegramPairing = () => this.request<{ code: string; expires_in: number }>("POST", "/api/telegram/pairing");
   telegramUnpair = () => this.request<void>("DELETE", "/api/telegram/pairing");
+  remoteStatus = () => this.request<RemoteStatus>("GET", "/api/remote");
+  remoteNewToken = () => this.request<RemoteStatus>("POST", "/api/remote/token");
+  remoteRevoke = () => this.request<void>("DELETE", "/api/remote/token");
   listArtifacts = (conversationId: string) =>
     this.request<ArtifactInfo[]>("GET", `/api/conversations/${conversationId}/artifacts`);
   getArtifact = (id: string, version?: number) =>

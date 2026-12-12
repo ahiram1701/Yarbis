@@ -100,6 +100,12 @@ def main() -> None:
             target.unlink()
     for pip_meta in (OUT_DIR / "Lib" / "site-packages").glob("pip-*.dist-info"):
         shutil.rmtree(pip_meta)
+    # Interfaz web para el acceso movil (yarbis serve la sirve desde <python>/ui).
+    dist = APP_DIR / "dist"
+    if (dist / "index.html").is_file():
+        shutil.copytree(dist, OUT_DIR / "ui", dirs_exist_ok=True)
+    else:
+        print("Aviso: sin app/dist; el motor no servira la interfaz web (ejecuta pnpm build antes)")
     version = subprocess.run(  # noqa: S603
         [str(python), "-I", "-m", "yarbis", "version"], check=True, capture_output=True, text=True
     ).stdout.strip()

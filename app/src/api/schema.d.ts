@@ -333,6 +333,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Remote Status */
+        get: operations["remote_status_api_remote_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remote New Token
+         * @description Crea (o renueva, revocando los moviles emparejados) el token de dispositivo.
+         */
+        post: operations["remote_new_token_api_remote_token_post"];
+        /** Remote Revoke */
+        delete: operations["remote_revoke_api_remote_token_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memories": {
         parameters: {
             query?: never;
@@ -1483,6 +1521,45 @@ export interface components {
              */
             default_model: string;
         };
+        /**
+         * RemoteSettings
+         * @description Acceso desde el movil: el motor escucha tambien en esta IP (LAN o Tailscale).
+         */
+        RemoteSettings: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Host
+             * @description IP propia en la que escuchar, p. ej. 100.x de Tailscale
+             * @default
+             */
+            host: string;
+            /**
+             * Port
+             * @default 8766
+             */
+            port: number;
+        };
+        /** RemoteStatus */
+        RemoteStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /** Active */
+            active: boolean;
+            /** Ui Available */
+            ui_available: boolean;
+            /** Pairing Url */
+            pairing_url: string | null;
+            /** Addresses */
+            addresses: string[];
+        };
         /** RunCancelled */
         RunCancelled: {
             /**
@@ -1632,6 +1709,7 @@ export interface components {
             memory?: components["schemas"]["MemorySettings"];
             proactive?: components["schemas"]["ProactiveSettings"];
             telegram?: components["schemas"]["TelegramSettings"];
+            remote?: components["schemas"]["RemoteSettings"];
         };
         /** SettingsView */
         SettingsView: {
@@ -2566,6 +2644,64 @@ export interface operations {
         };
     };
     telegram_unpair_api_telegram_pairing_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_status_api_remote_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteStatus"];
+                };
+            };
+        };
+    };
+    remote_new_token_api_remote_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteStatus"];
+                };
+            };
+        };
+    };
+    remote_revoke_api_remote_token_delete: {
         parameters: {
             query?: never;
             header?: never;
