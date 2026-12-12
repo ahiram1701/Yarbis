@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from yarbis.agents import MAX_DEPTH, SPAWN_TOOLS, AgentType, SubagentHub, load_agent_types
 from yarbis.checkpoints import CheckpointStore
 from yarbis.config import Settings, yarbis_home
 from yarbis.core.loop import AgentConfig, AgentRunner
@@ -115,12 +116,37 @@ class Runtime:
             )
 
         executor = ToolExecutor(self.registry, policy, approver=approver, audit=audit)
-        config = AgentConfig(
-            model=model,
-            system_prompt=system_prompt(
-                workspace=str(workspace.primary), custom_instructions=self.settings.custom_instructions
-            ),
-            max_turns=self.settings.max_turns,
+        base_prompt = system_prompt(
+            workspace=str(workspace.primary), custom_instructions=self.settings.custom_instructions
         )
-        ctx = ToolContext(workspace=workspace, store=self.store, checkpoints=self.checkpoints)
+        config = AgentConfig(model=model, system_prompt=base_prompt, max_turns=self.settings.max_turns)
+
+        def build_subagent(agent: AgentType, depth: int) -> AgentRunner:
+            # Interseccion con las herramientas del padre; sin crear mas al limite.
+            names = [n for n in self.registry.names() if agent.tools is None or n in agent.tools]
+            if depth >= MAX_DEPTH:
+                names = [n for n in names if n not in SPAWN_TOOLS]
+            child = ToolExecutor(self.registry.subset(names), policy, approver=approver, audit=audit)
+            prompt = f"{agent.prompt}\n\n{base_prompt}"
+            return AgentRunner(provider, child, AgentConfig(model=model, system_prompt=prompt))
+
+        def subagent_context(parent: ToolContext, hub: SubagentHub) -> ToolContext:
+            return ToolContext(
+                workspace=parent.workspace,
+                run_id=parent.run_id,
+                conversation_id=parent.conversation_id,
+                store=self.store,
+                checkpoints=self.checkpoints,
+                extras={"subagents": hub},
+            )
+
+        hub = SubagentHub(
+            build_runner=build_subagent,
+            make_context=subagent_context,
+            types=load_agent_types(self.home / "agents"),
+        )
+        ctx = ToolContext(
+            workspace=workspace, store=self.store, checkpoints=self.checkpoints, extras={"subagents": hub}
+        )
+        ctx.on_close.append(hub.close)
         return AgentRunner(provider, executor, config), ctx

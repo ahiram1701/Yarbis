@@ -48,15 +48,23 @@ def demo_script(request: ModelRequest) -> Turn:
     """Guion de `yarbis serve --fake-provider` (e2e y demos sin modelo real).
 
     - "escribe <texto>": pide `write_file` de nota.txt (dispara un permiso en modo ask).
+    - "delega <tarea>": lanza un subagente explorer que responde con la tarea.
     - tras un resultado de herramienta: "Hecho." / "No pude: ...".
     - cualquier otra cosa: eco en varios deltas, con algo de markdown.
     """
     last = request.messages[-1]
+    if "subagente" in request.system:  # dentro de un subagente
+        return [PTextDelta(text=f"Subagente informa: {request.messages[0].text}")]
+    if last.tool_results and last.tool_results[0].tool_use_id == "demo-agent":
+        return [PTextDelta(text=f"Resultado: {last.tool_results[0].content}")]
     if last.tool_results:
         result = last.tool_results[0]
         text = f"No pude: {result.content}" if result.is_error else "Hecho. He escrito **nota.txt**."
         return [PTextDelta(text=text)]
     text = last.text.strip()
+    if text.lower().startswith("delega "):
+        args = {"task": text[7:], "agent_type": "explorer"}
+        return [PToolCall(id="demo-agent", name="spawn_agent", input=args)]
     if text.lower().startswith("escribe "):
         return [
             PToolCall(id="demo-write", name="write_file", input={"path": "nota.txt", "content": text[8:]})

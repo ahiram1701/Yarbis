@@ -1,6 +1,7 @@
 """Herramientas integradas."""
 
 from yarbis.tools.base import ToolDefinition, ToolRegistry
+from yarbis.tools.builtin.agents import list_agents, spawn_agent, wait_agents
 from yarbis.tools.builtin.fs import edit_file, glob_files, grep, list_dir, read_file, write_file
 from yarbis.tools.builtin.git import git, git_commit
 from yarbis.tools.builtin.memory import memory_save, memory_search, todo_write
@@ -21,6 +22,9 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     memory_save,
     memory_search,
     todo_write,
+    spawn_agent,
+    wait_agents,
+    list_agents,
 )
 
 
