@@ -197,12 +197,16 @@ class TuiServiceAndPulseTestCase(unittest.IsolatedAsyncioTestCase):
              patch.object(yarbis_tui, "get_service_proactive_settings", return_value=current), \
              patch.object(yarbis_tui, "update_service_proactive_settings", return_value="guardado") as save:
             async with app.run_test() as pilot:
-                await pilot.pause()
-                app.query_one("#pulse_interval", Input).value = "900"
+                # Esperar la precarga y anular los refrescos posteriores: un
+                # refresco periodico pisaria los valores escritos por el test.
+                interval = app.query_one("#pulse_interval", Input)
+                await _until(pilot, lambda: interval.value == "1800")
+                app._refresh_pulso = lambda: None
+                interval.value = "900"
                 app.query_one("#pulse_delay", Input).value = "30"
                 app.query_one("#pulse_model", Input).value = "gpt-4o-mini"
                 app.query_one("#btn_pulse", Button).press()
-                await pilot.pause()
+                await _until(pilot, lambda: save.called)
 
         save.assert_called_once()
         args = save.call_args[0]
@@ -210,6 +214,18 @@ class TuiServiceAndPulseTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(args[2])                 # ciclos vacio = hasta terminar
         self.assertEqual(args[3], "30")            # espera inicial
         self.assertEqual(args[4], "gpt-4o-mini")   # modelo
+
+
+async def _until(pilot, condition, timeout: float = 5.0) -> bool:
+    """`pilot.pause()` sin argumentos solo drena lo ya encolado: esperar a la condicion."""
+    import time
+
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        await pilot.pause(0.05)
+    return True
 
 
 if __name__ == "__main__":

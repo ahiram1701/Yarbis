@@ -96,6 +96,19 @@ class TuiPanelsTestCase(unittest.IsolatedAsyncioTestCase):
             h.stop()
 
 
+async def _until(pilot, condition, timeout: float = 5.0) -> bool:
+    """Espera a que se cumpla `condition`: `pilot.pause()` sin argumentos solo
+    drena los mensajes ya encolados y en runners lentos no basta."""
+    import time
+
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        await pilot.pause(0.05)
+    return True
+
+
 class TuiAjustesTestCase(unittest.IsolatedAsyncioTestCase):
     """La pestana Ajustes al completo: proveedor, toggles, servicio y pulso."""
 
@@ -111,20 +124,22 @@ class TuiAjustesTestCase(unittest.IsolatedAsyncioTestCase):
         h = _TuiHarness()
         try:
             for provider in ("ollama", "openrouter", "openai_compat", "puter"):
+                # La precarga (cubierta en su propio test) llega por un refresco
+                # periodico y podria pisar los campos escritos aqui: se anula.
                 with patch.dict(yarbis_tui._PROVIDER_UPDATERS,
-                                {provider: (fake := unittest.mock.MagicMock(return_value="ok"))}):
+                                {provider: (fake := unittest.mock.MagicMock(return_value="ok"))}),                         patch.object(yarbis_tui.YarbisTUI, "_load_provider_fields", lambda self, p: None):
                     app = yarbis_tui.YarbisTUI()
                     async with app.run_test() as pilot:
                         await pilot.pause()
                         app.query_one("#set_provider", Select).value = provider
-                        # Dejar que el cambio de proveedor precargue sus campos
-                        # ANTES de escribir los propios (si no, los pisa).
                         await pilot.pause()
                         app.query_one("#set_model", Input).value = "mi-modelo"
                         app.query_one("#set_host", Input).value = "https://host"
                         app.query_one("#set_key", Input).value = "secreto"
                         app.query_one("#btn_provider", Button).press()
-                        await pilot.pause()
+                        # Esperar al guardado DENTRO de run_test (si no, el
+                        # click se procesa con la app ya desmontandose).
+                        await _until(pilot, lambda: fake.called)
                     fake.assert_called_once()
                     kwargs = fake.call_args.kwargs
                     self.assertEqual(kwargs["model"], "mi-modelo")
@@ -148,7 +163,7 @@ class TuiAjustesTestCase(unittest.IsolatedAsyncioTestCase):
                     app.query_one("#set_provider", Select).value = Select.BLANK
                     await pilot.pause()
                     app.query_one("#btn_provider", Button).press()
-                    await pilot.pause()
+                    await pilot.pause(0.2)
             fake.assert_not_called()
         finally:
             h.stop()
@@ -170,14 +185,15 @@ class TuiAjustesTestCase(unittest.IsolatedAsyncioTestCase):
             with patch.object(yarbis_tui, "load_state", return_value=state):
                 app = yarbis_tui.YarbisTUI()
                 async with app.run_test() as pilot:
-                    await pilot.pause()
+                    model = app.query_one("#set_model", Input)
+                    await _until(pilot, lambda: model.value == "gpt-4o-mini")
                     self.assertEqual(app.query_one("#set_provider", Select).value, "puter")
-                    self.assertEqual(app.query_one("#set_model", Input).value, "gpt-4o-mini")
+                    self.assertEqual(model.value, "gpt-4o-mini")
                     self.assertEqual(app.query_one("#set_host", Input).value, "https://llm.puter.work")
                     # Cambiar de proveedor muestra SU configuracion.
                     app.query_one("#set_provider", Select).value = "ollama"
-                    await pilot.pause()
-                    self.assertEqual(app.query_one("#set_model", Input).value, "qwen3.5:2b")
+                    await _until(pilot, lambda: model.value == "qwen3.5:2b")
+                    self.assertEqual(model.value, "qwen3.5:2b")
         finally:
             h.stop()
 
