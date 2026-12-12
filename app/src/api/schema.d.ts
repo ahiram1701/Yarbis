@@ -265,6 +265,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/forge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Forge List */
+        get: operations["forge_list_api_forge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forge/sandbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Forge Sandbox */
+        get: operations["forge_sandbox_api_forge_sandbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forge/{name}/{version}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forge Approve */
+        post: operations["forge_approve_api_forge__name___version__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forge/{name}/{version}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forge Revoke */
+        post: operations["forge_revoke_api_forge__name___version__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/_schema/event": {
         parameters: {
             query?: never;
@@ -286,6 +354,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Capabilities */
+        Capabilities: {
+            /**
+             * Network
+             * @description Hosts permitidos ('*' = cualquiera)
+             */
+            network?: string[];
+            /**
+             * Fs Read
+             * @description Rutas del workspace que puede leer
+             */
+            fs_read?: string[];
+            /**
+             * Fs Write
+             * @description Rutas del workspace que puede escribir
+             */
+            fs_write?: string[];
+            /**
+             * Subprocess
+             * @default false
+             */
+            subprocess: boolean;
+        };
         /** ConversationCreate */
         ConversationCreate: {
             /**
@@ -363,6 +454,54 @@ export interface components {
             status: "created" | "modified" | "deleted";
             /** Diff */
             diff: string;
+        };
+        /** ForgedVersion */
+        ForgedVersion: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+            /** Description */
+            description: string;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            capabilities: components["schemas"]["Capabilities"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "quarantined" | "approved" | "revoked";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Checks
+             * @default []
+             */
+            checks: string[];
+            /**
+             * Tests
+             * @default []
+             */
+            tests: {
+                [key: string]: unknown;
+            }[];
+            /** Approved At */
+            approved_at?: string | null;
+            /**
+             * Code
+             * @default
+             */
+            code: string;
+            /**
+             * Test Code
+             * @default
+             */
+            test_code: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1471,6 +1610,112 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forge_list_api_forge_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForgedVersion"][];
+                };
+            };
+        };
+    };
+    forge_sandbox_api_forge_sandbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    forge_approve_api_forge__name___version__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForgedVersion"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forge_revoke_api_forge__name___version__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForgedVersion"];
+                };
             };
             /** @description Validation Error */
             422: {

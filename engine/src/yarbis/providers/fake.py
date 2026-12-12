@@ -44,18 +44,28 @@ class FakeProvider:
         return [PTextDelta(text="(fin del guion)")]
 
 
+DEMO_FORGE = {
+    "name": "shout",
+    "description": "Pasa un texto a mayusculas",
+    "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+    "code": "def run(text: str) -> str:\n    return text.upper()\n",
+    "tests": "from tool import run\n\n\ndef test_upper():\n    assert run(text='ab') == 'AB'\n",
+}
+
+
 def demo_script(request: ModelRequest) -> Turn:
     """Guion de `yarbis serve --fake-provider` (e2e y demos sin modelo real).
 
     - "escribe <texto>": pide `write_file` de nota.txt (dispara un permiso en modo ask).
     - "delega <tarea>": lanza un subagente explorer que responde con la tarea.
+    - "forja": propone la herramienta `shout`; "grita <texto>": la usa (si esta aprobada).
     - tras un resultado de herramienta: "Hecho." / "No pude: ...".
     - cualquier otra cosa: eco en varios deltas, con algo de markdown.
     """
     last = request.messages[-1]
     if "subagente" in request.system:  # dentro de un subagente
         return [PTextDelta(text=f"Subagente informa: {request.messages[0].text}")]
-    if last.tool_results and last.tool_results[0].tool_use_id == "demo-agent":
+    if last.tool_results and last.tool_results[0].tool_use_id in ("demo-agent", "demo-forge", "demo-shout"):
         return [PTextDelta(text=f"Resultado: {last.tool_results[0].content}")]
     if last.tool_results:
         result = last.tool_results[0]
@@ -65,6 +75,10 @@ def demo_script(request: ModelRequest) -> Turn:
     if text.lower().startswith("delega "):
         args = {"task": text[7:], "agent_type": "explorer"}
         return [PToolCall(id="demo-agent", name="spawn_agent", input=args)]
+    if text.lower() == "forja":
+        return [PToolCall(id="demo-forge", name="forge_propose_tool", input=DEMO_FORGE)]
+    if text.lower().startswith("grita "):
+        return [PToolCall(id="demo-shout", name="forged_shout", input={"text": text[6:]})]
     if text.lower().startswith("escribe "):
         return [
             PToolCall(id="demo-write", name="write_file", input={"path": "nota.txt", "content": text[8:]})

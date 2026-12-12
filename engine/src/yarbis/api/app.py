@@ -34,6 +34,7 @@ from yarbis.config import Settings
 from yarbis.core.events import Event
 from yarbis.core.messages import Message
 from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
+from yarbis.forge import ForgedVersion, ForgeError, describe_backend
 from yarbis.providers.factory import list_models
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
@@ -73,8 +74,9 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
     @app.get("/api/tools")
     async def tools() -> list[ToolInfo]:
         out: list[ToolInfo] = []
-        for name in runtime.registry.names():
-            definition = runtime.registry.get(name)
+        registry = runtime.tool_registry()
+        for name in registry.names():
+            definition = registry.get(name)
             if definition is None:
                 continue
             spec = definition.spec()
@@ -309,6 +311,32 @@ def create_app(runtime: Runtime, *, token: str, allowed_origins: Iterable[str] =
         if not await runtime.store.delete_memory(memory_id):
             raise HTTPException(404, "Recuerdo no encontrado")
         return Response(status_code=204)
+
+    # ------------------------------------------------------------------ forja
+
+    @app.get("/api/forge")
+    async def forge_list() -> list[ForgedVersion]:
+        return runtime.forge.list()
+
+    @app.get("/api/forge/sandbox")
+    async def forge_sandbox() -> dict[str, Any]:
+        return describe_backend()
+
+    async def forge_transition(name: str, version: int, status: str) -> ForgedVersion:
+        try:
+            entry = runtime.forge.set_status(name, version, status)  # type: ignore[arg-type]
+        except ForgeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        await runtime.store.audit(f"forge.{status}", {"name": name, "version": version})
+        return entry
+
+    @app.post("/api/forge/{name}/{version}/approve")
+    async def forge_approve(name: str, version: int) -> ForgedVersion:
+        return await forge_transition(name, version, "approved")
+
+    @app.post("/api/forge/{name}/{version}/revoke")
+    async def forge_revoke(name: str, version: int) -> ForgedVersion:
+        return await forge_transition(name, version, "revoked")
 
     # Tipos para la UI: el esquema de eventos SSE no aparece en OpenAPI por si solo.
     @app.get("/api/_schema/event", include_in_schema=True, response_model=Event)

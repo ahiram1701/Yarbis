@@ -12,6 +12,7 @@ from yarbis.config import Settings, yarbis_home
 from yarbis.core.loop import AgentConfig, AgentRunner
 from yarbis.core.prompts import system_prompt
 from yarbis.core.run_manager import RunManager
+from yarbis.forge import ForgeStore
 from yarbis.permissions import Mode, PermissionPolicy, WorkspaceGuard
 from yarbis.providers.base import ModelProvider
 from yarbis.providers.factory import build_provider
@@ -44,10 +45,22 @@ class Runtime:
     overrides: Overrides = field(default_factory=Overrides)
     runs: RunManager = field(init=False)
     checkpoints: CheckpointStore = field(init=False)
+    forge: ForgeStore = field(init=False)
 
     def __post_init__(self) -> None:
         self.runs = RunManager(self.store, self._runner_factory)
         self.checkpoints = CheckpointStore(self.home / "checkpoints")
+        self.forge = ForgeStore(self.home / "forge")
+
+    def tool_registry(self) -> ToolRegistry:
+        """Herramientas integradas + las forjadas aprobadas (se recalcula por ejecucion)."""
+        from yarbis.forge.tools import forged_definition
+
+        registry = self.registry.subset(self.registry.names())
+        for entry in self.forge.approved():
+            folder = self.forge.root / entry.name / f"v{entry.version}"
+            registry.register(forged_definition(entry, folder))
+        return registry
 
     @classmethod
     async def create(
@@ -115,7 +128,8 @@ class Runtime:
                 str(entry.get("kind", "event")), {**entry, "conversation_id": conversation_id}
             )
 
-        executor = ToolExecutor(self.registry, policy, approver=approver, audit=audit)
+        registry = self.tool_registry()
+        executor = ToolExecutor(registry, policy, approver=approver, audit=audit)
         base_prompt = system_prompt(
             workspace=str(workspace.primary), custom_instructions=self.settings.custom_instructions
         )
@@ -123,10 +137,10 @@ class Runtime:
 
         def build_subagent(agent: AgentType, depth: int) -> AgentRunner:
             # Interseccion con las herramientas del padre; sin crear mas al limite.
-            names = [n for n in self.registry.names() if agent.tools is None or n in agent.tools]
+            names = [n for n in registry.names() if agent.tools is None or n in agent.tools]
             if depth >= MAX_DEPTH:
                 names = [n for n in names if n not in SPAWN_TOOLS]
-            child = ToolExecutor(self.registry.subset(names), policy, approver=approver, audit=audit)
+            child = ToolExecutor(registry.subset(names), policy, approver=approver, audit=audit)
             prompt = f"{agent.prompt}\n\n{base_prompt}"
             return AgentRunner(provider, child, AgentConfig(model=model, system_prompt=prompt))
 
@@ -137,7 +151,7 @@ class Runtime:
                 conversation_id=parent.conversation_id,
                 store=self.store,
                 checkpoints=self.checkpoints,
-                extras={"subagents": hub},
+                extras={"subagents": hub, "forge": self.forge},
             )
 
         hub = SubagentHub(
@@ -146,7 +160,10 @@ class Runtime:
             types=load_agent_types(self.home / "agents"),
         )
         ctx = ToolContext(
-            workspace=workspace, store=self.store, checkpoints=self.checkpoints, extras={"subagents": hub}
+            workspace=workspace,
+            store=self.store,
+            checkpoints=self.checkpoints,
+            extras={"subagents": hub, "forge": self.forge},
         )
         ctx.on_close.append(hub.close)
         return AgentRunner(provider, executor, config), ctx

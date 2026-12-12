@@ -8,6 +8,7 @@ import {
   type ConversationPatch,
   type FileChange,
   type Health,
+  type ForgedVersion,
   type MemoryEntry,
   type RunEvent,
   type Settings,
@@ -79,6 +80,10 @@ export class ApiClient {
   addMemory = (content: string, tags: string[] = []) =>
     this.request<MemoryEntry>("POST", "/api/memories", { content, tags });
   deleteMemory = (id: number) => this.request<void>("DELETE", `/api/memories/${id}`);
+  listForged = () => this.request<ForgedVersion[]>("GET", "/api/forge");
+  forgeSandbox = () => this.request<{ backend: string; os_isolation: boolean }>("GET", "/api/forge/sandbox");
+  setForgedStatus = (name: string, version: number, action: "approve" | "revoke") =>
+    this.request<ForgedVersion>("POST", `/api/forge/${name}/${version}/${action}`);
 
   /**
    * Sigue los eventos de una ejecucion. Si la conexion se corta antes del evento
