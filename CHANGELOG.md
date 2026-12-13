@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.2.0](https://github.com/ahiram1701/Yarbis/compare/v2.1.1...v2.2.0) (2026-12-13)
+
+
+### Novedades
+
+* **appearance:** temas, acento, tipografía, densidad e identidad del asistente ([#48](https://github.com/ahiram1701/Yarbis/issues/48)) ([2252028](https://github.com/ahiram1701/Yarbis/commit/225202838c92c932301cb7a114da20e545a9d896))
+* **desktop:** Yarbis en la bandeja del sistema e inicio con el sistema ([#46](https://github.com/ahiram1701/Yarbis/issues/46)) ([f32e86a](https://github.com/ahiram1701/Yarbis/commit/f32e86a450437fea1e0d4bd8f5c8db75ed6d274e))
+* **remote:** sincronización en vivo y PWA por HTTPS con Tailscale ([#45](https://github.com/ahiram1701/Yarbis/issues/45)) ([bfabfa6](https://github.com/ahiram1701/Yarbis/commit/bfabfa63ee6f1a53e7c696f934c6573584725c66))
+* **settings:** selector de modelos en el chat y Ajustes reorganizado ([#47](https://github.com/ahiram1701/Yarbis/issues/47)) ([4db6fb1](https://github.com/ahiram1701/Yarbis/commit/4db6fb11c9e10ee35c4455105bc8b1d221430d4a))
+
+
+### Correcciones
+
+* errores de modelo explicados y eventos tardíos al cambiar de conversación ([#50](https://github.com/ahiram1701/Yarbis/issues/50)) ([21ee635](https://github.com/ahiram1701/Yarbis/commit/21ee635b3046bc395d14d61bbfede0f6b6dc0046))
+
 ## [2.1.1](https://github.com/ahiram1701/Yarbis/compare/v2.1.0...v2.1.1) (2026-12-12)
 
 
