@@ -131,7 +131,7 @@ export function ModelPicker({
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={compact ? "btn flex max-w-56 items-center gap-1 py-1" : "input flex items-center gap-2 text-left"}
+        className={compact ? "btn flex max-w-[9.5rem] items-center gap-1 py-1 md:max-w-56" : "input flex items-center gap-2 text-left"}
         onClick={() => setOpen(!open)}
       >
         <span className="truncate">{current}</span>
@@ -140,7 +140,7 @@ export function ModelPicker({
       </button>
       {open && (
         <div
-          className={`absolute z-40 mt-1 w-80 max-w-[90vw] rounded-lg border border-border bg-panel shadow-lg ${compact ? "right-0" : "left-0"}`}
+          className={`absolute z-40 mt-1 w-[26rem] max-w-[92vw] rounded-lg border border-border bg-panel shadow-lg ${compact ? "left-0 md:left-auto md:right-0" : "left-0"}`}
           role="dialog"
           aria-label="Elegir modelo"
         >

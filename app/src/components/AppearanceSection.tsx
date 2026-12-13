@@ -1,0 +1,249 @@
+import { Check, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import type { Settings } from "../api/types";
+import { ACCENT_SWATCHES, DEFAULT_APPEARANCE, PRESETS, type Appearance } from "../lib/appearance";
+import { Avatar } from "./Avatar";
+
+type AppearanceValue = Settings["appearance"];
+const EMOJIS = ["🤖", "🦊", "🐙", "🦉", "🐱", "🌟", "🧠", "⚡", "🌿", "🚀"];
+const AVATAR_PX = 128;
+
+/** Reduce una imagen a 128×128 (recorte centrado) y la devuelve como data:image/webp. */
+async function shrinkImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("No pude leer la imagen"));
+      img.src = url;
+    });
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = AVATAR_PX;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Sin canvas");
+    ctx.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, AVATAR_PX, AVATAR_PX);
+    const webp = canvas.toDataURL("image/webp", 0.85);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1 rounded-lg border border-border p-1">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            className={`rounded-md px-3 py-1 text-sm ${value === o.value ? "bg-accent text-on-accent" : "hover:bg-hover"}`}
+            onClick={() => onChange(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Apariencia. Los cambios se ven al momento (vista previa); se quedan al pulsar
+ * Guardar y se deshacen si cierras Ajustes sin guardar (ver SettingsPanel).
+ */
+export function AppearanceSection({ value, onChange }: { value: AppearanceValue; onChange: (v: AppearanceValue) => void }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<Appearance>) => onChange({ ...value, ...patch } as AppearanceValue);
+  const accent = value.accent ?? PRESETS.find((p) => p.id === value.preset)?.light.accent ?? "#c96442";
+
+  const upload = async (picked: File | undefined) => {
+    if (!picked) return;
+    try {
+      set({ assistant_avatar: await shrinkImage(picked) });
+      setError(null);
+    } catch (e) {
+      setError(String(e instanceof Error ? e.message : e));
+    }
+  };
+
+  return (
+    <>
+      <section className="space-y-3">
+        <h2 className="section-title">Tema</h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tema de colores">
+          {PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={value.preset === p.id}
+              aria-label={p.label}
+              className={`overflow-hidden rounded-lg border text-left ${value.preset === p.id ? "border-accent ring-2 ring-accent/40" : "border-border"}`}
+              onClick={() => set({ preset: p.id, accent: null })}
+            >
+              <div className="flex h-12">
+                <span className="w-1/3" style={{ background: p.light.sidebar }} />
+                <span className="flex w-1/3 items-end p-1" style={{ background: p.light.bg }}>
+                  <span className="h-2 w-full rounded" style={{ background: p.light.accent }} />
+                </span>
+                <span className="w-1/3" style={{ background: p.dark.bg }} />
+              </div>
+              <div className="flex items-center justify-between px-2 py-1 text-sm">
+                {p.label}
+                {value.preset === p.id && <Check className="size-4 text-accent" />}
+              </div>
+            </button>
+          ))}
+        </div>
+        <Choice
+          label="Modo"
+          value={value.theme}
+          options={[
+            { value: "system", label: "Como el sistema" },
+            { value: "light", label: "Claro" },
+            { value: "dark", label: "Oscuro" },
+          ]}
+          onChange={(theme) => set({ theme })}
+        />
+        <div className="field">
+          <span>Color de acento</span>
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Color de acento">
+            {ACCENT_SWATCHES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={value.accent === c}
+                aria-label={`Acento ${c}`}
+                className={`size-7 rounded-full border-2 ${value.accent === c ? "border-fg" : "border-transparent"}`}
+                style={{ background: c }}
+                onClick={() => set({ accent: c })}
+              />
+            ))}
+            <label className="flex items-center gap-1 text-sm text-muted">
+              <input type="color" aria-label="Acento personalizado" value={accent} onChange={(e) => set({ accent: e.target.value })} className="size-7 cursor-pointer rounded border-0 bg-transparent p-0" />
+              Otro
+            </label>
+            {value.accent && (
+              <button type="button" className="text-sm text-muted hover:underline" onClick={() => set({ accent: null })}>
+                Usar el del tema
+              </button>
+            )}
+          </div>
+          {value.preset === "alto-contraste" && <span className="text-xs text-muted">El tema de alto contraste usa su propio acento.</span>}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="section-title">Texto y espacio</h2>
+        <Choice
+          label="Tipo de letra"
+          value={value.font}
+          options={[
+            { value: "system", label: "Sistema" },
+            { value: "rounded", label: "Redondeada" },
+            { value: "serif", label: "Serif" },
+            { value: "mono", label: "Monoespaciada" },
+          ]}
+          onChange={(font) => set({ font })}
+        />
+        <label className="field">
+          <span>Tamaño del texto: {Math.round(value.font_scale * 100)}%</span>
+          <input
+            type="range"
+            aria-label="Tamaño del texto"
+            min={0.85}
+            max={1.3}
+            step={0.05}
+            value={value.font_scale}
+            onChange={(e) => set({ font_scale: Number(e.target.value) })}
+          />
+        </label>
+        <Choice
+          label="Densidad"
+          value={value.density}
+          options={[
+            { value: "comfortable", label: "Comoda" },
+            { value: "compact", label: "Compacta" },
+          ]}
+          onChange={(density) => set({ density })}
+        />
+        <Choice
+          label="Ancho del chat"
+          value={value.chat_width}
+          options={[
+            { value: "narrow", label: "Estrecho" },
+            { value: "normal", label: "Normal" },
+            { value: "wide", label: "Ancho" },
+          ]}
+          onChange={(chat_width) => set({ chat_width })}
+        />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="section-title">Tu asistente</h2>
+        <label className="field">
+          <span>Nombre (tambien lo usa para presentarse)</span>
+          <input
+            className="input"
+            aria-label="Nombre del asistente"
+            maxLength={40}
+            value={value.assistant_name}
+            onChange={(e) => set({ assistant_name: e.target.value })}
+          />
+        </label>
+        <div className="field">
+          <span>Avatar</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="grid size-12 place-items-center rounded-full border border-border">
+              <Avatar size={40} />
+            </span>
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Avatar">
+              <button type="button" role="radio" aria-checked={!value.assistant_avatar} className="btn px-2 py-1 text-xs" onClick={() => set({ assistant_avatar: "" })}>
+                Logo
+              </button>
+              {EMOJIS.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  role="radio"
+                  aria-checked={value.assistant_avatar === e}
+                  aria-label={`Avatar ${e}`}
+                  className={`grid size-8 place-items-center rounded-md text-lg hover:bg-hover ${value.assistant_avatar === e ? "bg-hover ring-2 ring-accent/50" : ""}`}
+                  onClick={() => set({ assistant_avatar: e })}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn flex items-center gap-1 text-xs" onClick={() => file.current?.click()}>
+              <Upload className="size-4" /> Subir imagen
+            </button>
+            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Imagen de avatar" className="hidden" onChange={(e) => void upload(e.target.files?.[0])} />
+          </div>
+          {error && <span className="text-sm text-danger">{error}</span>}
+        </div>
+        <button type="button" className="text-sm text-muted hover:underline" onClick={() => onChange({ ...DEFAULT_APPEARANCE } as AppearanceValue)}>
+          Restablecer la apariencia
+        </button>
+      </section>
+    </>
+  );
+}

@@ -520,6 +520,7 @@ class Runtime:
         base_prompt = system_prompt(
             workspace=str(workspace.primary),
             custom_instructions=self.settings.custom_instructions,
+            name=self.settings.appearance.assistant_name,
             extra=prompt_section(skills) + (await self.project_prompt(project) if project else ""),
         )
         config = AgentConfig(model=model, system_prompt=base_prompt, max_turns=self.settings.max_turns)

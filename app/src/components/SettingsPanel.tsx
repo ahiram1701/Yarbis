@@ -1,8 +1,10 @@
 import { X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type Mode, type ProviderSettings, type Settings, type SettingsView } from "../api/types";
+import { applyAppearance } from "../lib/appearance";
 import { isDesktop } from "../lib/desktop";
+import { AppearanceSection } from "./AppearanceSection";
 import { DesktopSection, ensureStartsWithSystem } from "./DesktopSection";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { ForgeSection } from "./ForgeSection";
@@ -16,6 +18,7 @@ import { setUpdateChannel, updateChannel } from "./UpdateBanner";
 
 const SECTIONS = [
   { id: "general", label: "General" },
+  { id: "appearance", label: "Apariencia" },
   { id: "models", label: "Modelos" },
   { id: "keys", label: "Claves" },
   { id: "permissions", label: "Permisos" },
@@ -61,6 +64,18 @@ export function SettingsPanel({
       stale = true;
     };
   }, [api]);
+
+  // Vista previa de la apariencia: si se sale sin guardar, se vuelve a la guardada.
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  useEffect(
+    () => () => {
+      if (!savedRef.current) return;
+      const last = (JSON.parse(savedRef.current) as Settings).appearance;
+      applyAppearance(last, { persist: false });
+    },
+    [],
+  );
 
   const dirty = useMemo(
     () => !!view && (JSON.stringify(view.settings) !== saved || Object.values(secretDrafts).some(Boolean)),
@@ -176,6 +191,16 @@ export function SettingsPanel({
                   </label>
                 </section>
               </>
+            )}
+
+            {section === "appearance" && (
+              <AppearanceSection
+                value={settings.appearance}
+                onChange={(appearance) => {
+                  update({ appearance });
+                  applyAppearance(appearance, { persist: false });
+                }}
+              />
             )}
 
             {section === "models" && (

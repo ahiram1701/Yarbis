@@ -2,6 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./index.css";
+import { applyAppearance, cachedAppearance } from "./lib/appearance";
+
+// Antes de pintar nada: la ultima apariencia conocida (sin destello de colores por defecto).
+applyAppearance(cachedAppearance(), { persist: false });
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Falta #root");

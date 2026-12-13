@@ -20,13 +20,14 @@ export type ToolUseBlock = S["ToolUseBlock"];
 export type ToolResultBlock = S["ToolResultBlock"];
 export type ProviderSettings = Out<S["ProviderSettings"]>;
 export type PermissionSettings = Out<S["PermissionSettings"]>;
-export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "proactive" | "telegram" | "memory" | "remote"> & {
+export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "proactive" | "telegram" | "memory" | "remote" | "appearance"> & {
   providers: ProviderSettings[];
   permissions: PermissionSettings;
   proactive: Omit<Out<S["ProactiveSettings"]>, "tasks"> & { tasks: Out<S["ScheduledTask"]>[] };
   telegram: Out<S["TelegramSettings"]>;
   memory: Out<S["MemorySettings"]>;
   remote: Out<S["RemoteSettings"]>;
+  appearance: Out<S["AppearanceSettings"]>;
 };
 export type SettingsView = { settings: Settings; secrets: S["SecretStatus"][] };
 export type ToolInfo = S["ToolInfo"];

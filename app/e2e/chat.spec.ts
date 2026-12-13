@@ -324,3 +324,46 @@ test("elegir el modelo de una conversacion y el modelo por defecto", async ({ pa
   await expect(page.getByText("Guardado.")).toBeVisible();
   await expect(page.getByTestId("provider").filter({ has: page.getByLabel("URL de lmstudio") })).toBeVisible();
 });
+
+test("personalizar tema, acento, texto y el asistente", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Apariencia" }).click();
+  await page.getByRole("radio", { name: "Medianoche" }).click();
+  await page.getByRole("radiogroup", { name: "Modo" }).getByRole("radio", { name: "Oscuro" }).click();
+  await page.getByRole("radio", { name: "Acento #2563eb" }).click();
+  await page.getByRole("radiogroup", { name: "Densidad" }).getByRole("radio", { name: "Compacta" }).click();
+  await page.getByLabel("Nombre del asistente").fill("Jarvis");
+  await page.getByRole("radio", { name: "Avatar 🦊" }).click();
+  // Vista previa al momento, antes de guardar.
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+
+  await page.reload();
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByTestId("assistant-name")).toHaveText("Jarvis");
+  const vars = await html.evaluate((el) => ({
+    bg: el.style.getPropertyValue("--color-bg"),
+    accent: el.style.getPropertyValue("--color-accent"),
+    spacing: el.style.getPropertyValue("--spacing"),
+  }));
+  expect(vars).toEqual({ bg: "#0f1222", accent: "#2563eb", spacing: "0.2rem" });
+  await expect(page).toHaveTitle("Jarvis");
+
+  // Cambiar sin guardar y salir: se revierte.
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Apariencia" }).click();
+  await page.getByRole("radiogroup", { name: "Modo" }).getByRole("radio", { name: "Claro" }).click();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Cerrar ajustes" }).click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+
+  // Restablecer para no afectar a otras pruebas.
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Apariencia" }).click();
+  await page.getByRole("button", { name: "Restablecer la apariencia" }).click();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+});
