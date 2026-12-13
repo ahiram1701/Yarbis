@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/ahiram1701/Yarbis/compare/v2.1.0...v2.1.1) (2026-12-12)
+
+
+### Correcciones
+
+* **release:** bundle_engine usa el token del job y reintenta las descargas ([#39](https://github.com/ahiram1701/Yarbis/issues/39)) ([8b0b8a4](https://github.com/ahiram1701/Yarbis/commit/8b0b8a45d8b98109fbd8a8eda2cfd9138e0ad27c))
+
 ## [2.1.0](https://github.com/ahiram1701/Yarbis/compare/v2.0.0...v2.1.0) (2026-12-12)
 
 
