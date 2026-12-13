@@ -921,6 +921,41 @@
         }
       }
     },
+    "/api/service": {
+      "get": {
+        "summary": "Service Info",
+        "description": "Servicio de usuario de la terminal: con la bandeja del escritorio ya no hace falta.",
+        "operationId": "service_info_api_service_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Service Remove",
+        "operationId": "service_remove_api_service_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remote/retry": {
       "post": {
         "summary": "Remote Retry",
@@ -4183,6 +4218,19 @@
           "text"
         ],
         "title": "SendMessage"
+      },
+      "ServiceStatus": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installed"
+        ],
+        "title": "ServiceStatus"
       },
       "Settings": {
         "properties": {

@@ -8,6 +8,7 @@ import { ProjectPanel } from "./components/ProjectPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Sidebar } from "./components/Sidebar";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { onTrayNewConversation } from "./lib/desktop";
 
 export function App({ connection }: { connection?: EngineConnection }) {
   const [conn, setConn] = useState<EngineConnection | null>(connection ?? null);
@@ -119,6 +120,22 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     setEditingProject(null);
     setSelected(created.id);
   };
+
+  // "Nueva conversacion" desde el menu de la bandeja del sistema.
+  const newConversationRef = useRef<() => Promise<void>>(async () => {});
+  newConversationRef.current = newConversation;
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let gone = false;
+    void onTrayNewConversation(() => void newConversationRef.current()).then((unlisten) => {
+      if (gone) unlisten();
+      else off = unlisten;
+    });
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, []);
 
   const remove = async (id: string) => {
     try {

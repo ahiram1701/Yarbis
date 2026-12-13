@@ -370,6 +370,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Service Info
+         * @description Servicio de usuario de la terminal: con la bandeja del escritorio ya no hace falta.
+         */
+        get: operations["service_info_api_service_get"];
+        put?: never;
+        post?: never;
+        /** Service Remove */
+        delete: operations["service_remove_api_service_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remote/retry": {
         parameters: {
             query?: never;
@@ -1810,6 +1831,11 @@ export interface components {
             /** Attachment Ids */
             attachment_ids?: string[];
         };
+        /** ServiceStatus */
+        ServiceStatus: {
+            /** Installed */
+            installed: boolean;
+        };
         /** Settings */
         Settings: {
             /** Providers */
@@ -2834,6 +2860,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RemoteStatus"];
+                };
+            };
+        };
+    };
+    service_info_api_service_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceStatus"];
+                };
+            };
+        };
+    };
+    service_remove_api_service_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceStatus"];
                 };
             };
         };

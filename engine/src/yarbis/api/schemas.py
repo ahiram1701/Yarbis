@@ -137,6 +137,10 @@ class RemoteStatus(BaseModel):
     addresses: list[str]
 
 
+class ServiceStatus(BaseModel):
+    installed: bool
+
+
 class PairingCode(BaseModel):
     code: str
     expires_in: int
