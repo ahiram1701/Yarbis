@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import FastAPI, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -36,6 +37,9 @@ from yarbis.api.schemas import (
     ProjectFileAdd,
     ProjectPatch,
     ProviderModels,
+    PushEndpoint,
+    PushInfo,
+    PushSubscription,
     RemoteStatus,
     RunRef,
     ScheduledTaskStatus,
@@ -74,6 +78,7 @@ from yarbis.storage import (
     NotificationInfo,
     ProjectInfo,
 )
+from yarbis.webpush import PushError
 
 API_VERSION = "2"
 SSE_KEEPALIVE_SECONDS = 15.0
@@ -560,6 +565,42 @@ def create_app(
             raise HTTPException(403, "Codigo incorrecto o caducado. Pide uno nuevo en Yarbis (escritorio).")
         await runtime.store.audit("remote.paired", {"via": "code"})
         return DevicePairResult(token=token)
+
+    # ------------------------------------------------- avisos push (PWA)
+
+    @app.get("/api/push")
+    async def push_info() -> PushInfo:
+        return PushInfo(public_key=runtime.push.vapid().public_key)
+
+    @app.post("/api/push/subscriptions", status_code=204)
+    async def push_subscribe(body: PushSubscription) -> Response:
+        try:
+            runtime.push.subscribe(body.endpoint, body.keys.p256dh, body.keys.auth)
+        except (PushError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return Response(status_code=204)
+
+    @app.post("/api/push/unsubscribe", status_code=204)
+    async def push_unsubscribe(body: PushEndpoint) -> Response:
+        runtime.push.unsubscribe(body.endpoint)
+        return Response(status_code=204)
+
+    @app.post("/api/push/test", status_code=204)
+    async def push_test(body: PushEndpoint) -> Response:
+        """Aviso de prueba a este dispositivo."""
+        sub = next((s for s in runtime.push.subscriptions() if s.get("endpoint") == body.endpoint), None)
+        if sub is None:
+            raise HTTPException(404, "Este dispositivo no tiene los avisos activados")
+        message = {
+            "title": "Yarbis",
+            "body": "Los avisos funcionan en este dispositivo.",
+            "tag": "yarbis-test",
+        }
+        try:
+            await runtime.push.send(sub, message)
+        except (PushError, httpx.HTTPError) as exc:
+            raise HTTPException(502, f"No pude enviar el aviso: {exc}") from exc
+        return Response(status_code=204)
 
     @app.delete("/api/remote/token", status_code=204)
     async def remote_revoke() -> Response:

@@ -262,7 +262,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         onClick={() => setMenu(false)}
       />
       <div
-        className={`fixed inset-y-0 left-0 z-40 transition-[translate,visibility] duration-200 ease-out md:visible md:static md:z-auto md:translate-x-0 md:transition-none ${
+        className={`fixed inset-y-0 left-0 z-40 transition-[translate,visibility] duration-200 ease-out md:visible md:static md:z-auto md:translate-none md:transition-none ${
           menu ? "visible translate-x-0 shadow-2xl" : "invisible -translate-x-full"
         }`}
       >

@@ -58,6 +58,7 @@ from yarbis.storage import AttachmentInfo, ProjectInfo, Store, create_engine_for
 from yarbis.tools.base import ToolContext, ToolRegistry
 from yarbis.tools.builtin import builtin_registry
 from yarbis.tools.executor import Approver, ToolExecutor
+from yarbis.webpush import PushService
 
 SETTINGS_KEY = "settings"
 PROJECT_INLINE_CHARS = 30_000  # conocimiento que cabe en el prompt; si no, project_search
@@ -107,6 +108,7 @@ class Runtime:
     browser: BrowserManager = field(init=False)
     computer: ComputerController = field(init=False)
     notifier: Notifier = field(init=False)
+    push: PushService = field(init=False)
     scheduler: Scheduler = field(init=False)
     telegram: TelegramChannel | None = field(init=False, default=None)
     background: bool = field(init=False, default=False)
@@ -135,6 +137,8 @@ class Runtime:
         self.browser = BrowserManager(self.home / "browser-profile")
         self.computer = ComputerController()
         self.notifier = Notifier(self)
+        self.push = PushService(self, self.home / "push-subscriptions.json")
+        self.notifier.sinks.append(self.push.deliver)
         self.scheduler = Scheduler(self)
         self.runs.listeners.append(self.notifier.on_event)
         self.remote_token = self.optional_secret(REMOTE_TOKEN_SECRET)
@@ -273,6 +277,8 @@ class Runtime:
                 self.secrets.set(REMOTE_TOKEN_SECRET, token)
         except SecretStoreError as exc:
             log.warning("Token movil solo en memoria: %s", exc)
+        if token != self.remote_token:
+            self.push.clear()  # los moviles desconectados dejan de recibir avisos
         self.remote_token = token
 
     async def apply_telegram(self, client: object | None = None) -> None:

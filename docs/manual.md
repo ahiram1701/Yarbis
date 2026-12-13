@@ -62,6 +62,8 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 3. Pulsa "Emparejar un móvil" y escanea el QR. En el navegador del teléfono, "Instalar app" / "Añadir a pantalla de inicio" la deja como una app más.
 4. **iPhone:** la app añadida a la pantalla de inicio no comparte datos con Safari, así que al abrirla pide un código. En Yarbis de escritorio pulsa "Código para el celular" y escribe los 6 dígitos (caduca en 5 minutos y sirve una vez). Queda emparejada aunque la cierres.
 
+**Avisos en el celular:** en la app del móvil abre la campana y pulsa "Activar avisos en este dispositivo". Te llegarán los resultados de las tareas programadas y las aprobaciones pendientes aunque la app esté cerrada (en iPhone, desde iOS 16.4 y solo con la app añadida a la pantalla de inicio). "Probar" envía un aviso de prueba. Los avisos viajan cifrados de extremo a extremo y respetan las horas de silencio. Renovar o revocar el acceso móvil los desactiva.
+
 Lo que hagas en el móvil (conversaciones nuevas, mensajes, aprobaciones) aparece al instante en el escritorio, y al revés.
 
 Alternativa sin Tailscale: "IP de la red (HTTP)", eligiendo una IP propia; requiere reiniciar Yarbis y no se puede instalar como app (sin HTTPS).

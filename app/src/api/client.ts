@@ -214,6 +214,11 @@ export class ApiClient {
   appIconUrl = (size: 192 | 512, version: number) => `${this.conn.baseUrl}/app-icon-${size}.png?v=${version}`;
   serviceStatus = () => this.request<{ installed: boolean }>("GET", "/api/service");
   removeService = () => this.request<{ installed: boolean }>("DELETE", "/api/service");
+  pushInfo = () => this.request<{ public_key: string }>("GET", "/api/push");
+  pushSubscribe = (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    this.request<void>("POST", "/api/push/subscriptions", subscription);
+  pushUnsubscribe = (endpoint: string) => this.request<void>("POST", "/api/push/unsubscribe", { endpoint });
+  pushTest = (endpoint: string) => this.request<void>("POST", "/api/push/test", { endpoint });
   remotePairingCode = () => this.request<{ code: string; expires_in: number }>("POST", "/api/remote/pairing");
   remoteRetry = () => this.request<RemoteStatus>("POST", "/api/remote/retry");
   listArtifacts = (conversationId: string) =>
