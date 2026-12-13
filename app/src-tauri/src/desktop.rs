@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -117,6 +118,72 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // si no, Yarbis quedaria vivo sin forma de volver a abrirlo.
     let available = tray.build(app).is_ok();
     *state.tray.lock().unwrap() = available;
+    // Icono elegido en Ajustes → Apariencia (antes de que haya UI: arranque con --hidden).
+    if let Some(saved) = icon_file(app).and_then(|p| std::fs::read(p).ok()) {
+        if apply_icon(app, Some(&saved)).is_err() {
+            let _ = apply_icon(app, None);
+        }
+    }
+    Ok(())
+}
+
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+const MAX_ICON_BYTES: usize = 1024 * 1024;
+
+/// Solo PNG razonables: lo demas se rechaza antes de tocar la ventana o el disco.
+pub fn is_icon_png(bytes: &[u8]) -> bool {
+    bytes.len() <= MAX_ICON_BYTES && bytes.starts_with(PNG_SIGNATURE)
+}
+
+fn icon_file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join("app-icon.png"))
+}
+
+/// Pone el icono en la ventana (y la barra de tareas) y en la bandeja; `None` = el del instalador.
+fn apply_icon<R: Runtime>(app: &AppHandle<R>, png: Option<&[u8]>) -> Result<(), String> {
+    let image = match png {
+        Some(bytes) => Image::from_bytes(bytes)
+            .map_err(|e| format!("Icono no valido: {e}"))?
+            .to_owned(),
+        None => match app.default_window_icon() {
+            Some(icon) => icon.clone().to_owned(),
+            None => return Ok(()),
+        },
+    };
+    if let Some(window) = app.get_webview_window("main") {
+        window.set_icon(image.clone()).map_err(|e| e.to_string())?;
+    }
+    if let Some(tray) = app.tray_by_id("main") {
+        tray.set_icon(Some(image)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_app_icon(app: AppHandle, png: Option<Vec<u8>>) -> Result<(), String> {
+    match png {
+        Some(bytes) => {
+            if !is_icon_png(&bytes) {
+                return Err("El icono debe ser un PNG de hasta 1 MB".into());
+            }
+            apply_icon(&app, Some(&bytes))?;
+            if let Some(path) = icon_file(&app) {
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(path, &bytes).map_err(|e| e.to_string())?;
+            }
+        }
+        None => {
+            apply_icon(&app, None)?;
+            if let Some(path) = icon_file(&app) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -174,6 +241,18 @@ mod tests {
         assert_eq!(Prefs::parse(""), Prefs::default());
         assert_eq!(Prefs::parse("{}"), Prefs::default());
         assert!(!Prefs::parse(r#"{"backgroundOnClose": false}"#).background_on_close);
+    }
+
+    #[test]
+    fn only_small_pngs_become_the_icon() {
+        let mut png = PNG_SIGNATURE.to_vec();
+        png.extend_from_slice(&[0; 64]);
+        assert!(is_icon_png(&png));
+        assert!(!is_icon_png(b"<svg/>"));
+        assert!(!is_icon_png(b"\xff\xd8\xff\xe0 jpeg"));
+        let mut huge = PNG_SIGNATURE.to_vec();
+        huge.resize(MAX_ICON_BYTES + 1, 0);
+        assert!(!is_icon_png(&huge));
     }
 
     #[test]

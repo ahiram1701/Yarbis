@@ -868,10 +868,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/appearance/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get App Icon */
+        get: operations["get_app_icon_api_appearance_icon_get"];
+        /**
+         * Put App Icon
+         * @description PNG cuadrado ya dibujado por la interfaz (orbe con tu acento, avatar o imagen propia).
+         */
+        put: operations["put_app_icon_api_appearance_icon_put"];
+        post?: never;
+        /** Delete App Icon */
+        delete: operations["delete_app_icon_api_appearance_icon_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AppIconStatus */
+        AppIconStatus: {
+            /** Custom */
+            custom: boolean;
+            /** Version */
+            version?: number | null;
+        };
         /**
          * AppearanceSettings
          * @description Aspecto de la app (escritorio y movil comparten estos ajustes).
@@ -922,6 +951,13 @@ export interface components {
              * @default Yarbis
              */
             assistant_name: string;
+            /**
+             * App Icon
+             * @description Icono de la app (el PNG lo dibuja la interfaz y se guarda aparte)
+             * @default orb
+             * @enum {string}
+             */
+            app_icon: "orb" | "accent" | "dark" | "light" | "avatar" | "custom";
             /**
              * Assistant Avatar
              * @description Emoji o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)
@@ -1009,6 +1045,14 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** Body_put_app_icon_api_appearance_icon_put */
+        Body_put_app_icon_api_appearance_icon_put: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
         };
         /** Body_upload_attachment_api_attachments_post */
         Body_upload_attachment_api_attachments_post: {
@@ -3917,6 +3961,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunStarted"] | components["schemas"]["TextDelta"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolCallStarted"] | components["schemas"]["ToolCallFinished"] | components["schemas"]["PermissionRequested"] | components["schemas"]["PermissionResolved"] | components["schemas"]["MessageCompleted"] | components["schemas"]["Usage"] | components["schemas"]["SubagentEvent"] | components["schemas"]["ArtifactUpdated"] | components["schemas"]["RunFinished"] | components["schemas"]["RunFailed"] | components["schemas"]["RunCancelled"];
+                };
+            };
+        };
+    };
+    get_app_icon_api_appearance_icon_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppIconStatus"];
+                };
+            };
+        };
+    };
+    put_app_icon_api_appearance_icon_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_put_app_icon_api_appearance_icon_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppIconStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_app_icon_api_appearance_icon_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppIconStatus"];
                 };
             };
         };

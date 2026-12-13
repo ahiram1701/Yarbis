@@ -367,3 +367,31 @@ test("personalizar tema, acento, texto y el asistente", async ({ page }) => {
   await page.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(page.getByText("Guardado.")).toBeVisible();
 });
+
+test("elegir el icono de la app y que lo use la app del celular", async ({ page }) => {
+  await page.goto(open);
+  await expect(page.getByTestId("orb-logo").first()).toBeVisible();
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Apariencia" }).click();
+  const icons = page.getByRole("radiogroup", { name: "Icono de la app" });
+  await icons.getByRole("radio", { name: "Oscuro" }).click();
+  await expect(page.getByTestId("app-icon-preview")).toBeVisible();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+
+  const manifest = await (await fetch(`${ENGINE_URL}/manifest.json`)).json();
+  const src: string = manifest.icons[1].src;
+  expect(src).toMatch(/^\/app-icon-512\.png\?v=\d+$/);
+  const png = await fetch(`${ENGINE_URL}${src}`);
+  expect(png.headers.get("content-type")).toBe("image/png");
+  const bytes = new Uint8Array(await png.arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  expect([view.getUint32(16), view.getUint32(20)]).toEqual([512, 512]); // ancho y alto (IHDR)
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", /app-icon-192\.png\?v=/);
+
+  // Volver al orbe quita el icono propio.
+  await icons.getByRole("radio", { name: "Orbe" }).click();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+  expect((await fetch(`${ENGINE_URL}/app-icon-512.png`)).status).toBe(404);
+});

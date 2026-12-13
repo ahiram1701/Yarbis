@@ -8,6 +8,7 @@ import { ProjectPanel } from "./components/ProjectPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Sidebar } from "./components/Sidebar";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { syncAppIcon } from "./lib/app-icon";
 import { applyAppearance } from "./lib/appearance";
 import { onTrayNewConversation } from "./lib/desktop";
 
@@ -84,6 +85,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       .then((v) => {
         setDefaultMode(v.settings.permissions.mode);
         applyAppearance(v.settings.appearance);
+        void syncAppIcon(api).catch(() => {});
         document.title = v.settings.appearance.assistant_name || "Yarbis";
         const provider = v.settings.providers.find((p) => p.id === v.settings.default_provider);
         setDefaultModel(provider ? { provider: provider.id, model: provider.default_model } : null);

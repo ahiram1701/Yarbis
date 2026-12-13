@@ -2146,10 +2146,105 @@
           }
         }
       }
+    },
+    "/api/appearance/icon": {
+      "get": {
+        "summary": "Get App Icon",
+        "operationId": "get_app_icon_api_appearance_icon_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppIconStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Put App Icon",
+        "description": "PNG cuadrado ya dibujado por la interfaz (orbe con tu acento, avatar o imagen propia).",
+        "operationId": "put_app_icon_api_appearance_icon_put",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_put_app_icon_api_appearance_icon_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppIconStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete App Icon",
+        "operationId": "delete_app_icon_api_appearance_icon_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppIconStatus"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AppIconStatus": {
+        "properties": {
+          "custom": {
+            "type": "boolean",
+            "title": "Custom"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "custom"
+        ],
+        "title": "AppIconStatus"
+      },
       "AppearanceSettings": {
         "properties": {
           "theme": {
@@ -2231,6 +2326,20 @@
             "minLength": 1,
             "title": "Assistant Name",
             "default": "Yarbis"
+          },
+          "app_icon": {
+            "type": "string",
+            "enum": [
+              "orb",
+              "accent",
+              "dark",
+              "light",
+              "avatar",
+              "custom"
+            ],
+            "title": "App Icon",
+            "description": "Icono de la app (el PNG lo dibuja la interfaz y se guarda aparte)",
+            "default": "orb"
           },
           "assistant_avatar": {
             "type": "string",
@@ -2424,6 +2533,21 @@
           "created_at"
         ],
         "title": "AttachmentInfo"
+      },
+      "Body_put_app_icon_api_appearance_icon_put": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_put_app_icon_api_appearance_icon_put"
       },
       "Body_upload_attachment_api_attachments_post": {
         "properties": {
