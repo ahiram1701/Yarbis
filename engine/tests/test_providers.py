@@ -132,7 +132,7 @@ class TestOpenAICompat:
         provider = mock_openai(
             lambda _req: httpx2.Response(404, json={"error": {"message": "model not found"}})
         )
-        with pytest.raises(ProviderError, match="404"):
+        with pytest.raises(ProviderError, match="«nada» no esta disponible"):
             await collect(provider, ModelRequest(model="nada", messages=[Message.user("x")]))
 
 

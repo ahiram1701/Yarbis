@@ -88,9 +88,12 @@ class OpenAICompatProvider:
                     if choice.finish_reason:
                         finish = choice.finish_reason
         except openai.APIConnectionError as exc:
-            raise ProviderError(f"No pude conectar con {self.name}: {exc}") from exc
+            hint = " ¿Esta Ollama abierto?" if self.name == "ollama" else ""
+            raise ProviderError(f"No pude conectar con {self.name} ({self._client.base_url}).{hint}") from exc
         except openai.APIStatusError as exc:
-            raise ProviderError(f"{self.name} respondio {exc.status_code}: {exc.message}") from exc
+            raise ProviderError(
+                status_message(self.name, request.model, exc.status_code, exc.message)
+            ) from exc
 
         for index in sorted(calls):
             slot = calls[index]
@@ -101,3 +104,19 @@ class OpenAICompatProvider:
             )
         reason: StopReason = "tool_use" if calls else _FINISH_REASONS.get(finish or "", "end_turn")
         yield PStop(reason=reason)
+
+
+def status_message(provider: str, model: str, status: int, detail: str) -> str:
+    """Error del proveedor en palabras del usuario, con lo que puede hacer."""
+    low = detail.lower()
+    if status == 404 and "model" in low:
+        pull = f" o descargalo con `ollama pull {model}`" if provider == "ollama" else ""
+        return (
+            f"El modelo «{model}» no esta disponible en {provider}. "
+            f"Elige otro en el selector de modelo (arriba del chat){pull}."
+        )
+    if status in (401, 403):
+        return f"{provider} rechazo la clave de API ({status}). Revisala en Ajustes → Claves."
+    if status == 429:
+        return f"{provider} esta limitando las peticiones (429). Espera un momento y vuelve a intentarlo."
+    return f"{provider} respondio {status}: {detail}"

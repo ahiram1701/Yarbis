@@ -87,3 +87,13 @@ def test_global_default_model_moves_into_provider():
     assert settings.default_model == ""
     assert settings.provider("ollama").default_model == "llama3.2"
     assert settings.model_for() == "llama3.2"
+
+
+def test_provider_errors_say_what_to_do():
+    from yarbis.providers.openai_compat import status_message
+
+    missing = status_message("ollama", "qwen3:8b", 404, "model 'qwen3:8b' not found")
+    assert "qwen3:8b" in missing and "selector de modelo" in missing and "ollama pull qwen3:8b" in missing
+    assert "Claves" in status_message("openrouter", "x", 401, "unauthorized")
+    assert "429" in status_message("groq", "x", 429, "rate limit")
+    assert status_message("x", "m", 500, "boom") == "x respondio 500: boom"

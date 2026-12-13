@@ -50,7 +50,8 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       dispatch({ type: "running", runId });
       setChanges(null);
       api
-        .followRun(runId, (event) => dispatch({ type: "event", event }), controller.signal)
+        // Tras abortar (cambio de conversacion) puede llegar aun un trozo ya leido: se descarta.
+        .followRun(runId, (event) => !controller.signal.aborted && dispatch({ type: "event", event }), controller.signal)
         .then(async () => {
           if (controller.signal.aborted) return;
           const files = await api.getChanges(runId).catch(() => []);
