@@ -34,6 +34,9 @@ updates:
       # openapi-typescript 7 no funciona con TypeScript 7 (API del compilador nativo).
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # Los tipos siguen a la version mayor de Node del CI y la app (24); se sube a mano junto con Node.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: cargo
     directory: /app/src-tauri
@@ -44,4 +47,16 @@ updates:
       prefix: chore(deps)
     groups:
       tauri-minor-patch:
+        update-types: [minor, patch]
+
+  # yarbis-sandbox (sandbox/): aislamiento de la forja.
+  - package-ecosystem: cargo
+    directory: /sandbox
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      sandbox-minor-patch:
         update-types: [minor, patch]
