@@ -73,11 +73,14 @@ export function ModelPicker({
 
   useEffect(() => {
     if (open && !groups) load();
-    if (open) {
-      setQuery("");
-      setTimeout(() => input.current?.focus(), 0);
-    }
   }, [open, groups, load]);
+
+  // Solo al abrir: si la lista llega mientras se escribe, no se borra lo escrito.
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setTimeout(() => input.current?.focus(), 0);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
