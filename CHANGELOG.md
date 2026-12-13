@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/ahiram1701/Yarbis/compare/v2.2.0...v2.3.0) (2026-12-13)
+
+
+### Novedades
+
+* **appearance:** nuevo logo «Orbe» e icono de la app personalizable ([#51](https://github.com/ahiram1701/Yarbis/issues/51)) ([768523a](https://github.com/ahiram1701/Yarbis/commit/768523a5593847d247156a7eb91bafb2e0cd5ab2))
+
 ## [2.2.0](https://github.com/ahiram1701/Yarbis/compare/v2.1.1...v2.2.0) (2026-12-13)
 
 
