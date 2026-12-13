@@ -2,6 +2,8 @@ import { Folder, FolderPlus, MessageSquarePlus, Pencil, Settings, Trash2 } from 
 import type { ApiClient } from "../api/client";
 import type { ConversationInfo, ProjectInfo } from "../api/types";
 import { NotificationsButton } from "./NotificationsButton";
+import { useAppearance } from "../hooks/useAppearance";
+import { Avatar } from "./Avatar";
 
 export function Sidebar({
   conversations,
@@ -30,10 +32,14 @@ export function Sidebar({
   onDelete: (id: string) => void;
   onSettings: () => void;
 }) {
+  const appearance = useAppearance();
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-sidebar">
       <div className="flex items-center justify-between px-4 py-3">
-        <span className="text-lg font-semibold">Yarbis</span>
+        <span className="flex min-w-0 items-center gap-2 text-lg font-semibold">
+          <Avatar size={26} />
+          <span className="truncate" data-testid="assistant-name">{appearance.assistant_name}</span>
+        </span>
         <div className="flex items-center gap-1">
           <NotificationsButton api={api} onOpen={onSelect} />
           <button type="button" aria-label="Crear conversacion" className="btn-icon" onClick={onNew}>

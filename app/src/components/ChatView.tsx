@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type AttachmentInfo, type Mode } from "../api/types";
 import type { UserAttachment } from "../lib/chat-state";
+import { useAppearance } from "../hooks/useAppearance";
 import { useChat } from "../hooks/useChat";
 import { ArtifactPanel } from "./ArtifactPanel";
 import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
+import { Avatar } from "./Avatar";
 import { ModelPicker } from "./ModelPicker";
 import { PermissionCard } from "./PermissionCard";
 
@@ -25,6 +27,7 @@ export function ChatView({
   onActivity: () => void;
 }) {
   const chat = useChat(api, conversationId, onActivity);
+  const appearance = useAppearance();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<{ id: string; view: UserAttachment }[]>([]);
   const [uploading, setUploading] = useState(0);
@@ -80,9 +83,10 @@ export function ChatView({
   return (
     <div className="flex h-full">
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-b border-border px-5 py-3">
-        <h1 className="truncate font-medium">{chat.conversation?.title ?? "…"}</h1>
-        <div className="ml-auto">
+      {/* En movil: el titulo en su propia fila (junto al boton de menu) y los selectores debajo. */}
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-3 pl-12 pr-3 md:flex-nowrap md:px-5">
+        <h1 className="min-w-0 flex-1 basis-full truncate font-medium md:basis-auto">{chat.conversation?.title ?? "…"}</h1>
+        <div className="min-w-0 md:ml-auto">
           <ModelPicker
             api={api}
             compact
@@ -95,7 +99,7 @@ export function ChatView({
         </div>
         <select
           aria-label="Modo de permisos"
-          className="input w-auto py-1 text-sm"
+          className="input w-auto min-w-0 py-1 text-sm"
           value={mode}
           onChange={(e) => void chat.updateConversation({ mode: e.target.value as Mode })}
           title={MODES.find((m) => m.value === mode)?.hint}
@@ -109,12 +113,19 @@ export function ChatView({
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-4 px-5 py-6">
+        <div className="chat-column space-y-4 px-5 py-6">
           {chat.state.items.length === 0 && (
-            <p className="pt-24 text-center text-2xl text-muted">¿En que te ayudo?</p>
+            <div className="flex flex-col items-center gap-3 pt-24 text-center">
+              <Avatar size={56} />
+              <p className="text-2xl text-muted">¿En que te ayudo?</p>
+            </div>
           )}
-          {chat.state.items.map((item) => (
-            <MessageView key={item.key} item={item} onOpenArtifact={(id) => setArtifact((a) => ({ id, refresh: (a?.refresh ?? 0) + 1 }))} />
+          {chat.state.items.map((item, i) => (
+            <MessageView
+              key={item.key}
+              item={item}
+              showIdentity={item.kind === "assistant" && (i === 0 || chat.state.items[i - 1]?.kind === "user")}
+              onOpenArtifact={(id) => setArtifact((a) => ({ id, refresh: (a?.refresh ?? 0) + 1 }))} />
           ))}
           {chat.state.permissions.map((request) => (
             <PermissionCard
@@ -140,7 +151,7 @@ export function ChatView({
         }}
       >
         {(pending.length > 0 || uploading > 0) && (
-          <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2" aria-label="Adjuntos pendientes">
+          <div className="chat-column mb-2 flex flex-wrap gap-2" aria-label="Adjuntos pendientes">
             {pending.map((a) => (
               <span key={a.id} className="flex items-center gap-1 rounded-lg border border-border bg-panel px-2 py-1 text-xs">
                 {a.view.image ? <img src={a.view.image} alt="" className="size-6 rounded object-cover" /> : <FileText className="size-4" />}
@@ -153,7 +164,7 @@ export function ChatView({
             {uploading > 0 && <Loader2 className="size-4 animate-spin text-muted" aria-label="Subiendo" />}
           </div>
         )}
-        <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-border bg-panel p-2">
+        <div className="chat-column flex items-end gap-2 rounded-2xl border border-border bg-panel p-2">
           <input
             ref={fileInput}
             type="file"
@@ -171,7 +182,7 @@ export function ChatView({
           <textarea
             aria-label="Mensaje"
             className="max-h-60 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 outline-none"
-            placeholder="Escribe a Yarbis…"
+            placeholder={`Escribe a ${appearance.assistant_name}…`}
             rows={1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

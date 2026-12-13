@@ -872,6 +872,63 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AppearanceSettings
+         * @description Aspecto de la app (escritorio y movil comparten estos ajustes).
+         */
+        AppearanceSettings: {
+            /**
+             * Theme
+             * @default system
+             * @enum {string}
+             */
+            theme: "system" | "light" | "dark";
+            /**
+             * Preset
+             * @default yarbis
+             * @enum {string}
+             */
+            preset: "yarbis" | "medianoche" | "bosque" | "oceano" | "lavanda" | "alto-contraste";
+            /**
+             * Accent
+             * @description Color de acento (#rrggbb)
+             */
+            accent?: string | null;
+            /**
+             * Font
+             * @default system
+             * @enum {string}
+             */
+            font: "system" | "serif" | "mono" | "rounded";
+            /**
+             * Font Scale
+             * @default 1
+             */
+            font_scale: number;
+            /**
+             * Density
+             * @default comfortable
+             * @enum {string}
+             */
+            density: "comfortable" | "compact";
+            /**
+             * Chat Width
+             * @default normal
+             * @enum {string}
+             */
+            chat_width: "narrow" | "normal" | "wide";
+            /**
+             * Assistant Name
+             * @default Yarbis
+             */
+            assistant_name: string;
+            /**
+             * Assistant Avatar
+             * @description Emoji o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)
+             * @default
+             */
+            assistant_avatar: string;
+        };
         /** ArtifactDetail */
         ArtifactDetail: {
             /** Id */
@@ -1914,6 +1971,7 @@ export interface components {
             proactive?: components["schemas"]["ProactiveSettings"];
             telegram?: components["schemas"]["TelegramSettings"];
             remote?: components["schemas"]["RemoteSettings"];
+            appearance?: components["schemas"]["AppearanceSettings"];
         };
         /** SettingsView */
         SettingsView: {

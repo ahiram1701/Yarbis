@@ -2,10 +2,22 @@ import { Brain, FileText } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatItem } from "../lib/chat-state";
+import { useAppearance } from "../hooks/useAppearance";
+import { Avatar } from "./Avatar";
 import { SubagentCard } from "./SubagentCard";
 import { ToolCard } from "./ToolCard";
 
-export function MessageView({ item, onOpenArtifact }: { item: ChatItem; onOpenArtifact?: (id: string) => void }) {
+export function MessageView({
+  item,
+  onOpenArtifact,
+  showIdentity = false,
+}: {
+  item: ChatItem;
+  onOpenArtifact?: (id: string) => void;
+  /** Primer mensaje del asistente tras uno del usuario: avatar y nombre encima. */
+  showIdentity?: boolean;
+}) {
+  const { assistant_name: name } = useAppearance();
   if (item.kind === "user") {
     return (
       <div className="flex flex-col items-end gap-1" data-testid="user-message">
@@ -35,6 +47,12 @@ export function MessageView({ item, onOpenArtifact }: { item: ChatItem; onOpenAr
   }
   return (
     <div className="max-w-none" data-testid="assistant-message">
+      {showIdentity && (
+        <div className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
+          <Avatar size={20} />
+          {name}
+        </div>
+      )}
       {item.thinking && (
         <details className="mb-2 text-sm text-muted">
           <summary className="flex cursor-pointer items-center gap-1">

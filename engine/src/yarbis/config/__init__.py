@@ -144,6 +144,39 @@ class RemoteSettings(BaseModel):
         return data
 
 
+HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
+MAX_AVATAR_CHARS = 140_000  # ~100 KB de imagen en base64
+
+
+class AppearanceSettings(BaseModel):
+    """Aspecto de la app (escritorio y movil comparten estos ajustes)."""
+
+    theme: Literal["system", "light", "dark"] = "system"
+    preset: Literal["yarbis", "medianoche", "bosque", "oceano", "lavanda", "alto-contraste"] = "yarbis"
+    accent: str | None = Field(default=None, pattern=HEX_COLOR, description="Color de acento (#rrggbb)")
+    font: Literal["system", "serif", "mono", "rounded"] = "system"
+    font_scale: float = Field(default=1.0, ge=0.85, le=1.3)
+    density: Literal["comfortable", "compact"] = "comfortable"
+    chat_width: Literal["narrow", "normal", "wide"] = "normal"
+    assistant_name: str = Field(default="Yarbis", min_length=1, max_length=40)
+    assistant_avatar: str = Field(
+        default="",
+        max_length=MAX_AVATAR_CHARS,
+        description="Emoji o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)",
+    )
+
+    @model_validator(mode="after")
+    def _check_avatar(self) -> AppearanceSettings:
+        avatar = self.assistant_avatar
+        if avatar.startswith("data:"):
+            if not re.fullmatch(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+", avatar):
+                raise ValueError("El avatar debe ser una imagen PNG, JPEG o WebP")
+        elif len(avatar) > 16:
+            raise ValueError("El avatar debe ser un emoji o una imagen")
+        self.assistant_name = self.assistant_name.strip() or "Yarbis"
+        return self
+
+
 class Settings(BaseModel):
     providers: list[ProviderSettings] = Field(default_factory=default_providers)
     default_provider: str = "ollama"
@@ -159,6 +192,7 @@ class Settings(BaseModel):
     proactive: ProactiveSettings = Field(default_factory=ProactiveSettings)
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)
     remote: RemoteSettings = Field(default_factory=RemoteSettings)
+    appearance: AppearanceSettings = Field(default_factory=AppearanceSettings)
 
     @model_validator(mode="after")
     def _model_lives_in_provider(self) -> Settings:

@@ -47,7 +47,7 @@ export function NotificationsButton({ api, onOpen }: { api: ApiClient; onOpen: (
       >
         <Bell className="size-5" />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-accent text-[10px] text-white">
+          <span className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-accent text-[10px] text-on-accent">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
