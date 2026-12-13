@@ -1,7 +1,8 @@
-import { Bell, Check, Clock, ShieldQuestion } from "lucide-react";
+import { Bell, BellRing, Check, Clock, ShieldQuestion } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { NotificationInfo } from "../api/types";
+import { disablePush, enablePush, onPushOpen, pushState, testPush, type PushState } from "../lib/push";
 
 /** Campana con los avisos de tareas programadas y acciones aparcadas. */
 export function NotificationsButton({ api, onOpen }: { api: ApiClient; onOpen: (conversationId: string) => void }) {
@@ -32,6 +33,8 @@ export function NotificationsButton({ api, onOpen }: { api: ApiClient; onOpen: (
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
 
+  useEffect(() => onPushOpen(onOpen), [onOpen]);
+
   const unread = items.filter((n) => !n.read).length;
 
   return (
@@ -53,7 +56,7 @@ export function NotificationsButton({ api, onOpen }: { api: ApiClient; onOpen: (
         )}
       </button>
       {open && (
-        <div className="absolute left-0 top-9 z-20 w-80 rounded-lg border border-border bg-panel shadow-lg" role="dialog" aria-label="Avisos">
+        <div className="fixed left-2 right-2 top-12 z-50 rounded-lg md:absolute md:left-0 md:right-auto md:top-9 md:w-80 border border-border bg-panel shadow-lg" role="dialog" aria-label="Avisos">
           <div className="flex items-center justify-between border-b border-border px-3 py-2 text-sm">
             <span className="font-medium">Avisos</span>
             {unread > 0 && (
@@ -84,8 +87,68 @@ export function NotificationsButton({ api, onOpen }: { api: ApiClient; onOpen: (
               </li>
             ))}
           </ul>
+          <PushToggle api={api} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Avisos en este dispositivo con la app cerrada (solo en la PWA del movil). */
+function PushToggle({ api }: { api: ApiClient }) {
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    void pushState().then(setState);
+  }, []);
+  if (state === null || state === "unsupported") return null;
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      await action();
+    } catch (e) {
+      setNote(String(e instanceof Error ? e.message : e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-1 border-t border-border px-3 py-2 text-xs" data-testid="push-toggle">
+      {state === "install-first" && <p className="text-muted">Para recibir avisos en el iPhone, añade Yarbis a la pantalla de inicio y ábrelo desde ahí.</p>}
+      {state === "denied" && <p className="text-muted">Los avisos están bloqueados. Actívalos en los ajustes del teléfono para Yarbis.</p>}
+      {state === "off" && (
+        <button
+          type="button"
+          className="flex items-center gap-1 font-medium text-accent hover:underline"
+          disabled={busy}
+          onClick={() => void run(async () => setState(await enablePush(api)))}
+        >
+          <BellRing className="size-3.5" /> Activar avisos en este dispositivo
+        </button>
+      )}
+      {state === "on" && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1 text-muted">
+            <BellRing className="size-3.5 text-accent" /> Avisos activados aquí
+          </span>
+          <span className="flex gap-3">
+            <button type="button" className="hover:underline" disabled={busy} onClick={() => void run(() => testPush(api).then(() => setNote("Enviado. Debería llegarte en unos segundos.")))}>
+              Probar
+            </button>
+            <button
+              type="button"
+              className="text-danger hover:underline"
+              disabled={busy}
+              onClick={() => void run(() => disablePush(api).then(() => setState("off")))}
+            >
+              Desactivar
+            </button>
+          </span>
+        </div>
+      )}
+      {note && <p className="text-muted">{note}</p>}
     </div>
   );
 }

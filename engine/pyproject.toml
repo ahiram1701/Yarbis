@@ -27,6 +27,7 @@ dependencies = [
     "pypdf>=5",
     "python-multipart>=0.0.20",
     "croniter>=7.0.0",
+    "cryptography>=44",
 ]
 
 [project.optional-dependencies]

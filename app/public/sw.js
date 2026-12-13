@@ -31,3 +31,39 @@ self.addEventListener("fetch", (event) => {
       .catch(() => caches.match(event.request).then((hit) => hit || caches.match("/"))),
   );
 });
+
+// Avisos push (el motor los cifra; solo este dispositivo puede leerlos).
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Yarbis", {
+      body: data.body || "",
+      tag: data.tag,
+      silent: Boolean(data.silent),
+      icon: "/icons/icon-256.png",
+      badge: "/icons/favicon-32.png",
+      data: { conversation_id: data.conversation_id || null },
+    }),
+  );
+});
+
+// Tocar el aviso abre Yarbis en esa conversacion.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const id = event.notification.data && event.notification.data.conversation_id;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (open) {
+        if (id) open.postMessage({ type: "yarbis-open", conversation_id: id });
+        return open.focus();
+      }
+      return self.clients.openWindow(id ? `/?c=${encodeURIComponent(id)}` : "/");
+    }),
+  );
+});
