@@ -22,6 +22,7 @@ from yarbis.core.events import (
 )
 from yarbis.core.loop import AgentRunner
 from yarbis.core.messages import Message
+from yarbis.providers.base import ProviderError
 from yarbis.tools.base import ToolContext
 from yarbis.tools.executor import Approver, PermissionAnswer
 
@@ -231,7 +232,9 @@ class RunManager:
         except Exception as exc:
             log.exception("La ejecucion %s fallo", state.run_id)
             state.status = "failed"
-            await emit(RunFailed(run_id=state.run_id, error=f"{type(exc).__name__}: {exc}"))
+            # Los errores del proveedor ya vienen explicados para el usuario.
+            message = str(exc) if isinstance(exc, ProviderError) else f"{type(exc).__name__}: {exc}"
+            await emit(RunFailed(run_id=state.run_id, error=message))
         finally:
             if ctx is not None:
                 for close in ctx.on_close:
