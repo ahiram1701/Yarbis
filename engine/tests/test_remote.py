@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +28,7 @@ async def test_remote_access_with_device_token(make_runtime, ui: Path):
     runtime = await make_runtime()
     settings = runtime.settings.model_copy(deep=True)
     settings.remote.enabled = True
+    settings.remote.mode = "ip"
     settings.remote.host = "100.64.1.2"
     await runtime.save_settings(settings)
     app = create_app(runtime, token="local", ui_dir=ui)
@@ -42,8 +44,10 @@ async def test_remote_access_with_device_token(make_runtime, ui: Path):
             transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:1"
         ) as desk:
             status = (await desk.post("/api/remote/token", headers=local)).json()
-        query = parse_qs(urlparse(status["pairing_url"]).query)
-        assert query["engine"] == [remote] and status["ui_available"]
+        parsed = urlparse(status["pairing_url"])
+        query = parse_qs(parsed.fragment)
+        assert f"{parsed.scheme}://{parsed.netloc}" == remote and status["ui_available"]
+        assert not parsed.query  # el token nunca en la query (acabaria en registros)
         device = {"Authorization": f"Bearer {query['token'][0]}", "Origin": remote}
         assert (await phone.get("/api/conversations", headers=device)).status_code == 200
 
@@ -131,3 +135,129 @@ async def test_background_starts_without_keyring(tmp_path: Path):
         assert runtime.remote_token == "abc"
     finally:
         await runtime.close()
+
+
+# ------------------------------------------------------------------ tailscale
+
+TS_STATUS = {
+    "BackendState": "Running",
+    "Self": {"DNSName": "pc.tail1.ts.net."},
+    "CertDomains": ["pc.tail1.ts.net"],
+}
+
+
+class FakeTailscale:
+    """Imita la CLI de tailscale: status, serve status y serve --https=N."""
+
+    def __init__(self, web: dict[str, str] | None = None, status: dict | None = None):
+        self.web = dict(web or {})  # "host:puerto" -> proxy
+        self.status = status or TS_STATUS
+        self.calls: list[list[str]] = []
+
+    def __call__(self, args: list[str]):
+        self.calls.append(args)
+        rest = args[1:]
+        out = ""
+        if rest[:1] == ["status"]:
+            out = json.dumps(self.status)
+        elif rest[:2] == ["serve", "status"]:
+            out = json.dumps(
+                {
+                    "TCP": {key.rsplit(":", 1)[1]: {"HTTPS": True} for key in self.web},
+                    "Web": {key: {"Handlers": {"/": {"Proxy": proxy}}} for key, proxy in self.web.items()},
+                }
+            )
+        elif rest[:1] == ["serve"]:
+            port = next(a.split("=", 1)[1] for a in rest if a.startswith("--https="))
+            key = f"pc.tail1.ts.net:{port}"
+            if rest[-1] == "off":
+                self.web.pop(key, None)
+            else:
+                self.web[key] = rest[-1]
+        return SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+
+@pytest.fixture
+def tailscale(monkeypatch):
+    from yarbis import remote
+
+    monkeypatch.setattr(remote, "_tailscale_exe", lambda: "tailscale")
+    return FakeTailscale
+
+
+def test_tailscale_serve_publishes_only_its_port(tailscale):
+    from yarbis.remote import tailscale_hostname, tailscale_serve_ensure, tailscale_serve_remove
+
+    others = {
+        "pc.tail1.ts.net:443": "http://127.0.0.1:8765",  # otras apps del usuario
+        "pc.tail1.ts.net:8443": "http://127.0.0.1:8766",
+    }
+    fake = tailscale(others)
+    assert tailscale_hostname(runner=fake) == "pc.tail1.ts.net"
+    url = tailscale_serve_ensure("pc.tail1.ts.net", 8444, 5000, runner=fake)
+    assert url == "https://pc.tail1.ts.net:8444"
+    assert fake.web["pc.tail1.ts.net:8444"] == "http://127.0.0.1:5000"
+    # Reiniciar con otro puerto local sustituye solo nuestra regla.
+    tailscale_serve_ensure("pc.tail1.ts.net", 8444, 5001, previous_ports=[5000], runner=fake)
+    assert fake.web["pc.tail1.ts.net:8444"] == "http://127.0.0.1:5001"
+    assert tailscale_serve_remove("pc.tail1.ts.net", 8444, [5001], runner=fake)
+    assert fake.web == others
+
+
+def test_tailscale_never_takes_a_port_from_another_app(tailscale):
+    from yarbis.remote import TailscaleError, tailscale_serve_ensure, tailscale_serve_remove
+
+    fake = tailscale({"pc.tail1.ts.net:8443": "http://127.0.0.1:8766"})
+    with pytest.raises(TailscaleError, match="otra aplicacion"):
+        tailscale_serve_ensure("pc.tail1.ts.net", 8443, 5000, runner=fake)
+    assert not tailscale_serve_remove("pc.tail1.ts.net", 8443, [5000], runner=fake)
+    assert fake.web == {"pc.tail1.ts.net:8443": "http://127.0.0.1:8766"}
+
+
+def test_tailscale_without_https_explains_what_to_do(tailscale):
+    from yarbis.remote import TailscaleError, tailscale_hostname
+
+    fake = tailscale(status={"BackendState": "Running", "Self": {"DNSName": "pc.tail1.ts.net."}})
+    with pytest.raises(TailscaleError, match="certificados HTTPS"):
+        tailscale_hostname(runner=fake)
+
+
+async def test_tailscale_mode_serves_https_origin(make_runtime, ui: Path, tailscale, monkeypatch):
+    from yarbis import remote
+
+    fake = tailscale()
+    monkeypatch.setattr(remote, "_run", fake)
+    runtime = await make_runtime()
+    runtime.local_port = 5000
+    runtime.background = True
+    settings = runtime.settings.model_copy(deep=True)
+    settings.remote.enabled = True
+    settings.remote.mode = "tailscale"
+    await runtime.save_settings(settings)
+    assert runtime.remote_url == "https://pc.tail1.ts.net:8444"
+    app = create_app(runtime, token="local", ui_dir=ui)
+    origin = "https://pc.tail1.ts.net:8444"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as phone:
+        local = {"Authorization": "Bearer local"}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:1"
+        ) as desk:
+            status = (await desk.post("/api/remote/token", headers=local)).json()
+        assert status["active"] and status["pairing_url"].startswith(f"{origin}/#token=")
+        token = parse_qs(urlparse(status["pairing_url"]).fragment)["token"][0]
+        device = {"Authorization": f"Bearer {token}", "Origin": origin}
+        assert (await phone.post("/api/conversations", json={}, headers=device)).status_code == 201
+
+    # Apagarlo retira la regla y ese host deja de valer, sin reiniciar.
+    settings.remote.enabled = False
+    await runtime.save_settings(settings)
+    assert fake.web == {}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as phone:
+        assert (await phone.get("/api/health")).status_code == 421
+
+
+def test_old_remote_settings_keep_ip_mode():
+    from yarbis.config import RemoteSettings
+
+    assert RemoteSettings.model_validate({"enabled": True, "host": "100.64.1.2"}).mode == "ip"
+    assert RemoteSettings.model_validate({}).mode == "tailscale"

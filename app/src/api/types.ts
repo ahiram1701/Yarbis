@@ -45,6 +45,17 @@ export type ScheduledTask = Out<S["ScheduledTask"]>;
 export type ScheduledTaskStatus = Out<S["ScheduledTaskStatus"]>;
 export type TelegramStatus = Out<S["TelegramStatus"]>;
 export type RemoteStatus = Out<S["RemoteStatus"]>;
+
+/** Cambios que avisa el motor por /api/events (de este u otro dispositivo). */
+export interface EngineEvent {
+  /** conversation.created|updated|deleted, message.created, run.started|finished,
+   * permission.requested|resolved, notification.created|read, settings.updated;
+   * y locales: resync (se reconecto: recarga) y unauthorized (token revocado). */
+  type: string;
+  conversation_id?: string;
+  run_id?: string;
+  notification_id?: number;
+}
 export type ImportReport = Out<S["ImportReport"]>;
 export type ArtifactDetail = Out<S["ArtifactDetail"]>;
 export type ProjectInfo = Omit<Out<S["ProjectInfo"]>, "files"> & { files: AttachmentInfo[] };

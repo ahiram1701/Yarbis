@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
+import json
 import logging
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,10 +29,12 @@ from yarbis.channels.telegram import TOKEN_SECRET, TelegramChannel
 from yarbis.checkpoints import CheckpointStore
 from yarbis.computer import ComputerController
 from yarbis.config import McpServerConfig, Settings, yarbis_home
+from yarbis.core.bus import EventBus
+from yarbis.core.events import TERMINAL_EVENT_TYPES, Event
 from yarbis.core.loop import AgentConfig, AgentRunner
 from yarbis.core.messages import ContentBlock, DocumentBlock, ImageBlock, Message, TextBlock
 from yarbis.core.prompts import system_prompt
-from yarbis.core.run_manager import RunManager
+from yarbis.core.run_manager import RunManager, RunState
 from yarbis.forge import ForgeStore
 from yarbis.mcp import McpManager
 from yarbis.memory import Embedder, MemoryIndex, OpenAICompatEmbedder
@@ -38,7 +43,14 @@ from yarbis.plugins import PluginStore
 from yarbis.proactive import Notifier, Scheduler
 from yarbis.providers.base import ModelProvider
 from yarbis.providers.factory import build_provider
-from yarbis.remote import REMOTE_TOKEN_SECRET, BackgroundLock
+from yarbis.remote import (
+    REMOTE_TOKEN_SECRET,
+    BackgroundLock,
+    TailscaleError,
+    tailscale_hostname,
+    tailscale_serve_ensure,
+    tailscale_serve_remove,
+)
 from yarbis.secrets import KeyringSecretStore, SecretStore, SecretStoreError
 from yarbis.skills import Skill, load_skills, prompt_section
 from yarbis.storage import AttachmentInfo, ProjectInfo, Store, create_engine_for, migrate
@@ -73,6 +85,7 @@ class Runtime:
     settings: Settings
     overrides: Overrides = field(default_factory=Overrides)
     runs: RunManager = field(init=False)
+    events: EventBus = field(init=False)
     checkpoints: CheckpointStore = field(init=False)
     forge: ForgeStore = field(init=False)
     plugins: PluginStore = field(init=False)
@@ -87,12 +100,19 @@ class Runtime:
     background: bool = field(init=False, default=False)
     remote_token: str | None = field(init=False, default=None)
     remote_listening: bool = field(init=False, default=False)
+    local_port: int | None = field(init=False, default=None)  # puerto de la API en 127.0.0.1
+    remote_url: str | None = field(init=False, default=None)  # https://pc.tailnet.ts.net:8444
+    remote_error: str | None = field(init=False, default=None)
+    _served: tuple[str, int] | None = field(init=False, default=None)
     _lock: BackgroundLock | None = field(init=False, default=None)
     _embedder_cache: tuple[tuple[str, str], Embedder] | None = field(init=False, default=None)
     extensions: bool = True  # False: no conecta servidores MCP (p. ej. en mcp-serve)
 
     def __post_init__(self) -> None:
+        self.events = EventBus()
+        self.store.on_change = self.events.publish
         self.runs = RunManager(self.store, self._runner_factory)
+        self.runs.listeners.append(self._publish_run_event)
         self.checkpoints = CheckpointStore(self.home / "checkpoints")
         self.forge = ForgeStore(self.home / "forge")
         self.plugins = PluginStore(self.home / "plugins")
@@ -105,6 +125,13 @@ class Runtime:
         self.scheduler = Scheduler(self)
         self.runs.listeners.append(self.notifier.on_event)
         self.remote_token = self.optional_secret(REMOTE_TOKEN_SECRET)
+
+    async def _publish_run_event(self, state: RunState, event: Event) -> None:
+        if event.type == "run.started" or event.type in TERMINAL_EVENT_TYPES:
+            kind = "run.started" if event.type == "run.started" else "run.finished"
+            self.events.publish(kind, conversation_id=state.conversation_id, run_id=state.run_id)
+        elif event.type in ("permission.requested", "permission.resolved"):
+            self.events.publish(event.type, conversation_id=state.conversation_id, run_id=state.run_id)
 
     def embedder(self) -> Embedder | None:
         """Modelo de embeddings de los ajustes (None = memoria solo por palabras)."""
@@ -198,6 +225,8 @@ class Runtime:
         self.scheduler.reschedule()
         if self.background:
             await self.apply_telegram()
+        await self.apply_remote()
+        self.events.publish("settings.updated")
 
     def optional_secret(self, name: str) -> str | None:
         """Secreto que puede faltar: sin keyring (Linux headless) no impide arrancar."""
@@ -246,6 +275,73 @@ class Runtime:
             self.notifier.sinks.remove(channel.deliver)
             self.runs.listeners.remove(channel.on_event)
             await channel.stop()
+
+    # ------------------------------------------------------------ acceso movil
+
+    def remote_hosts(self) -> list[str]:
+        remote = self.settings.remote
+        if not remote.enabled:
+            return []
+        if remote.mode == "ip":
+            return [remote.host] if remote.host else []
+        return [self._served[0]] if self._served and self.remote_url else []
+
+    def remote_origins(self) -> list[str]:
+        remote = self.settings.remote
+        if not remote.enabled:
+            return []
+        if remote.mode == "ip":
+            return [f"http://{remote.host}:{remote.port}"] if remote.host else []
+        return [self.remote_url] if self.remote_url else []
+
+    def _known_ports(self) -> list[int]:
+        try:
+            data = json.loads((self.home / "remote-ports.json").read_text(encoding="utf-8"))
+            return [int(p) for p in data if isinstance(p, int)]
+        except (OSError, ValueError, TypeError):
+            return []
+
+    def _remember_port(self, port: int) -> None:
+        ports = [*[p for p in self._known_ports() if p != port][-9:], port]
+        with contextlib.suppress(OSError):
+            (self.home / "remote-ports.json").write_text(json.dumps(ports), encoding="utf-8")
+
+    async def apply_remote(self) -> None:
+        """Modo tailscale: publica (o retira) https://<equipo>.ts.net:<puerto> sin reiniciar.
+
+        Solo lo hace el proceso con el cerrojo (app o servicio), y solo toca su propia regla."""
+        if self.local_port is None or not self.background:
+            return
+        remote = self.settings.remote
+        wanted = remote.enabled and remote.mode == "tailscale"
+        if self._served and (not wanted or self._served[1] != remote.https_port):
+            host, port = self._served
+            ours = [self.local_port, *self._known_ports()]
+            with contextlib.suppress(TailscaleError, OSError, subprocess.SubprocessError):
+                await asyncio.to_thread(tailscale_serve_remove, host, port, ours)
+            self._served = None
+            self.remote_url = None
+        if not wanted:
+            self.remote_error = None
+            return
+        try:
+            host = await asyncio.to_thread(tailscale_hostname)
+            url = await asyncio.to_thread(
+                tailscale_serve_ensure,
+                host,
+                remote.https_port,
+                self.local_port,
+                previous_ports=self._known_ports(),
+            )
+        except (TailscaleError, OSError, subprocess.SubprocessError) as exc:
+            self.remote_error = str(exc)
+            self.remote_url = None
+            log.warning("Acceso movil por Tailscale: %s", exc)
+            return
+        self._remember_port(self.local_port)
+        self._served = (host, remote.https_port)
+        self.remote_url = url
+        self.remote_error = None
 
     async def close(self) -> None:
         await self.scheduler.stop()

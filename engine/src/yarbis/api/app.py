@@ -47,6 +47,7 @@ from yarbis.attachments import IMAGE_TYPES, MAX_UPLOAD_BYTES, AttachmentError
 from yarbis.channels.telegram import PAIRING_SECONDS, TOKEN_SECRET
 from yarbis.checkpoints import CheckpointError, FileChange
 from yarbis.config import Settings
+from yarbis.core.bus import BusEvent
 from yarbis.core.events import Event
 from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
 from yarbis.forge import ForgedVersion, ForgeError, describe_backend
@@ -87,18 +88,18 @@ def create_app(
     allowed_origins: Iterable[str] = DEFAULT_ORIGINS,
     ui_dir: Path | None = None,
 ) -> FastAPI:
-    remote = runtime.settings.remote
-    remote_origin = [f"http://{remote.host}:{remote.port}"] if remote.enabled and remote.host else []
-    origins = [*allowed_origins, *remote_origin]
+    origins = list(allowed_origins)
     # Version del contrato de la API (no la del producto: asi openapi.json no cambia en cada release).
     app = FastAPI(title="Yarbis", version=API_VERSION, docs_url=None, redoc_url=None)
     app.add_middleware(
         LocalSecurityMiddleware,
         token=token,
         allowed_origins=origins,
-        extra_hosts=[remote.host] if remote.enabled and remote.host else [],
+        extra_hosts=runtime.remote_hosts,
+        extra_origins=runtime.remote_origins,
         extra_tokens=lambda: [runtime.remote_token or ""],
     )
+    # La PWA movil es del mismo origen que la API: no necesita CORS. Esto es para la app y Vite.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -118,6 +119,40 @@ def create_app(
     @app.get("/api/health")
     async def health() -> Health:
         return Health(version=__version__, idle=runtime.runs.idle)
+
+    @app.get("/api/events")
+    async def engine_events() -> StreamingResponse:
+        """Cambios de cualquier cliente (conversaciones, ejecuciones, avisos), en vivo."""
+
+        async def stream() -> AsyncIterator[str]:
+            iterator = runtime.events.subscribe().__aiter__()
+            next_item: asyncio.Task[BusEvent] | None = None
+            yield "event: ready\ndata: {}\n\n"
+            try:
+                while True:
+                    next_item = next_item or asyncio.ensure_future(iterator.__anext__())
+                    done, _ = await asyncio.wait({next_item}, timeout=SSE_KEEPALIVE_SECONDS)
+                    if not done:
+                        yield ": keepalive\n\n"
+                        continue
+                    try:
+                        event = next_item.result()
+                    except StopAsyncIteration:
+                        return
+                    next_item = None
+                    yield f"event: {event.type}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"
+            finally:
+                if next_item is not None and not next_item.done():
+                    next_item.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                        await next_item
+                await iterator.aclose()  # type: ignore[attr-defined]
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/api/tools")
     async def tools() -> list[ToolInfo]:
@@ -419,18 +454,34 @@ def create_app(
     async def remote_status() -> RemoteStatus:
         remote = runtime.settings.remote
         url = None
-        if remote.enabled and remote.host and runtime.remote_token:
-            base = f"http://{remote.host}:{remote.port}"
-            url = f"{base}/?{urlencode({'engine': base, 'token': runtime.remote_token})}"
+        if remote.mode == "tailscale":
+            base = runtime.remote_url
+            active = bool(base)
+        else:
+            base = f"http://{remote.host}:{remote.port}" if remote.host else None
+            active = runtime.remote_listening
+        if remote.enabled and base and runtime.remote_token:
+            # El token va en el fragmento (#): no viaja en la peticion ni queda en registros.
+            url = f"{base}/#{urlencode({'token': runtime.remote_token})}"
         return RemoteStatus(
             enabled=remote.enabled,
+            mode=remote.mode,
             host=remote.host,
             port=remote.port,
-            active=runtime.remote_listening,
+            https_port=remote.https_port,
+            active=active,
+            url=base if remote.enabled and active else None,
+            error=runtime.remote_error if remote.enabled else None,
             ui_available=ui_dir is not None,
             pairing_url=url,
             addresses=local_addresses(),
         )
+
+    @app.post("/api/remote/retry")
+    async def remote_retry() -> RemoteStatus:
+        """Reintenta publicar por Tailscale (p. ej. tras activar HTTPS en la tailnet)."""
+        await runtime.apply_remote()
+        return await remote_status()
 
     @app.post("/api/remote/token")
     async def remote_new_token() -> RemoteStatus:

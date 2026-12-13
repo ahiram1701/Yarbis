@@ -41,13 +41,16 @@ class LocalSecurityMiddleware:
         *,
         token: str,
         allowed_origins: Iterable[str] = DEFAULT_ORIGINS,
-        extra_hosts: Iterable[str] = (),
+        extra_hosts: Callable[[], Iterable[str]] = tuple,
+        extra_origins: Callable[[], Iterable[str]] = tuple,
         extra_tokens: Callable[[], Iterable[str]] = tuple,
     ) -> None:
+        # Los extra_* son funciones: el acceso movil se activa y desactiva sin reiniciar.
         self.app = app
         self.token = token
         self.allowed_origins = frozenset(allowed_origins)
-        self.hosts = _LOCAL_HOSTS | frozenset(extra_hosts)
+        self.extra_hosts = extra_hosts
+        self.extra_origins = extra_origins
         self.extra_tokens = extra_tokens
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -55,11 +58,13 @@ class LocalSecurityMiddleware:
             await self.app(scope, receive, send)
             return
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
-        if _hostname(headers.get("host", "")) not in self.hosts:
+        host = _hostname(headers.get("host", "")).lower()
+        if host not in _LOCAL_HOSTS and host not in {h.lower() for h in self.extra_hosts()}:
             await _deny(send, 421, "Host no permitido")
             return
         origin = headers.get("origin")
-        if origin is not None and origin not in self.allowed_origins:
+        allowed = origin is None or origin in self.allowed_origins or origin in set(self.extra_origins())
+        if not allowed:
             await _deny(send, 403, "Origin no permitido")
             return
         path: str = scope["path"]

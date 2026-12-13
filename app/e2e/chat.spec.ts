@@ -247,13 +247,15 @@ test("emparejar un movil con QR y usar la app en pantalla estrecha", async ({ pa
   await page.goto(open);
   await page.getByRole("button", { name: "Ajustes" }).click();
   await page.getByLabel("Activar acceso movil").check();
+  await page.getByLabel("IP de la red (HTTP)").check();
   const ip = page.getByLabel("IP de escucha");
+  await expect(ip.locator("option")).not.toHaveCount(1, { timeout: 5000 }).catch(() => {});
   const options = await ip.locator("option").allTextContents();
   test.skip(options.length < 2, "Sin interfaces de red");
   await ip.selectOption({ index: 1 });
   await page.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(page.getByText("Guardado.")).toBeVisible();
-  await expect(page.getByTestId("remote-status")).toContainText("reinicia");
+  await expect(page.getByTestId("remote-status")).toContainText(/reinicia/i);
   await page.getByRole("button", { name: "Emparejar un movil" }).click();
   await expect(page.getByAltText("QR de emparejado")).toBeVisible();
   await page.getByRole("button", { name: "Revocar acceso" }).click();
@@ -263,4 +265,19 @@ test("emparejar un movil con QR y usar la app en pantalla estrecha", async ({ pa
   await expect(page.getByRole("navigation", { name: "Conversaciones" })).toBeHidden();
   await page.getByRole("button", { name: "Abrir menu" }).click();
   await expect(page.getByRole("navigation", { name: "Conversaciones" })).toBeVisible();
+});
+
+test("lo que se hace en otro dispositivo aparece en vivo", async ({ page, request }) => {
+  await page.goto(open);
+  const auth = { Authorization: `Bearer ${ENGINE_TOKEN}` };
+  await expect(page.getByRole("button", { name: "Ajustes" })).toBeVisible();
+  // El "movil" crea una conversacion y escribe en ella por la API.
+  const created = await request.post(`${ENGINE_URL}/api/conversations`, { headers: auth, data: { title: "Desde el movil" } });
+  const conv = (await created.json()) as { id: string };
+  const nav = page.getByRole("navigation", { name: "Conversaciones" });
+  await expect(nav).toContainText("Desde el movil"); // sin recargar
+  await nav.getByText("Desde el movil").click();
+  await expect(page.getByRole("heading", { name: "Desde el movil" })).toBeVisible();
+  await request.post(`${ENGINE_URL}/api/conversations/${conv.id}/messages`, { headers: auth, data: { text: "hola desde el movil" } });
+  await expect(page.getByTestId("assistant-message").last()).toContainText("eco: hola desde el movil");
 });

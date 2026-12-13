@@ -57,9 +57,13 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
   3. Recibirás los avisos y podrás aprobar o rechazar acciones con botones. `/nueva` empieza otra conversación.
 
 ## 9. Móvil
-1. Instala [Tailscale](https://tailscale.com) en el PC y en el móvil (recomendado; también sirve la red local).
-2. **Ajustes → Movil**: activa el acceso, elige la IP (la `100.x` es la de Tailscale) y guarda. Reinicia Yarbis.
-3. Pulsa "Emparejar un móvil" y escanea el QR. La app se abre en el navegador del teléfono.
+1. Instala [Tailscale](https://tailscale.com) en el PC y en el móvil, y activa **MagicDNS** y los **certificados HTTPS** de tu tailnet (consola de Tailscale → DNS).
+2. **Ajustes → Movil**: activa el acceso, deja "Tailscale con HTTPS" y guarda. No hace falta reiniciar: Yarbis publica `https://<tu-pc>.ts.net:8444` solo dentro de tu tailnet (con `tailscale serve`, sin abrir puertos y sin tocar otras reglas que ya tengas).
+3. Pulsa "Emparejar un móvil" y escanea el QR. En el navegador del teléfono, "Instalar app" / "Añadir a pantalla de inicio" la deja como una app más, y sigue emparejada al reabrirla.
+
+Lo que hagas en el móvil (conversaciones nuevas, mensajes, aprobaciones) aparece al instante en el escritorio, y al revés.
+
+Alternativa sin Tailscale: "IP de la red (HTTP)", eligiendo una IP propia; requiere reiniciar Yarbis y no se puede instalar como app (sin HTTPS).
 
 "Renovar" o "Revocar" desconecta los móviles emparejados sin afectar a la app de escritorio.
 
