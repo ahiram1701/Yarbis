@@ -32,6 +32,7 @@ from yarbis.api.schemas import (
     ProjectCreate,
     ProjectFileAdd,
     ProjectPatch,
+    ProviderModels,
     RemoteStatus,
     RunRef,
     ScheduledTaskStatus,
@@ -57,7 +58,6 @@ from yarbis.legacy_import import ImportReport, import_legacy
 from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
 from yarbis.plugins import PluginError, PluginInfo
 from yarbis.proactive import valid_schedule
-from yarbis.providers.factory import list_models
 from yarbis.remote import local_addresses, service_installed, uninstall_service
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
@@ -209,6 +209,7 @@ def create_app(
             runtime.secrets.set(name, body.value)
         except SecretStoreError as exc:
             raise HTTPException(500, str(exc)) from exc
+        runtime.forget_models()
         return Response(status_code=204)
 
     @app.delete("/api/secrets/{name}", status_code=204)
@@ -217,15 +218,25 @@ def create_app(
         return Response(status_code=204)
 
     @app.get("/api/providers/{provider_id}/models")
-    async def provider_models(provider_id: str) -> list[ModelInfo]:
+    async def provider_models(provider_id: str, refresh: bool = False) -> list[ModelInfo]:
         try:
-            provider = runtime.settings.provider(provider_id)
+            runtime.settings.provider(provider_id)
         except KeyError as exc:
             raise HTTPException(404, str(exc)) from exc
-        try:
-            return [ModelInfo(id=m) for m in await list_models(provider, runtime.secrets)]
-        except Exception as exc:
-            raise HTTPException(502, f"No pude listar modelos: {exc}") from exc
+        result = await runtime.provider_models(provider_id, refresh=refresh)
+        if result.error:
+            raise HTTPException(502, result.error)
+        return result.models
+
+    @app.get("/api/models")
+    async def all_models(refresh: bool = False) -> list[ProviderModels]:
+        """Modelos de todos los proveedores; el fallo de uno no tapa a los demas."""
+        ids = [p.id for p in runtime.settings.providers]
+        results = await asyncio.gather(*(runtime.provider_models(i, refresh=refresh) for i in ids))
+        return [
+            ProviderModels(provider=r.provider, label=r.label, models=r.models, error=r.error)
+            for r in results
+        ]
 
     # ---------------------------------------------------------- conversaciones
 

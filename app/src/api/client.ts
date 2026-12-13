@@ -7,6 +7,8 @@ import {
   type ConversationInfo,
   type ConversationPatch,
   type EngineEvent,
+  type ModelInfo,
+  type ProviderModels,
   type FileChange,
   type Health,
   type ArtifactDetail,
@@ -148,7 +150,8 @@ export class ApiClient {
   putSecret = (name: string, value: string) => this.request<void>("PUT", `/api/secrets/${name}`, { value });
   deleteSecret = (name: string) => this.request<void>("DELETE", `/api/secrets/${name}`);
   listModels = (providerId: string) =>
-    this.request<{ id: string }[]>("GET", `/api/providers/${providerId}/models`);
+    this.request<ModelInfo[]>("GET", `/api/providers/${providerId}/models`);
+  listAllModels = (refresh = false) => this.request<ProviderModels[]>("GET", `/api/models${refresh ? "?refresh=true" : ""}`);
   listTools = () => this.request<ToolInfo[]>("GET", "/api/tools");
   getChanges = (runId: string) => this.request<FileChange[]>("GET", `/api/runs/${runId}/changes`);
   revertRun = (runId: string) => this.request<string[]>("POST", `/api/runs/${runId}/revert`);

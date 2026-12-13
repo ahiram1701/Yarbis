@@ -111,6 +111,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All Models
+         * @description Modelos de todos los proveedores; el fallo de uno no tapa a los demas.
+         */
+        get: operations["all_models_api_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations": {
         parameters: {
             query?: never;
@@ -1395,6 +1415,16 @@ export interface components {
         ModelInfo: {
             /** Id */
             id: string;
+            /** Size */
+            size?: number | null;
+            /** Parameters */
+            parameters?: string | null;
+            /** Quantization */
+            quantization?: string | null;
+            /** Tools */
+            tools?: boolean | null;
+            /** Vision */
+            vision?: boolean | null;
         };
         /** NotificationInfo */
         NotificationInfo: {
@@ -1616,6 +1646,17 @@ export interface components {
             instructions?: string | null;
             /** Workspace */
             workspace?: string | null;
+        };
+        /** ProviderModels */
+        ProviderModels: {
+            /** Provider */
+            provider: string;
+            /** Label */
+            label: string;
+            /** Models */
+            models: components["schemas"]["ModelInfo"][];
+            /** Error */
+            error?: string | null;
         };
         /** ProviderSettings */
         ProviderSettings: {
@@ -2291,7 +2332,9 @@ export interface operations {
     };
     provider_models_api_providers__provider_id__models_get: {
         parameters: {
-            query?: never;
+            query?: {
+                refresh?: boolean;
+            };
             header?: never;
             path: {
                 provider_id: string;
@@ -2307,6 +2350,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    all_models_api_models_get: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderModels"][];
                 };
             };
             /** @description Validation Error */

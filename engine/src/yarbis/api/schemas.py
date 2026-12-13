@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from yarbis.config import Settings
 from yarbis.core.messages import Message
 from yarbis.permissions import Mode
+from yarbis.providers.factory import ModelInfo
 from yarbis.storage import ConversationInfo
 
 
@@ -66,8 +67,11 @@ class SecretStatus(BaseModel):
     configured: bool
 
 
-class ModelInfo(BaseModel):
-    id: str
+class ProviderModels(BaseModel):
+    provider: str
+    label: str
+    models: list[ModelInfo]
+    error: str | None = None
 
 
 class SettingsView(BaseModel):

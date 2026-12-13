@@ -45,6 +45,7 @@ test("denegar un permiso y cambiar ajustes", async ({ page }) => {
   await expect(page.getByText("No pude:")).toBeVisible();
 
   await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Permisos" }).click();
   await page.getByLabel("Modo por defecto").selectOption("accept_edits");
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Guardado.")).toBeVisible();
@@ -75,6 +76,7 @@ test("ver el diff de una ejecucion, revertirla y gestionar la memoria", async ({
   expect(existsSync(file) ? readFileSync(file, "utf8") : null).toBe(before);
 
   await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Memoria" }).click();
   await page.getByLabel("Nuevo recuerdo").fill("Prefiere el modo oscuro");
   await page.getByRole("button", { name: "Anadir", exact: true }).click();
   const list = page.getByRole("list", { name: "Recuerdos" });
@@ -107,6 +109,7 @@ test("forjar una herramienta, aprobarla en ajustes y usarla", async ({ page }) =
   await expect(page.getByText(/CUARENTENA/)).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Forja" }).click();
   const tool = page.getByTestId("forged-tool").filter({ hasText: "shout" });
   await expect(tool).toContainText("en cuarentena");
   await tool.getByRole("button").first().click();
@@ -139,6 +142,7 @@ test("conectar un servidor MCP, ver skills e instalar un plugin", async ({ page 
 
   await page.goto(open);
   await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Extensiones" }).click();
   await expect(page.getByRole("list", { name: "Skills" })).toContainText("forjar-herramienta");
 
   await page.getByText("Servidor personalizado (JSON)").click();
@@ -225,6 +229,7 @@ test("crear artefactos html, react y markdown y verlos en el panel", async ({ pa
 test("crear una tarea programada, ejecutarla y ver el aviso", async ({ page }) => {
   await page.goto(open);
   await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Proactivo y Telegram" }).click();
   await page.getByRole("button", { name: "Anadir tarea" }).click();
   await page.getByLabel("Nombre de la tarea").fill("Resumen matinal");
   await page.getByLabel("Instrucciones de la tarea").fill("resume el dia");
@@ -246,6 +251,7 @@ test("crear una tarea programada, ejecutarla y ver el aviso", async ({ page }) =
 test("emparejar un movil con QR y usar la app en pantalla estrecha", async ({ page }) => {
   await page.goto(open);
   await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Movil" }).click();
   await page.getByLabel("Activar acceso movil").check();
   await page.getByLabel("IP de la red (HTTP)").check();
   const ip = page.getByLabel("IP de escucha");
@@ -280,4 +286,41 @@ test("lo que se hace en otro dispositivo aparece en vivo", async ({ page, reques
   await expect(page.getByRole("heading", { name: "Desde el movil" })).toBeVisible();
   await request.post(`${ENGINE_URL}/api/conversations/${conv.id}/messages`, { headers: auth, data: { text: "hola desde el movil" } });
   await expect(page.getByTestId("assistant-message").last()).toContainText("eco: hola desde el movil");
+});
+
+test("elegir el modelo de una conversacion y el modelo por defecto", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversacion" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  const picker = page.getByRole("button", { name: "Modelo de esta conversacion" });
+  await expect(picker).toContainText("Por defecto");
+  await picker.click();
+  await page.getByRole("combobox", { name: "Buscar modelo" }).fill("gpt-5-mini");
+  await page.getByRole("option", { name: /gpt-5-mini/ }).click();
+  await expect(picker).toContainText("gpt-5-mini");
+  // Se guarda en la conversacion (sobrevive a recargar).
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Modelo de esta conversacion" })).toContainText("gpt-5-mini");
+
+  // Un modelo escrito a mano y el modelo por defecto en Ajustes.
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Modelos" }).click();
+  await page.getByRole("button", { name: "Modelo por defecto" }).click();
+  await page.getByRole("combobox", { name: "Buscar modelo" }).fill("mi-modelo:latest");
+  await page.getByRole("combobox", { name: "Buscar modelo" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Modelo por defecto" })).toContainText("mi-modelo:latest");
+  await expect(page.getByText("Cambios sin guardar")).toBeVisible();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+  const settings = await (await fetch(`${ENGINE_URL}/api/settings`, { headers: { Authorization: `Bearer ${ENGINE_TOKEN}` } })).json();
+  const def = settings.settings.providers.find((p: { id: string }) => p.id === settings.settings.default_provider);
+  expect(def.default_model).toBe("mi-modelo:latest");
+
+  // Proveedor compatible con OpenAI nuevo.
+  await page.getByText("Anadir proveedor compatible con OpenAI").click();
+  await page.getByRole("button", { name: "LM Studio" }).click();
+  await page.getByRole("button", { name: /Anadir \(y luego Guardar\)/ }).click();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+  await expect(page.getByTestId("provider").filter({ has: page.getByLabel("URL de lmstudio") })).toBeVisible();
 });

@@ -45,6 +45,8 @@ export type ScheduledTask = Out<S["ScheduledTask"]>;
 export type ScheduledTaskStatus = Out<S["ScheduledTaskStatus"]>;
 export type TelegramStatus = Out<S["TelegramStatus"]>;
 export type RemoteStatus = Out<S["RemoteStatus"]>;
+export type ModelInfo = Out<S["ModelInfo"]>;
+export type ProviderModels = Omit<Out<S["ProviderModels"]>, "models"> & { models: ModelInfo[] };
 
 /** Cambios que avisa el motor por /api/events (de este u otro dispositivo). */
 export interface EngineEvent {

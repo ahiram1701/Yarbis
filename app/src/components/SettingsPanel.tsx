@@ -1,21 +1,49 @@
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ApiClient } from "../api/client";
-import { MODES, type Mode, type SettingsView } from "../api/types";
+import { MODES, type Mode, type ProviderSettings, type Settings, type SettingsView } from "../api/types";
+import { isDesktop } from "../lib/desktop";
 import { DesktopSection, ensureStartsWithSystem } from "./DesktopSection";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { ForgeSection } from "./ForgeSection";
-import { MemorySection } from "./MemorySection";
-import { ProactiveSection } from "./ProactiveSection";
-import { RemoteSection } from "./RemoteSection";
 import { LegacyImportSection } from "./LegacyImportSection";
+import { MemorySection } from "./MemorySection";
+import { ModelPicker } from "./ModelPicker";
+import { ProactiveSection } from "./ProactiveSection";
+import { ProvidersSection } from "./ProvidersSection";
+import { RemoteSection } from "./RemoteSection";
 import { setUpdateChannel, updateChannel } from "./UpdateBanner";
 
-export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClose: () => void; onSaved: () => void }) {
+const SECTIONS = [
+  { id: "general", label: "General" },
+  { id: "models", label: "Modelos" },
+  { id: "keys", label: "Claves" },
+  { id: "permissions", label: "Permisos" },
+  { id: "extensions", label: "Extensiones" },
+  { id: "memory", label: "Memoria" },
+  { id: "forge", label: "Forja" },
+  { id: "proactive", label: "Proactivo y Telegram" },
+  { id: "mobile", label: "Movil" },
+  { id: "advanced", label: "Avanzado" },
+] as const;
+export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
+
+export function SettingsPanel({
+  api,
+  onClose,
+  onSaved,
+  initialSection = "general",
+}: {
+  api: ApiClient;
+  onClose: () => void;
+  onSaved: () => void;
+  initialSection?: SettingsSectionId;
+}) {
   const [view, setView] = useState<SettingsView | null>(null);
-  const [models, setModels] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string>("");
   const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<string | null>(null);
+  const [section, setSection] = useState<SettingsSectionId>(initialSection);
 
   useEffect(() => {
     // Ignorar respuestas tardias: si llegan despues de que el usuario edite,
@@ -23,37 +51,44 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
     let stale = false;
     api
       .getSettings()
-      .then((v) => !stale && setView((current) => current ?? v))
+      .then((v) => {
+        if (stale) return;
+        setView((current) => current ?? v);
+        setSaved((current) => current || JSON.stringify(v.settings));
+      })
       .catch((e: unknown) => !stale && setStatus(String(e)));
     return () => {
       stale = true;
     };
   }, [api]);
 
-  const providerId = view?.settings.default_provider;
-  useEffect(() => {
-    if (!providerId) return;
-    setModels([]);
-    api
-      .listModels(providerId)
-      .then((list) => setModels(list.map((m) => m.id)))
-      .catch(() => setModels([]));
-  }, [api, providerId]);
+  const dirty = useMemo(
+    () => !!view && (JSON.stringify(view.settings) !== saved || Object.values(secretDrafts).some(Boolean)),
+    [view, saved, secretDrafts],
+  );
 
   if (!view) return <div className="p-6 text-muted">{status ?? "Cargando…"}</div>;
   const settings = view.settings;
   const provider = settings.providers.find((p) => p.id === settings.default_provider);
 
-  const update = (patch: Partial<typeof settings>) => setView({ ...view, settings: { ...settings, ...patch } });
-  const setModel = (model: string) =>
-    update({ providers: settings.providers.map((p) => (p.id === provider?.id ? { ...p, default_model: model } : p)) });
+  const update = (patch: Partial<Settings>) => {
+    setView({ ...view, settings: { ...settings, ...patch } });
+    setStatus(null);
+  };
+  const setDefaultModel = (providerId: string, model: string) =>
+    update({
+      default_provider: providerId,
+      providers: settings.providers.map((p) => (p.id === providerId ? { ...p, default_model: model } : p)),
+    });
 
   const save = async () => {
     try {
       setView(await api.putSettings(settings));
       for (const [name, value] of Object.entries(secretDrafts)) if (value) await api.putSecret(name, value);
       setSecretDrafts({});
-      setView(await api.getSettings());
+      const fresh = await api.getSettings();
+      setView(fresh);
+      setSaved(JSON.stringify(fresh.settings));
       const notice =
         settings.remote.enabled || settings.telegram.enabled ? await ensureStartsWithSystem().catch(() => null) : null;
       setStatus(notice ? `Guardado. ${notice}` : "Guardado.");
@@ -74,117 +109,170 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
           <X className="size-5" />
         </button>
       </header>
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-2xl space-y-8 px-5 py-6">
-          <section className="space-y-3">
-            <h2 className="section-title">Modelo</h2>
-            <label className="field">
-              <span>Proveedor</span>
-              <select className="input" aria-label="Proveedor" value={settings.default_provider} onChange={(e) => update({ default_provider: e.target.value })}>
-                {settings.providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label ?? p.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Modelo</span>
-              <input className="input" aria-label="Modelo" list="model-options" value={provider?.default_model ?? ""} onChange={(e) => setModel(e.target.value)} />
-              <datalist id="model-options">
-                {models.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
-            </label>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="section-title">Claves</h2>
-            {view.secrets.map((secret) => (
-              <label key={secret.name} className="field">
-                <span>
-                  {secret.name} {secret.configured ? <em className="text-ok">(configurada)</em> : <em className="text-muted">(sin configurar)</em>}
-                </span>
-                <input
-                  className="input"
-                  type="password"
-                  autoComplete="off"
-                  placeholder={secret.configured ? "••••••••" : "Pega la clave"}
-                  value={secretDrafts[secret.name] ?? ""}
-                  onChange={(e) => setSecretDrafts({ ...secretDrafts, [secret.name]: e.target.value })}
-                />
-              </label>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <nav aria-label="Secciones de ajustes" className="shrink-0 overflow-x-auto border-b border-border md:w-52 md:border-b-0 md:border-r">
+          <ul className="flex gap-1 p-2 md:flex-col">
+            {SECTIONS.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  aria-current={section === s.id ? "page" : undefined}
+                  className={`w-full whitespace-nowrap rounded-md px-3 py-1.5 text-left text-sm hover:bg-hover ${section === s.id ? "bg-hover font-medium" : "text-muted"}`}
+                  onClick={() => setSection(s.id)}
+                >
+                  {s.label}
+                </button>
+              </li>
             ))}
-            <p className="text-xs text-muted">Se guardan en el almacen de credenciales del sistema, nunca en texto plano.</p>
-          </section>
+          </ul>
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-2xl space-y-8 px-5 py-6">
+            {section === "general" && (
+              <>
+                <section className="space-y-3">
+                  <h2 className="section-title">Instrucciones personalizadas</h2>
+                  <label className="field">
+                    <span>Lo que Yarbis debe saber de ti o como quieres que responda</span>
+                    <textarea
+                      className="input"
+                      rows={5}
+                      aria-label="Instrucciones personalizadas"
+                      placeholder="Ej.: Responde en español, breve y con ejemplos. Trabajo con Python y React."
+                      value={settings.custom_instructions}
+                      onChange={(e) => update({ custom_instructions: e.target.value })}
+                    />
+                  </label>
+                </section>
+                <section className="space-y-3">
+                  <h2 className="section-title">Trabajo</h2>
+                  <label className="field">
+                    <span>Carpeta de trabajo</span>
+                    <input className="input" aria-label="Carpeta de trabajo" value={settings.workspace ?? ""} onChange={(e) => update({ workspace: e.target.value || null })} />
+                  </label>
+                  <label className="field">
+                    <span>Pasos maximos por respuesta (herramientas encadenadas)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      className="input w-32"
+                      aria-label="Pasos maximos"
+                      value={settings.max_turns}
+                      onChange={(e) => update({ max_turns: Math.max(1, Number(e.target.value) || 1) })}
+                    />
+                  </label>
+                </section>
+                {isDesktop() && <DesktopSection api={api} />}
+                <section className="space-y-3">
+                  <h2 className="section-title">Actualizaciones</h2>
+                  <label className="field">
+                    <span>Canal</span>
+                    <select className="input" aria-label="Canal de actualizaciones" defaultValue={updateChannel()} onChange={(e) => setUpdateChannel(e.target.value as "stable" | "beta" | "alpha")}>
+                      <option value="stable">Estable</option>
+                      <option value="beta">Beta</option>
+                      <option value="alpha">Alfa (pruebas)</option>
+                    </select>
+                  </label>
+                </section>
+              </>
+            )}
 
-          <section className="space-y-3">
-            <h2 className="section-title">Permisos</h2>
-            <label className="field">
-              <span>Modo por defecto</span>
-              <select
-                className="input"
-                aria-label="Modo por defecto"
-                value={settings.permissions.mode}
-                onChange={(e) => update({ permissions: { ...settings.permissions, mode: e.target.value as Mode } })}
-              >
-                {MODES.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label} — {m.hint}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {(["allow", "ask", "deny"] as const).map((kind) => (
-              <label key={kind} className="field">
-                <span>Reglas {kind} (una por linea, p. ej. shell(git status*))</span>
-                <textarea
-                  className="input font-mono text-sm"
-                  rows={3}
-                  value={lines(settings.permissions[kind] ?? [])}
-                  onChange={(e) => update({ permissions: { ...settings.permissions, [kind]: parse(e.target.value) } })}
+            {section === "models" && (
+              <>
+                <section className="space-y-3">
+                  <h2 className="section-title">Modelo por defecto</h2>
+                  <p className="text-xs text-muted">
+                    Lo usan las conversaciones nuevas. Cada conversacion puede elegir otro desde su cabecera.
+                  </p>
+                  <ModelPicker
+                    api={api}
+                    label="Modelo por defecto"
+                    value={provider ? { provider: provider.id, model: provider.default_model } : null}
+                    onChange={(choice) => setDefaultModel(choice.provider, choice.model)}
+                  />
+                </section>
+                <ProvidersSection
+                  api={api}
+                  providers={settings.providers}
+                  defaultProvider={settings.default_provider}
+                  onChange={(providers: ProviderSettings[]) => update({ providers })}
+                  secretDrafts={secretDrafts}
+                  setSecretDraft={(name, value) => setSecretDrafts({ ...secretDrafts, [name]: value })}
                 />
-              </label>
-            ))}
-          </section>
+              </>
+            )}
 
-          <section className="space-y-3">
-            <h2 className="section-title">Workspace</h2>
-            <label className="field">
-              <span>Carpeta de trabajo</span>
-              <input className="input" value={settings.workspace ?? ""} onChange={(e) => update({ workspace: e.target.value || null })} />
-            </label>
-          </section>
+            {section === "keys" && (
+              <section className="space-y-3">
+                <h2 className="section-title">Claves</h2>
+                {view.secrets.map((secret) => (
+                  <label key={secret.name} className="field">
+                    <span>
+                      {secret.name} {secret.configured ? <em className="text-ok">(configurada)</em> : <em className="text-muted">(sin configurar)</em>}
+                    </span>
+                    <input
+                      className="input"
+                      type="password"
+                      autoComplete="off"
+                      placeholder={secret.configured ? "••••••••" : "Pega la clave"}
+                      value={secretDrafts[secret.name] ?? ""}
+                      onChange={(e) => setSecretDrafts({ ...secretDrafts, [secret.name]: e.target.value })}
+                    />
+                  </label>
+                ))}
+                <p className="text-xs text-muted">Se guardan en el almacen de credenciales del sistema, nunca en texto plano.</p>
+              </section>
+            )}
 
-          <DesktopSection api={api} />
-          <ExtensionsSection api={api} settings={settings} update={update} />
-          <MemorySection api={api} settings={settings} update={update} />
-          <ForgeSection api={api} />
-          <ProactiveSection api={api} settings={settings} update={update} />
-          <RemoteSection api={api} settings={settings} update={update} />
-          <LegacyImportSection api={api} />
+            {section === "permissions" && (
+              <section className="space-y-3">
+                <h2 className="section-title">Permisos</h2>
+                <label className="field">
+                  <span>Modo por defecto</span>
+                  <select
+                    className="input"
+                    aria-label="Modo por defecto"
+                    value={settings.permissions.mode}
+                    onChange={(e) => update({ permissions: { ...settings.permissions, mode: e.target.value as Mode } })}
+                  >
+                    {MODES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label} — {m.hint}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {(["allow", "ask", "deny"] as const).map((kind) => (
+                  <label key={kind} className="field">
+                    <span>Reglas {kind} (una por linea, p. ej. shell(git status*))</span>
+                    <textarea
+                      className="input font-mono text-sm"
+                      rows={3}
+                      value={lines(settings.permissions[kind] ?? [])}
+                      onChange={(e) => update({ permissions: { ...settings.permissions, [kind]: parse(e.target.value) } })}
+                    />
+                  </label>
+                ))}
+              </section>
+            )}
 
-          <section className="space-y-3">
-            <h2 className="section-title">Actualizaciones</h2>
-            <label className="field">
-              <span>Canal</span>
-              <select className="input" aria-label="Canal de actualizaciones" defaultValue={updateChannel()} onChange={(e) => setUpdateChannel(e.target.value as "stable" | "beta" | "alpha")}>
-                <option value="stable">Estable</option>
-                <option value="beta">Beta</option>
-                <option value="alpha">Alfa (pruebas)</option>
-              </select>
-            </label>
-          </section>
-
-          <div className="flex items-center gap-3">
-            <button type="button" className="btn-primary" onClick={() => void save()}>
-              Guardar
-            </button>
-            {status && <span className="text-sm text-muted">{status}</span>}
+            {section === "extensions" && <ExtensionsSection api={api} settings={settings} update={update} />}
+            {section === "memory" && <MemorySection api={api} settings={settings} update={update} />}
+            {section === "forge" && <ForgeSection api={api} />}
+            {section === "proactive" && <ProactiveSection api={api} settings={settings} update={update} />}
+            {section === "mobile" && <RemoteSection api={api} settings={settings} update={update} />}
+            {section === "advanced" && <LegacyImportSection api={api} />}
           </div>
         </div>
       </div>
+      <footer className="flex items-center gap-3 border-t border-border px-5 py-3">
+        <button type="button" className="btn-primary" onClick={() => void save()}>
+          Guardar
+        </button>
+        {dirty && !status && <span className="text-sm text-warn">Cambios sin guardar</span>}
+        {status && <span className="text-sm text-muted">{status}</span>}
+      </footer>
     </div>
   );
 }

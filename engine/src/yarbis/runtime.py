@@ -8,6 +8,7 @@ import contextlib
 import json
 import logging
 import subprocess
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -42,7 +43,7 @@ from yarbis.permissions import Mode, PermissionPolicy, WorkspaceGuard
 from yarbis.plugins import PluginStore
 from yarbis.proactive import Notifier, Scheduler
 from yarbis.providers.base import ModelProvider
-from yarbis.providers.factory import build_provider
+from yarbis.providers.factory import ModelInfo, build_provider, friendly_error, list_model_infos
 from yarbis.remote import (
     REMOTE_TOKEN_SECRET,
     BackgroundLock,
@@ -76,6 +77,17 @@ class Overrides:
     embedder: Embedder | None = None
 
 
+MODELS_TTL = 300.0  # segundos de cache de la lista de modelos
+
+
+@dataclass
+class ProviderModelsResult:
+    provider: str
+    label: str
+    models: list[ModelInfo]
+    error: str | None = None
+
+
 @dataclass
 class Runtime:
     home: Path
@@ -104,6 +116,7 @@ class Runtime:
     remote_url: str | None = field(init=False, default=None)  # https://pc.tailnet.ts.net:8444
     remote_error: str | None = field(init=False, default=None)
     _served: tuple[str, int] | None = field(init=False, default=None)
+    _models: dict[str, tuple[float, ProviderModelsResult]] = field(init=False, default_factory=dict)
     _lock: BackgroundLock | None = field(init=False, default=None)
     _embedder_cache: tuple[tuple[str, str], Embedder] | None = field(init=False, default=None)
     extensions: bool = True  # False: no conecta servidores MCP (p. ej. en mcp-serve)
@@ -226,6 +239,7 @@ class Runtime:
         if self.background:
             await self.apply_telegram()
         await self.apply_remote()
+        self._models.clear()  # puede haber cambiado una URL o una clave
         self.events.publish("settings.updated")
 
     def optional_secret(self, name: str) -> str | None:
@@ -275,6 +289,28 @@ class Runtime:
             self.notifier.sinks.remove(channel.deliver)
             self.runs.listeners.remove(channel.on_event)
             await channel.stop()
+
+    # ---------------------------------------------------------------- modelos
+
+    def forget_models(self) -> None:
+        self._models.clear()
+
+    async def provider_models(self, provider_id: str, *, refresh: bool = False) -> ProviderModelsResult:
+        """Modelos de un proveedor con cache corta (Ollama tarda en responder /api/show)."""
+        settings = self.settings.provider(provider_id)
+        now = time.monotonic()
+        cached = self._models.get(provider_id)
+        if cached and not refresh and now - cached[0] < MODELS_TTL and cached[1].error is None:
+            return cached[1]
+        try:
+            models = await asyncio.wait_for(list_model_infos(settings, self.secrets), 30)
+            result = ProviderModelsResult(provider_id, settings.label or provider_id, models)
+        except Exception as exc:
+            result = ProviderModelsResult(
+                provider_id, settings.label or provider_id, [], friendly_error(settings, exc)
+            )
+        self._models[provider_id] = (now, result)
+        return result
 
     # ------------------------------------------------------------ acceso movil
 

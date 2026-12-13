@@ -51,6 +51,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const [editingProject, setEditingProject] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [defaultMode, setDefaultMode] = useState<Mode>("ask");
+  const [defaultModel, setDefaultModel] = useState<{ provider: string; model: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Quien llame a un refresh "viejo" (p. ej. al terminar una ejecucion) usa igualmente el
@@ -77,7 +78,14 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   }, [api, project]);
 
   const loadDefaults = useCallback(() => {
-    api.getSettings().then((v) => setDefaultMode(v.settings.permissions.mode)).catch(() => {});
+    api
+      .getSettings()
+      .then((v) => {
+        setDefaultMode(v.settings.permissions.mode);
+        const provider = v.settings.providers.find((p) => p.id === v.settings.default_provider);
+        setDefaultModel(provider ? { provider: provider.id, model: provider.default_model } : null);
+      })
+      .catch(() => {});
   }, [api]);
 
   useEffect(() => {
@@ -218,7 +226,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
             }}
           />
         ) : selected ? (
-          <ChatView key={selected} api={api} conversationId={selected} defaultMode={defaultMode} onActivity={() => void refresh()} />
+          <ChatView key={selected} api={api} conversationId={selected} defaultMode={defaultMode} defaultModel={defaultModel} onActivity={() => void refresh()} />
         ) : (
           <div className="grid h-full place-items-center">
             <button type="button" className="btn-primary" onClick={() => void newConversation()}>
