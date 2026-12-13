@@ -54,6 +54,7 @@ pub fn run() {
             updates::app_version,
             desktop::get_desktop_prefs,
             desktop::set_desktop_prefs,
+            desktop::set_app_icon,
         ])
         .build(tauri::generate_context!())
         .expect("no pude construir la app")

@@ -88,7 +88,23 @@ yarbis service uninstall
   - macOS: `/Applications/Yarbis.app/Contents/Resources/engine/bin/python3 -m yarbis`.
   - Linux (`.deb`): `/usr/lib/Yarbis/engine/bin/python3 -m yarbis`. El AppImage no expone la CLI: para el servicio usa el `.deb` o instala el motor con `uv tool install ./engine`.
 
-## 11. CLI
+## 11. Apariencia e icono
+
+En **Ajustes → Apariencia** eliges:
+- tema (6, en claro u oscuro);
+- color de acento, tipo y tamaño de letra, densidad y ancho del chat;
+- nombre y avatar del asistente;
+- **el icono de la app**: Orbe, Orbe con tu acento, Oscuro, Claro, tu Avatar o una imagen propia.
+
+Los cambios se ven al momento y se aplican al pulsar *Guardar*.
+
+El icono cambia en la ventana, la barra de tareas, la bandeja y la app del celular. No cambian:
+- los accesos directos que creó el instalador;
+- el Dock de macOS.
+
+En el celular, el icono nuevo puede tardar en aparecer; si quieres verlo ya, reinstala la app.
+
+## 12. CLI
 | Comando | Para qué |
 |---|---|
 | `yarbis chat` | Conversar en el terminal |
@@ -100,7 +116,7 @@ yarbis service uninstall
 | `yarbis mcp-serve` | Servidor MCP por stdio |
 | `yarbis service …` | Servicio de usuario |
 
-## 12. Problemas frecuentes
+## 13. Problemas frecuentes
 - **"No hay proveedor" o no responde**: revisa Ajustes → Modelo y ejecuta `yarbis doctor`. Con Ollama, comprueba que está abierto y que el modelo está descargado.
 - **El modelo no usa herramientas**: elige un modelo con *tool calling*. El catálogo de Ajustes lo indica.
 - **El navegador no arranca**: hace falta Edge o Chrome instalado.

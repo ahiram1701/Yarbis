@@ -159,6 +159,9 @@ class AppearanceSettings(BaseModel):
     density: Literal["comfortable", "compact"] = "comfortable"
     chat_width: Literal["narrow", "normal", "wide"] = "normal"
     assistant_name: str = Field(default="Yarbis", min_length=1, max_length=40)
+    app_icon: Literal["orb", "accent", "dark", "light", "avatar", "custom"] = Field(
+        default="orb", description="Icono de la app (el PNG lo dibuja la interfaz y se guarda aparte)"
+    )
     assistant_avatar: str = Field(
         default="",
         max_length=MAX_AVATAR_CHARS,

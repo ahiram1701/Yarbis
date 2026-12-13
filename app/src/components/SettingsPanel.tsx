@@ -2,7 +2,8 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type Mode, type ProviderSettings, type Settings, type SettingsView } from "../api/types";
-import { applyAppearance } from "../lib/appearance";
+import { iconKey, renderAppIcon } from "../lib/app-icon";
+import { applyAppearance, type Appearance } from "../lib/appearance";
 import { isDesktop } from "../lib/desktop";
 import { AppearanceSection } from "./AppearanceSection";
 import { DesktopSection, ensureStartsWithSystem } from "./DesktopSection";
@@ -44,6 +45,11 @@ export function SettingsPanel({
 }) {
   const [view, setView] = useState<SettingsView | null>(null);
   const [saved, setSaved] = useState<string>("");
+  const [customIcon, setCustomIcon] = useState<string | null>(null);
+  const [iconVersion, setIconVersion] = useState<number | null>(null);
+  useEffect(() => {
+    api.appIconStatus().then((s) => setIconVersion(s.version ?? null)).catch(() => {});
+  }, [api]);
   const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<string | null>(null);
   const [section, setSection] = useState<SettingsSectionId>(initialSection);
@@ -78,8 +84,9 @@ export function SettingsPanel({
   );
 
   const dirty = useMemo(
-    () => !!view && (JSON.stringify(view.settings) !== saved || Object.values(secretDrafts).some(Boolean)),
-    [view, saved, secretDrafts],
+    () =>
+      !!view && (JSON.stringify(view.settings) !== saved || Object.values(secretDrafts).some(Boolean) || customIcon !== null),
+    [view, saved, secretDrafts, customIcon],
   );
 
   if (!view) return <div className="p-6 text-muted">{status ?? "Cargando…"}</div>;
@@ -96,9 +103,26 @@ export function SettingsPanel({
       providers: settings.providers.map((p) => (p.id === providerId ? { ...p, default_model: model } : p)),
     });
 
+  /** Sube (o quita) el icono de la app si lo que lo determina cambio. */
+  const saveIcon = async () => {
+    const look = settings.appearance as Appearance;
+    const before = saved ? ((JSON.parse(saved) as Settings).appearance as Appearance) : null;
+    const changed = customIcon !== null || !before || iconKey(before) !== iconKey(look) || (look.app_icon !== "orb" && iconVersion === null);
+    if (!changed) return;
+    if (look.app_icon === "orb") {
+      if (iconVersion !== null) setIconVersion((await api.removeAppIcon()).version ?? null);
+      return;
+    }
+    if (look.app_icon === "custom" && !customIcon) return; // se queda la ya subida
+    const status = await api.putAppIcon(await renderAppIcon(look, customIcon));
+    setIconVersion(status.version ?? null);
+    setCustomIcon(null);
+  };
+
   const save = async () => {
     try {
       setView(await api.putSettings(settings));
+      await saveIcon();
       for (const [name, value] of Object.entries(secretDrafts)) if (value) await api.putSecret(name, value);
       setSecretDrafts({});
       const fresh = await api.getSettings();
@@ -195,6 +219,9 @@ export function SettingsPanel({
 
             {section === "appearance" && (
               <AppearanceSection
+                customIcon={customIcon}
+                onCustomIcon={setCustomIcon}
+                currentIconUrl={iconVersion !== null ? api.appIconUrl(512, iconVersion) : null}
                 value={settings.appearance}
                 onChange={(appearance) => {
                   update({ appearance });

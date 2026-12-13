@@ -13,11 +13,12 @@ from urllib.parse import urlencode
 
 from fastapi import FastAPI, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from yarbis import __version__
+from yarbis import __version__, app_icon
 from yarbis.api.schemas import (
+    AppIconStatus,
     ConversationCreate,
     ConversationDetail,
     ConversationPatch,
@@ -733,6 +734,54 @@ def create_app(
     @app.get("/api/_schema/event", include_in_schema=True, response_model=Event)
     async def _event_schema() -> None:  # pragma: no cover - solo para el esquema
         raise HTTPException(404)
+
+    # ------------------------------------------------------------ icono de la app
+
+    def icon_status() -> AppIconStatus:
+        version = app_icon.icon_version(runtime.home)
+        return AppIconStatus(custom=version is not None, version=version)
+
+    @app.get("/api/appearance/icon")
+    async def get_app_icon() -> AppIconStatus:
+        return icon_status()
+
+    @app.put("/api/appearance/icon")
+    async def put_app_icon(file: UploadFile) -> AppIconStatus:
+        """PNG cuadrado ya dibujado por la interfaz (orbe con tu acento, avatar o imagen propia)."""
+        data = await file.read(app_icon.MAX_BYTES + 1)
+        try:
+            await asyncio.to_thread(app_icon.save_icon, runtime.home, data)
+        except app_icon.IconError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        runtime.events.publish("settings.updated")
+        return icon_status()
+
+    @app.delete("/api/appearance/icon")
+    async def delete_app_icon() -> AppIconStatus:
+        await asyncio.to_thread(app_icon.remove_icon, runtime.home)
+        runtime.events.publish("settings.updated")
+        return icon_status()
+
+    # Publicos como el resto de la interfaz: el navegador los pide sin token.
+    @app.get("/manifest.json", include_in_schema=False)
+    async def web_manifest() -> JSONResponse:
+        look = runtime.settings.appearance
+        body = app_icon.manifest(
+            name=look.assistant_name,
+            accent=look.accent or "#c96442",
+            background="#1f1e1b" if look.theme == "dark" else "#f8f7f4",
+            version=app_icon.icon_version(runtime.home),
+        )
+        return JSONResponse(
+            body, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"}
+        )
+
+    @app.get("/app-icon-{size}.png", include_in_schema=False)
+    async def app_icon_png(size: int) -> FileResponse:
+        path = app_icon.icon_path(runtime.home, size)
+        if size not in app_icon.SIZES or not path.exists():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     if ui_dir is not None:
         app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")

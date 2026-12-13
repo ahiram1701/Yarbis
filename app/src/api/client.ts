@@ -1,6 +1,7 @@
 import type { EngineConnection } from "./connection";
 import { parseSse } from "./sse";
 import {
+  type AppIconStatus,
   TERMINAL_EVENTS,
   type ConversationCreate,
   type ConversationDetail,
@@ -192,6 +193,24 @@ export class ApiClient {
   remoteStatus = () => this.request<RemoteStatus>("GET", "/api/remote");
   remoteNewToken = () => this.request<RemoteStatus>("POST", "/api/remote/token");
   remoteRevoke = () => this.request<void>("DELETE", "/api/remote/token");
+  appIconStatus = () => this.request<AppIconStatus>("GET", "/api/appearance/icon");
+  removeAppIcon = () => this.request<AppIconStatus>("DELETE", "/api/appearance/icon");
+  async putAppIcon(png: Blob): Promise<AppIconStatus> {
+    const form = new FormData();
+    form.append("file", png, "app-icon.png");
+    const response = await this.fetchImpl(`${this.conn.baseUrl}/api/appearance/icon`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${this.conn.token}` },
+      body: form,
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { detail?: unknown };
+      throw new ApiError(response.status, typeof payload.detail === "string" ? payload.detail : response.statusText);
+    }
+    return (await response.json()) as AppIconStatus;
+  }
+  /** URL publica del icono propio (la usan el manifest, el favicon y la app de escritorio). */
+  appIconUrl = (size: 192 | 512, version: number) => `${this.conn.baseUrl}/app-icon-${size}.png?v=${version}`;
   serviceStatus = () => this.request<{ installed: boolean }>("GET", "/api/service");
   removeService = () => this.request<{ installed: boolean }>("DELETE", "/api/service");
   remoteRetry = () => this.request<RemoteStatus>("POST", "/api/remote/retry");

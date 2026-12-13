@@ -1,35 +1,14 @@
 import { Check, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Settings } from "../api/types";
 import { ACCENT_SWATCHES, DEFAULT_APPEARANCE, PRESETS, type Appearance } from "../lib/appearance";
+import { APP_ICON_CHOICES, ICON_PX, orbPreview, renderAppIcon } from "../lib/app-icon";
+import { shrinkImage } from "../lib/images";
 import { Avatar } from "./Avatar";
 
 type AppearanceValue = Settings["appearance"];
 const EMOJIS = ["🤖", "🦊", "🐙", "🦉", "🐱", "🌟", "🧠", "⚡", "🌿", "🚀"];
 const AVATAR_PX = 128;
-
-/** Reduce una imagen a 128×128 (recorte centrado) y la devuelve como data:image/webp. */
-async function shrinkImage(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("No pude leer la imagen"));
-      img.src = url;
-    });
-    const side = Math.min(image.naturalWidth, image.naturalHeight);
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = AVATAR_PX;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Sin canvas");
-    ctx.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, AVATAR_PX, AVATAR_PX);
-    const webp = canvas.toDataURL("image/webp", 0.85);
-    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 function Choice<T extends string>({
   label,
@@ -67,8 +46,54 @@ function Choice<T extends string>({
  * Apariencia. Los cambios se ven al momento (vista previa); se quedan al pulsar
  * Guardar y se deshacen si cierras Ajustes sin guardar (ver SettingsPanel).
  */
-export function AppearanceSection({ value, onChange }: { value: AppearanceValue; onChange: (v: AppearanceValue) => void }) {
+/** Vista previa del icono de la app: grande y a tamaño de bandeja. */
+function IconPreview({ look, custom, currentUrl }: { look: Appearance; custom: string | null; currentUrl: string | null }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const choice = look.app_icon;
+  useEffect(() => {
+    if (choice !== "avatar" && choice !== "custom") return setSrc(orbPreview(choice, look, 96));
+    if (choice === "custom" && !custom) return setSrc(currentUrl);
+    let url: string | null = null;
+    let alive = true;
+    renderAppIcon(look, custom)
+      .then((blob) => {
+        url = URL.createObjectURL(blob);
+        if (alive) setSrc(url);
+      })
+      .catch(() => alive && setSrc(null));
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [look, choice, custom, currentUrl]);
+  if (!src) return <span className="grid size-24 place-items-center rounded-2xl border border-dashed border-border text-xs text-muted">Sin imagen</span>;
+  const small = choice !== "avatar" && choice !== "custom" ? orbPreview(choice, look, 32) : src;
+  return (
+    <div className="flex items-end gap-3" data-testid="app-icon-preview">
+      <img src={src} alt="Vista previa del icono" className="size-24" />
+      <img src={small} alt="" aria-hidden className="size-8" />
+      <img src={choice !== "avatar" && choice !== "custom" ? orbPreview(choice, look, 16) : src} alt="" aria-hidden className="size-4" />
+    </div>
+  );
+}
+
+export function AppearanceSection({
+  value,
+  onChange,
+  customIcon = null,
+  onCustomIcon,
+  currentIconUrl = null,
+}: {
+  value: AppearanceValue;
+  onChange: (v: AppearanceValue) => void;
+  /** Imagen propia elegida y aun sin guardar. */
+  customIcon?: string | null;
+  onCustomIcon?: (dataUrl: string) => void;
+  /** Icono propio ya guardado en el motor (para la vista previa). */
+  currentIconUrl?: string | null;
+}) {
   const file = useRef<HTMLInputElement>(null);
+  const iconFile = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Appearance>) => onChange({ ...value, ...patch } as AppearanceValue);
   const accent = value.accent ?? PRESETS.find((p) => p.id === value.preset)?.light.accent ?? "#c96442";
@@ -76,7 +101,7 @@ export function AppearanceSection({ value, onChange }: { value: AppearanceValue;
   const upload = async (picked: File | undefined) => {
     if (!picked) return;
     try {
-      set({ assistant_avatar: await shrinkImage(picked) });
+      set({ assistant_avatar: await shrinkImage(picked, AVATAR_PX) });
       setError(null);
     } catch (e) {
       setError(String(e instanceof Error ? e.message : e));
@@ -240,6 +265,58 @@ export function AppearanceSection({ value, onChange }: { value: AppearanceValue;
           </div>
           {error && <span className="text-sm text-danger">{error}</span>}
         </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="section-title">Icono de la app</h2>
+        <div className="flex flex-wrap items-start gap-4">
+          <IconPreview look={value as Appearance} custom={customIcon} currentUrl={currentIconUrl} />
+          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Icono de la app">
+            {APP_ICON_CHOICES.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={value.app_icon === o.value}
+                className={`rounded-md px-3 py-1 text-sm ${value.app_icon === o.value ? "bg-accent text-on-accent" : "border border-border hover:bg-hover"}`}
+                onClick={() => (o.value === "custom" && !customIcon && !currentIconUrl ? iconFile.current?.click() : set({ app_icon: o.value }))}
+              >
+                {o.label}
+              </button>
+            ))}
+            {value.app_icon === "custom" && (
+              <button type="button" className="btn flex items-center gap-1 text-xs" onClick={() => iconFile.current?.click()}>
+                <Upload className="size-4" /> Cambiar imagen
+              </button>
+            )}
+            <input
+              ref={iconFile}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="Imagen del icono"
+              className="hidden"
+              onChange={async (e) => {
+                const picked = e.target.files?.[0];
+                e.target.value = "";
+                if (!picked) return;
+                try {
+                  onCustomIcon?.(await shrinkImage(picked, ICON_PX, "image/png"));
+                  set({ app_icon: "custom" });
+                  setError(null);
+                } catch (err) {
+                  setError(String(err instanceof Error ? err.message : err));
+                }
+              }}
+            />
+          </div>
+        </div>
+        <p className="text-xs text-muted">
+          Cambia la ventana, la barra de tareas, la bandeja y la app del celular. Los accesos directos del instalador y el
+          Dock de macOS conservan el orbe; en el celular puede tardar en actualizarse (o reinstala la app).
+        </p>
+      </section>
+
+      <section>
         <button type="button" className="text-sm text-muted hover:underline" onClick={() => onChange({ ...DEFAULT_APPEARANCE } as AppearanceValue)}>
           Restablecer la apariencia
         </button>

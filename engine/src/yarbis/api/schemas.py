@@ -145,6 +145,11 @@ class ServiceStatus(BaseModel):
     installed: bool
 
 
+class AppIconStatus(BaseModel):
+    custom: bool
+    version: int | None = None
+
+
 class PairingCode(BaseModel):
     code: str
     expires_in: int

@@ -105,3 +105,5 @@ export const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: "auto", label: "Auto", hint: "Solo pregunta acciones externas o criticas" },
   { value: "proactive", label: "Proactivo", hint: "Lee y avisa; lo demas queda aparcado" },
 ];
+
+export type AppIconStatus = S["AppIconStatus"];

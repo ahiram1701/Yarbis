@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Version para 16-32 px: sin segmentos, trazos gruesos. -->
+  <rect x="0" y="0" width="1024" height="1024" rx="230" fill="#c96442"/>
+  <circle cx="512" cy="512" r="330" fill="none" stroke="#ffffff" stroke-width="100"/>
+  <circle cx="512" cy="512" r="150" fill="#ffffff"/>
+</svg>

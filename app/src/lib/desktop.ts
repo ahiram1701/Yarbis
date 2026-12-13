@@ -24,3 +24,9 @@ export async function onTrayNewConversation(handler: () => void): Promise<() => 
   const { listen } = await import("@tauri-apps/api/event");
   return listen("tray-new-conversation", handler);
 }
+
+/** Icono de la ventana, la barra de tareas y la bandeja (PNG). `null` = el del instalador. */
+export async function setAppIcon(png: Uint8Array | null): Promise<void> {
+  if (!isDesktop()) return;
+  await invoke<void>("set_app_icon", { png: png ? Array.from(png) : null });
+}

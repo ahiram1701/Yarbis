@@ -19,6 +19,7 @@ export interface Appearance {
   chat_width: "narrow" | "normal" | "wide";
   assistant_name: string;
   assistant_avatar: string;
+  app_icon: "orb" | "accent" | "dark" | "light" | "avatar" | "custom";
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -31,6 +32,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   chat_width: "normal",
   assistant_name: "Yarbis",
   assistant_avatar: "",
+  app_icon: "orb",
 };
 
 type Palette = Record<"bg" | "sidebar" | "panel" | "hover" | "border" | "code" | "user" | "fg" | "muted" | "accent", string>;
@@ -122,6 +124,12 @@ export function isDark(theme: Theme, prefersDark: boolean): boolean {
 
 export function normalize(value: Partial<Appearance> | null | undefined): Appearance {
   return { ...DEFAULT_APPEARANCE, ...(value ?? {}) };
+}
+
+/** Acento efectivo (el propio o el del tema, en claro). */
+export function resolvedAccent(value: Appearance): string {
+  const preset = PRESETS.find((p) => p.id === value.preset) ?? PRESETS[0]!;
+  return value.accent && value.preset !== "alto-contraste" ? value.accent : preset.light.accent;
 }
 
 /** Variables CSS que resultan de una apariencia (puro: se puede probar sin navegador). */
