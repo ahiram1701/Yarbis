@@ -10,3 +10,10 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+// PWA (movil por HTTPS): service worker para poder instalarla. Nunca en la app de escritorio.
+if ("serviceWorker" in navigator && window.isSecureContext && location.protocol === "https:" && !("__TAURI_INTERNALS__" in window)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((error: unknown) => console.warn("Sin service worker", error));
+  });
+}

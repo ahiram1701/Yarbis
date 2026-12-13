@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -125,9 +125,13 @@ class LegacyImportRequest(BaseModel):
 
 class RemoteStatus(BaseModel):
     enabled: bool
+    mode: Literal["tailscale", "ip"] = "ip"
     host: str
     port: int
+    https_port: int = 8444
     active: bool
+    url: str | None = None
+    error: str | None = None
     ui_available: bool
     pairing_url: str | None
     addresses: list[str]

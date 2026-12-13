@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -167,6 +169,15 @@ class Store:
     def __init__(self, engine: AsyncEngine) -> None:
         self.engine = engine
         self._session = async_sessionmaker(engine, expire_on_commit=False)
+        # Aviso de cambios (lo conecta el runtime al bus de eventos): tipo + ids.
+        self.on_change: Callable[..., None] | None = None
+
+    def _changed(self, type_: str, **ids: Any) -> None:
+        if self.on_change is not None:
+            try:
+                self.on_change(type_, **ids)
+            except Exception:  # un oyente roto nunca rompe la escritura
+                logging.getLogger(__name__).exception("Fallo el aviso de cambio %s", type_)
 
     async def close(self) -> None:
         await self.engine.dispose()
@@ -179,6 +190,7 @@ class Store:
         row = ConversationRow(id=uuid.uuid4().hex, title=title[:200], settings_json=json.dumps(settings))
         async with self._session.begin() as session:
             session.add(row)
+        self._changed("conversation.created", conversation_id=row.id)
         return _info(row)
 
     async def get_conversation(self, conversation_id: str) -> ConversationInfo | None:
@@ -215,7 +227,9 @@ class Store:
                 merged = json.loads(row.settings_json or "{}") | settings
                 row.settings_json = json.dumps(merged)
             row.updated_at = utcnow()
-            return _info(row)
+            info = _info(row)
+        self._changed("conversation.updated", conversation_id=conversation_id)
+        return info
 
     async def delete_conversation(self, conversation_id: str) -> bool:
         async with self._session.begin() as session:
@@ -223,7 +237,10 @@ class Store:
             result = await session.execute(
                 delete(ConversationRow).where(ConversationRow.id == conversation_id)
             )
-            return bool(result.rowcount)  # type: ignore[attr-defined]
+            deleted = bool(result.rowcount)  # type: ignore[attr-defined]
+        if deleted:
+            self._changed("conversation.deleted", conversation_id=conversation_id)
+        return deleted
 
     # ---------------------------------------------------------------- mensajes
 
@@ -260,6 +277,7 @@ class Store:
                 .where(ConversationRow.id == conversation_id)
                 .values(updated_at=utcnow())
             )
+        self._changed("message.created", conversation_id=conversation_id, run_id=run_id)
 
     # ----------------------------------------------------------------- ajustes
 
@@ -301,7 +319,9 @@ class Store:
             )
             session.add(row)
             await session.flush()
-            return NotificationInfo.model_validate(row, from_attributes=True)
+            info = NotificationInfo.model_validate(row, from_attributes=True)
+        self._changed("notification.created", notification_id=info.id, conversation_id=conversation_id)
+        return info
 
     async def list_notifications(self, limit: int = 50) -> list[NotificationInfo]:
         async with self._session() as session:
@@ -316,6 +336,7 @@ class Store:
             if ids is not None:
                 query = query.where(NotificationRow.id.in_(ids))
             await session.execute(query)
+        self._changed("notification.read")
 
     # -------------------------------------------------------------- artefactos
 

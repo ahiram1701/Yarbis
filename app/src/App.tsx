@@ -1,7 +1,7 @@
 import { Menu } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient } from "./api/client";
-import { resolveConnection, type EngineConnection } from "./api/connection";
+import { forgetConnection, isPaired, resolveConnection, type EngineConnection } from "./api/connection";
 import type { ConversationInfo, Mode, ProjectInfo } from "./api/types";
 import { ChatView } from "./components/ChatView";
 import { ProjectPanel } from "./components/ProjectPanel";
@@ -18,9 +18,26 @@ export function App({ connection }: { connection?: EngineConnection }) {
     resolveConnection().then(setConn).catch((e: unknown) => setFatal(String(e instanceof Error ? e.message : e)));
   }, [conn]);
 
+  useEffect(() => {
+    if (!conn) return;
+    // Movil: si se revoca el token, olvidar el emparejado y pedir escanear de nuevo.
+    return api(conn).onEngineEvent((event) => {
+      if (event.type !== "unauthorized" || !isPaired()) return;
+      forgetConnection();
+      setFatal("Se revoco el acceso de este dispositivo. En Yarbis (escritorio) ve a Ajustes → Movil y escanea el QR de nuevo.");
+    });
+  }, [conn]);
+
   if (fatal) return <div className="grid h-full place-items-center p-8 text-danger">{fatal}</div>;
   if (!conn) return <div className="grid h-full place-items-center text-muted">Arrancando el motor…</div>;
-  return <Workspace api={new ApiClient(conn)} />;
+  return <Workspace api={api(conn)} />;
+}
+
+const clients = new WeakMap<EngineConnection, ApiClient>();
+function api(conn: EngineConnection): ApiClient {
+  let client = clients.get(conn);
+  if (!client) clients.set(conn, (client = new ApiClient(conn)));
+  return client;
 }
 
 function Workspace({ api: initialApi }: { api: ApiClient }) {
@@ -66,6 +83,34 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     void refresh().then((list) => setSelected((current) => current ?? list[0]?.id ?? null));
     loadDefaults();
   }, [refresh, loadDefaults]);
+
+  // Lo que hagan el movil u otra ventana aparece aqui sin recargar.
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void refresh(), 150);
+    };
+    const off = api.onEngineEvent((event) => {
+      if (event.type === "conversation.deleted" && event.conversation_id === selectedRef.current) {
+        void refresh().then((list) => setSelected(list[0]?.id ?? null));
+      } else if (
+        event.type.startsWith("conversation.") ||
+        event.type === "message.created" ||
+        event.type === "run.finished" ||
+        event.type === "resync"
+      ) {
+        soon();
+      }
+      if (event.type === "settings.updated" || event.type === "resync") loadDefaults();
+    });
+    return () => {
+      clearTimeout(timer);
+      off();
+    };
+  }, [api, refresh, loadDefaults]);
 
   const newConversation = async () => {
     const created = await api.createConversation(project ? { project_id: project } : {});

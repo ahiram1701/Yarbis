@@ -6,6 +6,7 @@ import {
   type ConversationDetail,
   type ConversationInfo,
   type ConversationPatch,
+  type EngineEvent,
   type FileChange,
   type Health,
   type ArtifactDetail,
@@ -44,6 +45,66 @@ export class ApiClient {
     private readonly fetchImpl: typeof fetch = (...args) => fetch(...args),
   ) {}
 
+  private readonly listeners = new Set<(event: EngineEvent) => void>();
+  private eventsAbort: AbortController | null = null;
+
+  /**
+   * Avisos en vivo del motor (lo que haga el movil u otra ventana). Una sola conexion
+   * compartida; se reconecta sola y, tras un corte, emite `resync` para recargar.
+   */
+  onEngineEvent(listener: (event: EngineEvent) => void): () => void {
+    this.listeners.add(listener);
+    if (!this.eventsAbort) void this.streamEvents();
+    return () => {
+      this.listeners.delete(listener);
+      if (!this.listeners.size) {
+        this.eventsAbort?.abort();
+        this.eventsAbort = null;
+      }
+    };
+  }
+
+  private emit(event: EngineEvent) {
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(event);
+      } catch (error) {
+        console.error("oyente de eventos", error);
+      }
+    }
+  }
+
+  private async streamEvents() {
+    const controller = new AbortController();
+    this.eventsAbort = controller;
+    const { signal } = controller;
+    let attempt = 0;
+    let connectedBefore = false;
+    while (!signal.aborted) {
+      try {
+        const response = await this.fetchImpl(`${this.conn.baseUrl}/api/events`, {
+          headers: { Authorization: `Bearer ${this.conn.token}` },
+          signal,
+        });
+        if (!response.ok || !response.body) throw new ApiError(response.status, "Sin canal de eventos");
+        for await (const message of parseSse(response.body)) {
+          if (message.event === "ready") {
+            if (connectedBefore) this.emit({ type: "resync" });
+            connectedBefore = true;
+            attempt = 0;
+            continue;
+          }
+          this.emit(JSON.parse(message.data) as EngineEvent);
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) this.emit({ type: "unauthorized" });
+      }
+      await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** attempt, 10_000)));
+      attempt++;
+    }
+  }
+
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const response = await this.fetchImpl(`${this.conn.baseUrl}${path}`, {
       method,
@@ -61,6 +122,7 @@ export class ApiClient {
       } catch {
         /* cuerpo no JSON */
       }
+      if (response.status === 401) this.emit({ type: "unauthorized" });
       throw new ApiError(response.status, detail);
     }
     if (response.status === 204) return undefined as T;
@@ -127,6 +189,7 @@ export class ApiClient {
   remoteStatus = () => this.request<RemoteStatus>("GET", "/api/remote");
   remoteNewToken = () => this.request<RemoteStatus>("POST", "/api/remote/token");
   remoteRevoke = () => this.request<void>("DELETE", "/api/remote/token");
+  remoteRetry = () => this.request<RemoteStatus>("POST", "/api/remote/retry");
   listArtifacts = (conversationId: string) =>
     this.request<ArtifactInfo[]>("GET", `/api/conversations/${conversationId}/artifacts`);
   getArtifact = (id: string, version?: number) =>

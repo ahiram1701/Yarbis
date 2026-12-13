@@ -23,6 +23,23 @@
         }
       }
     },
+    "/api/events": {
+      "get": {
+        "summary": "Engine Events",
+        "description": "Cambios de cualquier cliente (conversaciones, ejecuciones, avisos), en vivo.",
+        "operationId": "engine_events_api_events_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tools": {
       "get": {
         "summary": "Tools",
@@ -890,6 +907,25 @@
       "get": {
         "summary": "Remote Status",
         "operationId": "remote_status_api_remote_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote/retry": {
+      "post": {
+        "summary": "Remote Retry",
+        "description": "Reintenta publicar por Tailscale (p. ej. tras activar HTTPS en la tailnet).",
+        "operationId": "remote_retry_api_remote_retry_post",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3754,10 +3790,19 @@
             "title": "Enabled",
             "default": false
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "tailscale",
+              "ip"
+            ],
+            "title": "Mode",
+            "default": "tailscale"
+          },
           "host": {
             "type": "string",
             "title": "Host",
-            "description": "IP propia en la que escuchar, p. ej. 100.x de Tailscale",
+            "description": "Modo ip: IP propia en la que escuchar",
             "default": ""
           },
           "port": {
@@ -3765,18 +3810,36 @@
             "maximum": 65535.0,
             "minimum": 1024.0,
             "title": "Port",
+            "description": "Modo ip: puerto",
             "default": 8766
+          },
+          "https_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Https Port",
+            "description": "Modo tailscale: puerto HTTPS",
+            "default": 8444
           }
         },
         "type": "object",
         "title": "RemoteSettings",
-        "description": "Acceso desde el movil: el motor escucha tambien en esta IP (LAN o Tailscale)."
+        "description": "Acceso desde el movil.\n\n- `tailscale`: HTTPS con certificado valido via `tailscale serve`, solo dentro de tu\n  tailnet; el motor sigue escuchando solo en 127.0.0.1 (recomendado, instalable como app).\n- `ip`: el motor escucha tambien en una IP propia (LAN o 100.x de Tailscale), por HTTP."
       },
       "RemoteStatus": {
         "properties": {
           "enabled": {
             "type": "boolean",
             "title": "Enabled"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "tailscale",
+              "ip"
+            ],
+            "title": "Mode",
+            "default": "ip"
           },
           "host": {
             "type": "string",
@@ -3786,9 +3849,36 @@
             "type": "integer",
             "title": "Port"
           },
+          "https_port": {
+            "type": "integer",
+            "title": "Https Port",
+            "default": 8444
+          },
           "active": {
             "type": "boolean",
             "title": "Active"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
           },
           "ui_available": {
             "type": "boolean",

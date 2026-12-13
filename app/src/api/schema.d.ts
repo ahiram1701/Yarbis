@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Engine Events
+         * @description Cambios de cualquier cliente (conversaciones, ejecuciones, avisos), en vivo.
+         */
+        get: operations["engine_events_api_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tools": {
         parameters: {
             query?: never;
@@ -344,6 +364,26 @@ export interface paths {
         get: operations["remote_status_api_remote_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remote Retry
+         * @description Reintenta publicar por Tailscale (p. ej. tras activar HTTPS en la tailnet).
+         */
+        post: operations["remote_retry_api_remote_retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1588,7 +1628,11 @@ export interface components {
         };
         /**
          * RemoteSettings
-         * @description Acceso desde el movil: el motor escucha tambien en esta IP (LAN o Tailscale).
+         * @description Acceso desde el movil.
+         *
+         *     - `tailscale`: HTTPS con certificado valido via `tailscale serve`, solo dentro de tu
+         *       tailnet; el motor sigue escuchando solo en 127.0.0.1 (recomendado, instalable como app).
+         *     - `ip`: el motor escucha tambien en una IP propia (LAN o 100.x de Tailscale), por HTTP.
          */
         RemoteSettings: {
             /**
@@ -1597,27 +1641,55 @@ export interface components {
              */
             enabled: boolean;
             /**
+             * Mode
+             * @default tailscale
+             * @enum {string}
+             */
+            mode: "tailscale" | "ip";
+            /**
              * Host
-             * @description IP propia en la que escuchar, p. ej. 100.x de Tailscale
+             * @description Modo ip: IP propia en la que escuchar
              * @default
              */
             host: string;
             /**
              * Port
+             * @description Modo ip: puerto
              * @default 8766
              */
             port: number;
+            /**
+             * Https Port
+             * @description Modo tailscale: puerto HTTPS
+             * @default 8444
+             */
+            https_port: number;
         };
         /** RemoteStatus */
         RemoteStatus: {
             /** Enabled */
             enabled: boolean;
+            /**
+             * Mode
+             * @default ip
+             * @enum {string}
+             */
+            mode: "tailscale" | "ip";
             /** Host */
             host: string;
             /** Port */
             port: number;
+            /**
+             * Https Port
+             * @default 8444
+             */
+            https_port: number;
             /** Active */
             active: boolean;
+            /** Url */
+            url?: string | null;
+            /** Error */
+            error?: string | null;
             /** Ui Available */
             ui_available: boolean;
             /** Pairing Url */
@@ -2032,6 +2104,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    engine_events_api_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
@@ -2727,6 +2819,26 @@ export interface operations {
         };
     };
     remote_status_api_remote_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteStatus"];
+                };
+            };
+        };
+    };
+    remote_retry_api_remote_retry_post: {
         parameters: {
             query?: never;
             header?: never;

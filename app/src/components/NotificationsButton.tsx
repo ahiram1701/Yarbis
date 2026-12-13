@@ -15,9 +15,15 @@ export function NotificationsButton({ api, onOpen }: { api: ApiClient; onOpen: (
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
-  }, [load]);
+    const off = api.onEngineEvent((event) => {
+      if (event.type.startsWith("notification.") || event.type === "resync") load();
+    });
+    const timer = setInterval(load, 60_000); // respaldo si el canal de eventos cae
+    return () => {
+      off();
+      clearInterval(timer);
+    };
+  }, [api, load]);
 
   useEffect(() => {
     if (!open) return;

@@ -46,6 +46,7 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       follow.current?.abort();
       const controller = new AbortController();
       follow.current = controller;
+      followed.current.add(runId);
       dispatch({ type: "running", runId });
       setChanges(null);
       api
@@ -60,6 +61,14 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     },
     [api],
   );
+
+  // Recargar desde el motor: al abrir la conversacion o cuando otro dispositivo
+  // (el movil, otra ventana) escribe en ella.
+  const [reloadKey, setReloadKey] = useState(0);
+  const runIdRef = useRef<string | null>(null);
+  runIdRef.current = state.runId;
+  const sending = useRef(false);
+  const followed = useRef(new Set<string>()); // ejecuciones que ya sigue esta ventana
 
   useEffect(() => {
     follow.current?.abort();
@@ -86,19 +95,40 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       cancelled = true;
       follow.current?.abort();
     };
-  }, [api, conversationId, followRun]);
+  }, [api, conversationId, followRun, reloadKey]);
+
+  useEffect(() => {
+    if (!conversationId) return;
+    return api.onEngineEvent((event) => {
+      if (event.type === "resync") {
+        if (!runIdRef.current && !sending.current) setReloadKey((k) => k + 1);
+        return;
+      }
+      if (event.conversation_id !== conversationId) return;
+      if (event.type === "conversation.updated") {
+        api.getConversation(conversationId).then((d) => setConversation(d.conversation)).catch(() => {});
+      } else if (event.type === "run.started" || event.type === "run.finished") {
+        // Una ejecucion que no lanzo esta ventana: engancharse (o mostrar su resultado).
+        if (sending.current || (event.run_id && followed.current.has(event.run_id))) return;
+        setReloadKey((k) => k + 1);
+      }
+    });
+  }, [api, conversationId]);
 
   const send = useCallback(
     async (text: string, attachments: { id: string; view: UserAttachment }[] = []) => {
       if (!conversationId) return;
       setError(null);
       dispatch({ type: "user", text, attachments: attachments.map((a) => a.view) });
+      sending.current = true;
       try {
         const { run_id } = await api.sendMessage(conversationId, text, attachments.map((a) => a.id));
         followRun(run_id);
         activity.current?.();
       } catch (e) {
         setError(String(e));
+      } finally {
+        sending.current = false;
       }
     },
     [api, conversationId, followRun],

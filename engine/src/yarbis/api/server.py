@@ -16,6 +16,7 @@ from yarbis.api.security import DEFAULT_ORIGINS, new_token
 from yarbis.providers.fake import FakeProvider, demo_script
 from yarbis.remote import is_local_address
 from yarbis.runtime import Overrides, Runtime
+from yarbis.secrets import MemorySecretStore
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +53,10 @@ async def serve(
     if fake_provider:
         overrides.provider = FakeProvider(demo_script, delay=0.02)
         overrides.model = "fake"
-    runtime = await Runtime.create(home, overrides=overrides)
+    # Desarrollo/e2e (--fake-provider): secretos en memoria. Con el llavero del sistema
+    # compartirian claves y token movil con el Yarbis instalado (y un test los borraria).
+    secrets = MemorySecretStore() if fake_provider else None
+    runtime = await Runtime.create(home, overrides=overrides, secrets=secrets)
     await runtime.start_background()
     token = token or new_token()
     ui = resolve_ui_dir(ui_dir)
@@ -62,8 +66,9 @@ async def serve(
     sock = bind_socket(port)
     actual_port = sock.getsockname()[1]
     sockets = [sock]
+    runtime.local_port = actual_port
     remote = runtime.settings.remote
-    if remote.enabled and remote.host:
+    if remote.enabled and remote.mode == "ip" and remote.host:
         # Solo en una IP propia (LAN/Tailscale), nunca 0.0.0.0; exige el token de dispositivo.
         if not is_local_address(remote.host):
             log.warning("Acceso remoto: %s no es una IP de este equipo", remote.host)
@@ -79,6 +84,7 @@ async def serve(
         # Primera linea de stdout: la lee la app Tauri (ADR 0002).
         sys.stdout.write(json.dumps({"port": actual_port, "token": token}) + "\n")
         sys.stdout.flush()
+    await runtime.apply_remote()  # modo tailscale: https://<equipo>.ts.net sin abrir puertos
     try:
         await server.serve(sockets=sockets)
     finally:

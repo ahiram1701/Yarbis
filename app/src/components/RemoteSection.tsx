@@ -3,7 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { RemoteStatus, Settings } from "../api/types";
 
-/** Acceso desde el movil: IP en la que escuchar (LAN o Tailscale) y QR de emparejado. */
+/**
+ * Acceso desde el movil.
+ * - Tailscale (recomendado): HTTPS con certificado valido, solo dentro de tu tailnet,
+ *   instalable como app y sin reiniciar Yarbis.
+ * - IP: escucha en una IP propia (LAN/Tailscale) por HTTP; necesita reiniciar.
+ */
 export function RemoteSection({
   api,
   settings,
@@ -16,11 +21,19 @@ export function RemoteSection({
   const remote = settings.remote;
   const [status, setStatus] = useState<RemoteStatus | null>(null);
   const [qr, setQr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(() => {
     api.remoteStatus().then(setStatus).catch(() => {});
   }, [api]);
   useEffect(refresh, [refresh]);
+  useEffect(
+    () =>
+      api.onEngineEvent((event) => {
+        if (event.type === "settings.updated") refresh();
+      }),
+    [api, refresh],
+  );
 
   useEffect(() => {
     if (!status?.pairing_url) return setQr(null);
@@ -29,12 +42,24 @@ export function RemoteSection({
       .catch(() => setQr(null));
   }, [status?.pairing_url]);
 
+  const saved = status && status.enabled === remote.enabled && status.mode === remote.mode;
+  const tailscale = remote.mode === "tailscale";
+
+  const retry = async () => {
+    setBusy(true);
+    try {
+      setStatus(await api.remoteRetry());
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="space-y-3">
       <h2 className="section-title">Movil</h2>
       <p className="text-xs text-muted">
-        Usa Yarbis desde el telefono en tu red o, mejor, con Tailscale (funciona fuera de casa y va cifrado). El motor solo escucha en la IP
-        que elijas y pide un token de dispositivo que puedes revocar.
+        Usa Yarbis desde el telefono. Con Tailscale va cifrado (HTTPS), funciona fuera de casa, solo lo ven tus dispositivos y
+        puedes instalarlo como app. Cada telefono se empareja con un QR y puedes revocarlo cuando quieras.
       </p>
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -45,53 +70,91 @@ export function RemoteSection({
         />
         Activar acceso movil
       </label>
-      <div className="flex gap-2">
-        <select
-          className="input"
-          aria-label="IP de escucha"
-          value={remote.host}
-          onChange={(e) => update({ remote: { ...remote, host: e.target.value } })}
-        >
-          <option value="">Elige una IP…</option>
-          {[...new Set([...(status?.addresses ?? []), ...(remote.host ? [remote.host] : [])])].map((ip) => (
-            <option key={ip} value={ip}>
-              {ip}
-              {ip.startsWith("100.") ? " (Tailscale)" : ""}
-            </option>
-          ))}
-        </select>
-        <input
-          type="number"
-          className="input w-28"
-          aria-label="Puerto movil"
-          value={remote.port}
-          onChange={(e) => update({ remote: { ...remote, port: Number(e.target.value) } })}
-        />
+      <div className="flex flex-wrap gap-4 text-sm" role="radiogroup" aria-label="Tipo de conexion movil">
+        <label className="flex items-center gap-2">
+          <input type="radio" name="remote-mode" checked={tailscale} onChange={() => update({ remote: { ...remote, mode: "tailscale" } })} />
+          Tailscale con HTTPS (recomendado)
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="remote-mode" checked={!tailscale} onChange={() => update({ remote: { ...remote, mode: "ip" } })} />
+          IP de la red (HTTP)
+        </label>
       </div>
-      {status && remote.enabled && (
+
+      {tailscale ? (
+        <label className="field">
+          <span>Puerto HTTPS en Tailscale</span>
+          <input
+            type="number"
+            className="input w-32"
+            aria-label="Puerto HTTPS"
+            value={remote.https_port}
+            onChange={(e) => update({ remote: { ...remote, https_port: Number(e.target.value) } })}
+          />
+        </label>
+      ) : (
+        <div className="flex gap-2">
+          <select className="input" aria-label="IP de escucha" value={remote.host} onChange={(e) => update({ remote: { ...remote, host: e.target.value } })}>
+            <option value="">Elige una IP…</option>
+            {[...new Set([...(status?.addresses ?? []), ...(remote.host ? [remote.host] : [])])].map((ip) => (
+              <option key={ip} value={ip}>
+                {ip}
+                {ip.startsWith("100.") ? " (Tailscale)" : ""}
+              </option>
+            ))}
+          </select>
+          <input
+            type="number"
+            className="input w-28"
+            aria-label="Puerto movil"
+            value={remote.port}
+            onChange={(e) => update({ remote: { ...remote, port: Number(e.target.value) } })}
+          />
+        </div>
+      )}
+
+      {remote.enabled && !saved && <p className="text-sm text-muted">Guarda los ajustes para aplicar el cambio.</p>}
+      {status && remote.enabled && saved && (
         <div className="space-y-2 text-sm" data-testid="remote-status">
-          <p className="text-muted">
-            {status.active ? `Escuchando en ${status.host}:${status.port}.` : "Guarda y reinicia Yarbis para empezar a escuchar."}
-            {status.ui_available ? "" : " (Esta instalacion no incluye la interfaz web.)"}
-          </p>
-          {status.pairing_url ? (
-            <div className="flex items-start gap-4">
-              {qr && <img src={qr} alt="QR de emparejado" className="rounded bg-white p-1" />}
-              <div className="space-y-2">
-                <p>Escanealo con el telefono.</p>
-                <button type="button" className="btn" onClick={() => void api.remoteNewToken().then(setStatus)}>
-                  Renovar (desconecta los moviles)
-                </button>
-                <button type="button" className="block text-danger hover:underline" onClick={() => void api.remoteRevoke().then(refresh)}>
-                  Revocar acceso
-                </button>
-              </div>
+          {status.error ? (
+            <div className="space-y-2 rounded-md border border-warn/40 bg-warn/10 p-3">
+              <p className="text-warn">{status.error}</p>
+              <button type="button" className="btn" disabled={busy} onClick={() => void retry()}>
+                {busy ? "Probando…" : "Reintentar"}
+              </button>
             </div>
           ) : (
-            <button type="button" className="btn" onClick={() => void api.remoteNewToken().then(setStatus)}>
-              Emparejar un movil
-            </button>
+            <p className="text-muted">
+              {status.active
+                ? `Disponible en ${status.url ?? `${status.host}:${status.port}`}`
+                : tailscale
+                  ? "Preparando el acceso por Tailscale…"
+                  : "Reinicia Yarbis para empezar a escuchar en esa IP."}
+              {status.ui_available ? "" : " (Esta instalacion no incluye la interfaz web.)"}
+            </p>
           )}
+          {!status.error &&
+            (status.pairing_url ? (
+              <div className="flex items-start gap-4">
+                {qr && <img src={qr} alt="QR de emparejado" className="rounded bg-white p-1" />}
+                <div className="space-y-2">
+                  <p>Escanealo con el telefono (con Tailscale activo en el).</p>
+                  {tailscale && (
+                    <p className="text-xs text-muted">Para instalarla: menu del navegador → «Instalar app» o «Añadir a pantalla de inicio».</p>
+                  )}
+                  <button type="button" className="btn" onClick={() => void api.remoteNewToken().then(setStatus)}>
+                    Renovar (desconecta los moviles)
+                  </button>
+                  <button type="button" className="block text-danger hover:underline" onClick={() => void api.remoteRevoke().then(refresh)}>
+                    Revocar acceso
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="btn" onClick={() => void api.remoteNewToken().then(setStatus)}>
+                Emparejar un movil
+              </button>
+            ))}
         </div>
       )}
     </section>

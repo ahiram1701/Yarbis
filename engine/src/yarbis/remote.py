@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import ipaddress
+import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import IO, Any
 
@@ -151,7 +154,10 @@ def _paths() -> dict[str, Path]:
 
 
 def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, capture_output=True, text=True, check=False)  # noqa: S603
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # sin consola que parpadee en Windows
+    return subprocess.run(  # noqa: S603
+        args, capture_output=True, text=True, check=False, timeout=30, creationflags=flags
+    )
 
 
 def install_service(port: int, home: Path | None = None, *, runner: Any = _run) -> str:
@@ -202,3 +208,103 @@ def service_status(*, runner: Any = _run) -> str:
     else:
         result = runner(["systemctl", "--user", "status", UNIT_NAME, "--no-pager"])
     return (result.stdout or result.stderr).strip() or "No instalado."
+
+
+# ------------------------------------------------------------- tailscale
+
+
+class TailscaleError(RuntimeError):
+    """Mensaje para mostrar tal cual en la UI (que hacer para arreglarlo)."""
+
+
+def _tailscale_exe() -> str | None:
+    found = shutil.which("tailscale")
+    if found:
+        return found
+    if sys.platform == "win32":
+        default = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Tailscale" / "tailscale.exe"
+        return str(default) if default.exists() else None
+    if sys.platform == "darwin":
+        app = Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+        return str(app) if app.exists() else None
+    return None
+
+
+def _tailscale_json(args: list[str], runner: Any) -> dict[str, Any]:
+    exe = _tailscale_exe()
+    if exe is None:
+        raise TailscaleError("Tailscale no esta instalado en este equipo.")
+    result = (runner or _run)([exe, *args, "--json"])
+    if result.returncode != 0:
+        raise TailscaleError((result.stderr or result.stdout or "tailscale fallo").strip())
+    try:
+        data = json.loads(result.stdout or "{}")
+    except json.JSONDecodeError as exc:
+        raise TailscaleError(f"Respuesta de tailscale ilegible: {exc}") from exc
+    return data if isinstance(data, dict) else {}
+
+
+def tailscale_hostname(*, runner: Any = None) -> str:
+    """Nombre MagicDNS de este equipo (p. ej. pc.tailnet.ts.net) con certificado HTTPS."""
+    status = _tailscale_json(["status"], runner)
+    if status.get("BackendState") not in (None, "Running"):
+        raise TailscaleError("Tailscale no esta conectado: abrelo e inicia sesion.")
+    domains = [d for d in status.get("CertDomains") or [] if isinstance(d, str)]
+    if not domains:
+        raise TailscaleError(
+            "Activa MagicDNS y los certificados HTTPS de tu tailnet "
+            "(https://login.tailscale.com/admin/dns) y vuelve a intentarlo."
+        )
+    dns = str((status.get("Self") or {}).get("DNSName") or "").rstrip(".")
+    return dns if dns in domains else domains[0]
+
+
+def _serve_target(config: dict[str, Any], host: str, https_port: int) -> str | None:
+    handlers = ((config.get("Web") or {}).get(f"{host}:{https_port}") or {}).get("Handlers") or {}
+    root = handlers.get("/") or {}
+    proxy = root.get("Proxy")
+    return str(proxy) if proxy else None
+
+
+def tailscale_serve_ensure(
+    host: str, https_port: int, local_port: int, *, previous_ports: Iterable[int] = (), runner: Any = None
+) -> str:
+    """Publica https://host:https_port -> 127.0.0.1:local_port solo dentro de la tailnet.
+
+    Nunca pisa un puerto que ya use otra aplicacion: si esta ocupado por algo que no
+    apunta a un puerto local de Yarbis, falla con un mensaje claro."""
+    exe = _tailscale_exe()
+    if exe is None:
+        raise TailscaleError("Tailscale no esta instalado en este equipo.")
+    target = f"http://127.0.0.1:{local_port}"
+    config = _tailscale_json(["serve", "status"], runner)
+    current = _serve_target(config, host, https_port)
+    if current == target:
+        return f"https://{host}:{https_port}" if https_port != 443 else f"https://{host}"
+    tcp = (config.get("TCP") or {}).get(str(https_port))
+    if tcp is not None and current is None:
+        raise TailscaleError(f"El puerto {https_port} de Tailscale ya lo usa otra aplicacion: elige otro.")
+    if current is not None and not _is_ours(current, [local_port, *previous_ports]):
+        raise TailscaleError(f"El puerto {https_port} de Tailscale ya lo usa otra aplicacion: elige otro.")
+    result = (runner or _run)([exe, "serve", "--bg", f"--https={https_port}", target])
+    if result.returncode != 0:
+        raise TailscaleError((result.stderr or result.stdout or "tailscale serve fallo").strip())
+    return f"https://{host}:{https_port}" if https_port != 443 else f"https://{host}"
+
+
+def tailscale_serve_remove(host: str, https_port: int, ports: Iterable[int], *, runner: Any = None) -> bool:
+    """Quita solo la regla de Yarbis (si la que hay en ese puerto es nuestra)."""
+    exe = _tailscale_exe()
+    if exe is None:
+        return False
+    try:
+        current = _serve_target(_tailscale_json(["serve", "status"], runner), host, https_port)
+    except TailscaleError:
+        return False
+    if current is None or not _is_ours(current, ports):
+        return False
+    return (runner or _run)([exe, "serve", f"--https={https_port}", "off"]).returncode == 0
+
+
+def _is_ours(proxy: str, ports: Iterable[int]) -> bool:
+    return any(proxy.rstrip("/") == f"http://127.0.0.1:{port}" for port in ports)

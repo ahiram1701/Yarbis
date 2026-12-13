@@ -5,10 +5,10 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import platformdirs
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from yarbis.permissions import Mode, Rule
 from yarbis.providers.openai_compat import OLLAMA_CLOUD_URL, OLLAMA_LOCAL_URL
@@ -122,11 +122,26 @@ class TelegramSettings(BaseModel):
 
 
 class RemoteSettings(BaseModel):
-    """Acceso desde el movil: el motor escucha tambien en esta IP (LAN o Tailscale)."""
+    """Acceso desde el movil.
+
+    - `tailscale`: HTTPS con certificado valido via `tailscale serve`, solo dentro de tu
+      tailnet; el motor sigue escuchando solo en 127.0.0.1 (recomendado, instalable como app).
+    - `ip`: el motor escucha tambien en una IP propia (LAN o 100.x de Tailscale), por HTTP.
+    """
 
     enabled: bool = False
-    host: str = Field(default="", description="IP propia en la que escuchar, p. ej. 100.x de Tailscale")
-    port: int = Field(default=8766, ge=1024, le=65535)
+    mode: Literal["tailscale", "ip"] = "tailscale"
+    host: str = Field(default="", description="Modo ip: IP propia en la que escuchar")
+    port: int = Field(default=8766, ge=1024, le=65535, description="Modo ip: puerto")
+    https_port: int = Field(default=8444, ge=1, le=65535, description="Modo tailscale: puerto HTTPS")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_ip_mode(cls, data: Any) -> Any:
+        # Ajustes de antes del modo tailscale con una IP elegida: se respetan tal cual.
+        if isinstance(data, dict) and "mode" not in data and data.get("host"):
+            return {**data, "mode": "ip"}
+        return data
 
 
 class Settings(BaseModel):
