@@ -1058,6 +1058,64 @@
         }
       }
     },
+    "/api/remote/pairing": {
+      "post": {
+        "summary": "Remote Pairing Code",
+        "description": "Codigo de 6 digitos para emparejar dentro de la app instalada (iPhone).",
+        "operationId": "remote_pairing_code_api_remote_pairing_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCode"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote/pair": {
+      "post": {
+        "summary": "Remote Pair",
+        "description": "Publico (aun no hay token): canjea el codigo por el token del dispositivo.",
+        "operationId": "remote_pair_api_remote_pair_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevicePairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePairResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/import-legacy": {
       "post": {
         "summary": "Import Legacy Api",
@@ -2878,6 +2936,34 @@
         },
         "type": "object",
         "title": "ConversationPatch"
+      },
+      "DevicePairRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 12,
+            "minLength": 6,
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "DevicePairRequest"
+      },
+      "DevicePairResult": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "DevicePairResult"
       },
       "DocumentBlock": {
         "properties": {

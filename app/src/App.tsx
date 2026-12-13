@@ -1,9 +1,10 @@
 import { Menu } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient } from "./api/client";
-import { forgetConnection, isPaired, resolveConnection, type EngineConnection } from "./api/connection";
+import { forgetConnection, isPaired, NotPairedError, resolveConnection, type EngineConnection } from "./api/connection";
 import type { ConversationInfo, Mode, ProjectInfo } from "./api/types";
 import { ChatView } from "./components/ChatView";
+import { PairScreen } from "./components/PairScreen";
 import { ProjectPanel } from "./components/ProjectPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Sidebar } from "./components/Sidebar";
@@ -15,10 +16,16 @@ import { onTrayNewConversation } from "./lib/desktop";
 export function App({ connection }: { connection?: EngineConnection }) {
   const [conn, setConn] = useState<EngineConnection | null>(connection ?? null);
   const [fatal, setFatal] = useState<string | null>(null);
+  // Movil sin emparejar: pantalla del codigo (con el motivo, si se revoco el acceso).
+  const [unpaired, setUnpaired] = useState<{ reason?: string } | null>(null);
 
   useEffect(() => {
     if (conn) return;
-    resolveConnection().then(setConn).catch((e: unknown) => setFatal(String(e instanceof Error ? e.message : e)));
+    resolveConnection()
+      .then(setConn)
+      .catch((e: unknown) =>
+        e instanceof NotPairedError ? setUnpaired({}) : setFatal(String(e instanceof Error ? e.message : e)),
+      );
   }, [conn]);
 
   useEffect(() => {
@@ -27,10 +34,21 @@ export function App({ connection }: { connection?: EngineConnection }) {
     return api(conn).onEngineEvent((event) => {
       if (event.type !== "unauthorized" || !isPaired()) return;
       forgetConnection();
-      setFatal("Se revoco el acceso de este dispositivo. En Yarbis (escritorio) ve a Ajustes → Movil y escanea el QR de nuevo.");
+      setConn(null);
+      setUnpaired({ reason: "Se revoco el acceso de este dispositivo." });
     });
   }, [conn]);
 
+  if (unpaired)
+    return (
+      <PairScreen
+        reason={unpaired.reason}
+        onPaired={(paired) => {
+          setUnpaired(null);
+          setConn(paired);
+        }}
+      />
+    );
   if (fatal) return <div className="grid h-full place-items-center p-8 text-danger">{fatal}</div>;
   if (!conn) return <div className="grid h-full place-items-center text-muted">Arrancando el motor…</div>;
   return <Workspace api={api(conn)} />;

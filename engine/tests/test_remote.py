@@ -298,3 +298,56 @@ class FakePath:
 
     def unlink(self, missing_ok: bool = False) -> None:
         self.state["yes"] = False
+
+
+async def test_pair_installed_app_with_a_code(make_runtime, ui: Path, tailscale, monkeypatch):
+    """iPhone: la app de la pantalla de inicio no ve lo que el QR guardo en Safari."""
+    from yarbis import remote
+
+    monkeypatch.setattr(remote, "_run", tailscale())
+    runtime = await make_runtime()
+    runtime.local_port = 5000
+    runtime.background = True
+    settings = runtime.settings.model_copy(deep=True)
+    settings.remote.enabled = True
+    settings.remote.mode = "tailscale"
+    await runtime.save_settings(settings)
+    app = create_app(runtime, token="local", ui_dir=ui)
+    origin = "https://pc.tail1.ts.net:8444"
+    local = {"Authorization": "Bearer local"}
+    async with (
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:1") as desk,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as phone,
+    ):
+        code = (await desk.post("/api/remote/pairing", headers=local)).json()["code"]
+        assert len(code) == 6 and code.isdigit()
+        assert (await phone.post("/api/remote/pairing", headers={"Origin": origin})).status_code == 401
+        wrong = "000000" if code != "000000" else "111111"
+        assert (
+            await phone.post("/api/remote/pair", json={"code": wrong}, headers={"Origin": origin})
+        ).status_code == 403
+        paired = await phone.post("/api/remote/pair", json={"code": code}, headers={"Origin": origin})
+        assert paired.status_code == 200
+        device = {"Authorization": f"Bearer {paired.json()['token']}", "Origin": origin}
+        assert (await phone.post("/api/conversations", json={}, headers=device)).status_code == 201
+        # Un solo uso.
+        again = await phone.post("/api/remote/pair", json={"code": code}, headers={"Origin": origin})
+        assert again.status_code == 403
+
+
+def test_pairing_code_expires_and_locks_after_failures():
+    from yarbis.remote_pairing import CODE_SECONDS, MAX_ATTEMPTS, DevicePairing
+
+    now = [0.0]
+    pairing = DevicePairing(clock=lambda: now[0])
+    code = pairing.new_code()
+    now[0] = CODE_SECONDS + 1
+    assert not pairing.redeem(code)  # caducado
+    now[0] = 0
+    code = pairing.new_code()
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(MAX_ATTEMPTS):
+        assert not pairing.redeem(wrong)
+    assert not pairing.redeem(code)  # anulado tras los fallos
+    code = pairing.new_code()
+    assert pairing.redeem(f" {code[:3]} {code[3:]} ")  # espacios permitidos

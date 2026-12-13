@@ -213,6 +213,7 @@ export class ApiClient {
   appIconUrl = (size: 192 | 512, version: number) => `${this.conn.baseUrl}/app-icon-${size}.png?v=${version}`;
   serviceStatus = () => this.request<{ installed: boolean }>("GET", "/api/service");
   removeService = () => this.request<{ installed: boolean }>("DELETE", "/api/service");
+  remotePairingCode = () => this.request<{ code: string; expires_in: number }>("POST", "/api/remote/pairing");
   remoteRetry = () => this.request<RemoteStatus>("POST", "/api/remote/retry");
   listArtifacts = (conversationId: string) =>
     this.request<ArtifactInfo[]>("GET", `/api/conversations/${conversationId}/artifacts`);

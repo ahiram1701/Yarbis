@@ -142,6 +142,7 @@ export function RemoteSection({
                   {tailscale && (
                     <p className="text-xs text-muted">Para instalarla: menu del navegador → «Instalar app» o «Añadir a pantalla de inicio».</p>
                   )}
+                  <PairingCode api={api} />
                   <button type="button" className="btn" onClick={() => void api.remoteNewToken().then(setStatus)}>
                     Renovar (desconecta los moviles)
                   </button>
@@ -158,5 +159,51 @@ export function RemoteSection({
         </div>
       )}
     </section>
+  );
+}
+
+/** Codigo de 6 digitos para emparejar dentro de la app instalada (imprescindible en iPhone). */
+function PairingCode({ api }: { api: ApiClient }) {
+  const [code, setCode] = useState<{ code: string; until: number } | null>(null);
+  const [left, setLeft] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!code) return;
+    const tick = () => {
+      const seconds = Math.max(0, Math.round((code.until - Date.now()) / 1000));
+      setLeft(seconds);
+      if (!seconds) setCode(null);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [code]);
+  const create = () =>
+    api
+      .remotePairingCode()
+      .then((c) => {
+        setCode({ code: c.code, until: Date.now() + c.expires_in * 1000 });
+        setError(null);
+      })
+      .catch((e: unknown) => setError(String(e)));
+  if (!code)
+    return (
+      <div>
+        <button type="button" className="btn" onClick={() => void create()}>
+          Código para el celular
+        </button>
+        <p className="mt-1 text-xs text-muted">Para la app instalada en la pantalla de inicio (en iPhone es necesario).</p>
+        {error && <p className="text-xs text-danger">{error}</p>}
+      </div>
+    );
+  return (
+    <div className="rounded-lg border border-border p-3" data-testid="pairing-code">
+      <p className="font-mono text-3xl tracking-[0.3em]">
+        {code.code.slice(0, 3)} {code.code.slice(3)}
+      </p>
+      <p className="text-xs text-muted">
+        Escríbelo en la app del celular. Caduca en {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} y sirve una vez.
+      </p>
+    </div>
   );
 }
