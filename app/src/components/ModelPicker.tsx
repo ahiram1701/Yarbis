@@ -208,7 +208,7 @@ export function ModelPicker({
                           </span>
                         )}
                         {model.tools === false && (
-                          <span className="text-xs text-muted" title="Sin herramientas: Yarbis no podra usar archivos, web, etc.">
+                          <span className="text-xs text-muted" title="Sin herramientas: Yarbis no podrá usar archivos, web, etc.">
                             sin herramientas
                           </span>
                         )}

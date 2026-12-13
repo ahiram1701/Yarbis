@@ -101,7 +101,7 @@ export function ArtifactPanel({
         <h2 className="truncate font-medium">{artifact.title}</h2>
         {artifact.versions.length > 1 && (
           <select
-            aria-label="Version del artefacto"
+            aria-label="Versión del artefacto"
             className="input w-auto py-0.5 text-xs"
             value={artifact.version}
             onChange={(e) => setVersion(Number(e.target.value))}
@@ -124,7 +124,7 @@ export function ArtifactPanel({
                   aria-pressed={view === v}
                   onClick={() => setView(v)}
                 >
-                  {v === "preview" ? "Vista" : "Codigo"}
+                  {v === "preview" ? "Vista" : "Código"}
                 </button>
               ))}
             </div>

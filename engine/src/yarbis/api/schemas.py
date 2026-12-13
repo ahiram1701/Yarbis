@@ -21,7 +21,7 @@ class Health(BaseModel):
 
 
 class ConversationCreate(BaseModel):
-    title: str = "Nueva conversacion"
+    title: str = "Nueva conversación"
     provider: str | None = None
     model: str | None = None
     mode: Mode | None = None

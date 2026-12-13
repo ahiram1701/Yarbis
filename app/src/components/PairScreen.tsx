@@ -38,7 +38,7 @@ export function PairScreen({ reason, onPaired }: { reason?: string; onPaired: (c
           En Yarbis de tu computadora ve a <b>Ajustes → Móvil</b> y pulsa <b>«Código para el celular»</b>. Escríbelo aquí:
         </p>
         <input
-          aria-label="Codigo de emparejado"
+          aria-label="Código de emparejado"
           className="input text-center text-3xl tracking-[0.4em]"
           inputMode="numeric"
           autoComplete="one-time-code"

@@ -1,9 +1,10 @@
-import { Brain, FileText } from "lucide-react";
+import { Brain, FileText, RotateCcw } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatItem } from "../lib/chat-state";
 import { useAppearance } from "../hooks/useAppearance";
 import { Avatar } from "./Avatar";
+import { CopyButton } from "./CopyButton";
 import { SubagentCard } from "./SubagentCard";
 import { ToolCard } from "./ToolCard";
 
@@ -11,8 +12,11 @@ export function MessageView({
   item,
   onOpenArtifact,
   showIdentity = false,
+  onRegenerate,
 }: {
   item: ChatItem;
+  /** Solo en la ultima respuesta, cuando no hay nada ejecutandose. */
+  onRegenerate?: () => void;
   onOpenArtifact?: (id: string) => void;
   /** Primer mensaje del asistente tras uno del usuario: avatar y nombre encima. */
   showIdentity?: boolean;
@@ -20,7 +24,7 @@ export function MessageView({
   const { assistant_name: name } = useAppearance();
   if (item.kind === "user") {
     return (
-      <div className="flex flex-col items-end gap-1" data-testid="user-message">
+      <div className="group flex flex-col items-end gap-1" data-testid="user-message">
         {item.attachments && (
           <div className="flex max-w-[80%] flex-wrap justify-end gap-2">
             {item.attachments.map((a, i) =>
@@ -34,19 +38,23 @@ export function MessageView({
             )}
           </div>
         )}
-        <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-user px-4 py-2">{item.text}</div>
+        <div className="flex max-w-full items-center justify-end gap-1">
+          <CopyButton text={item.text} label="Copiar mensaje" className="reveal shrink-0" />
+          <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl bg-user px-4 py-2">{item.text}</div>
+        </div>
       </div>
     );
   }
   if (item.kind === "notice") {
     return (
-      <div className={`rounded-lg px-3 py-2 text-sm ${item.tone === "error" ? "bg-danger/10 text-danger" : "text-muted"}`}>
-        {item.text}
+      <div className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${item.tone === "error" ? "bg-danger/10 text-danger" : "text-muted"}`}>
+        <span className="min-w-0 flex-1">{item.text}</span>
+        {onRegenerate && <RegenerateButton onClick={onRegenerate} label="Reintentar" />}
       </div>
     );
   }
   return (
-    <div className="max-w-none" data-testid="assistant-message">
+    <div className="group max-w-none" data-testid="assistant-message">
       {showIdentity && (
         <div className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
           <Avatar size={20} />
@@ -72,7 +80,33 @@ export function MessageView({
       {item.agents?.map((agent) => (
         <SubagentCard key={agent.id} agent={agent} />
       ))}
-      {item.streaming && !item.text && !item.tools.length && <span className="animate-pulse text-muted">●</span>}
+      {item.streaming && !item.text && !item.tools.length && (
+        <span className="typing" role="status" aria-label={`${name} está escribiendo`}>
+          <span />
+          <span />
+          <span />
+        </span>
+      )}
+      {!item.streaming && (item.text || onRegenerate) && (
+        <div className="mt-1 flex gap-0.5">
+          {item.text && <CopyButton text={item.text} label="Copiar respuesta" className="reveal" />}
+          {onRegenerate && <RegenerateButton onClick={onRegenerate} className="reveal" />}
+        </div>
+      )}
     </div>
+  );
+}
+
+function RegenerateButton({ onClick, label = "Regenerar respuesta", className = "" }: { onClick: () => void; label?: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={`grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-fg ${className}`}
+      onClick={onClick}
+    >
+      <RotateCcw className="size-3.5" />
+    </button>
   );
 }

@@ -38,7 +38,7 @@ export function MemorySection({
     <section className="space-y-3">
       <h2 className="section-title">Memoria</h2>
       <label className="field">
-        <span>Modelo de embeddings (busqueda por significado; vacio = solo por palabras)</span>
+        <span>Modelo de embeddings (búsqueda por significado; vacío = solo por palabras)</span>
         <div className="flex gap-2">
           <select
             className="input w-auto"
@@ -93,7 +93,7 @@ export function MemorySection({
           onKeyDown={(e) => e.key === "Enter" && void add()}
         />
         <button type="button" className="btn" onClick={() => void add()}>
-          Anadir
+          Añadir
         </button>
       </div>
     </section>

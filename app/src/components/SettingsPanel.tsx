@@ -27,7 +27,7 @@ const SECTIONS = [
   { id: "memory", label: "Memoria" },
   { id: "forge", label: "Forja" },
   { id: "proactive", label: "Proactivo y Telegram" },
-  { id: "mobile", label: "Movil" },
+  { id: "mobile", label: "Móvil" },
   { id: "advanced", label: "Avanzado" },
 ] as const;
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
@@ -191,13 +191,13 @@ export function SettingsPanel({
                     <input className="input" aria-label="Carpeta de trabajo" value={settings.workspace ?? ""} onChange={(e) => update({ workspace: e.target.value || null })} />
                   </label>
                   <label className="field">
-                    <span>Pasos maximos por respuesta (herramientas encadenadas)</span>
+                    <span>Pasos máximos por respuesta (herramientas encadenadas)</span>
                     <input
                       type="number"
                       min={1}
                       max={200}
                       className="input w-32"
-                      aria-label="Pasos maximos"
+                      aria-label="Pasos máximos"
                       value={settings.max_turns}
                       onChange={(e) => update({ max_turns: Math.max(1, Number(e.target.value) || 1) })}
                     />
@@ -217,9 +217,9 @@ export function SettingsPanel({
                   <label className="flex items-start gap-2 text-sm">
                     <input type="checkbox" className="mt-1" defaultChecked={autoUpdate()} onChange={(e) => setAutoUpdate(e.target.checked)} />
                     <span>
-                      Actualizar automaticamente
+                      Actualizar automáticamente
                       <span className="block text-xs text-muted">
-                        Busca cada 30 minutos. Con la ventana cerrada (Yarbis en la bandeja) instala la version nueva sola y
+                        Busca cada 30 minutos. Con la ventana cerrada (Yarbis en la bandeja) instala la versión nueva sola y
                         sin cortar ninguna tarea; si la tienes abierta, te avisa.
                       </span>
                     </span>
@@ -246,7 +246,7 @@ export function SettingsPanel({
                 <section className="space-y-3">
                   <h2 className="section-title">Modelo por defecto</h2>
                   <p className="text-xs text-muted">
-                    Lo usan las conversaciones nuevas. Cada conversacion puede elegir otro desde su cabecera.
+                    Lo usan las conversaciones nuevas. Cada conversación puede elegir otro desde su cabecera.
                   </p>
                   <ModelPicker
                     api={api}

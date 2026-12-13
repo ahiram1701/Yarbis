@@ -89,7 +89,7 @@ export function ProjectPanel({
             <input className="input" aria-label="Nombre del proyecto" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
           <label className="field">
-            <span>Instrucciones (se anaden al prompt de cada conversacion del proyecto)</span>
+            <span>Instrucciones (se añaden al prompt de cada conversación del proyecto)</span>
             <textarea
               className="input"
               rows={6}
@@ -112,7 +112,7 @@ export function ProjectPanel({
           <section className="space-y-3">
             <h2 className="section-title">Conocimiento</h2>
             <p className="text-xs text-muted">
-              PDF, Word, Excel, texto y codigo. Si caben, van enteros en el contexto; si no, Yarbis busca en ellos con project_search.
+              PDF, Word, Excel, texto y código. Si caben, van enteros en el contexto; si no, Yarbis busca en ellos con project_search.
             </p>
             <ul className="space-y-1" aria-label="Ficheros del proyecto">
               {project.files.map((f) => (
@@ -140,14 +140,14 @@ export function ProjectPanel({
               type="file"
               multiple
               hidden
-              aria-label="Anadir ficheros al proyecto"
+              aria-label="Añadir ficheros al proyecto"
               onChange={(e) => {
                 if (e.target.files) void upload(e.target.files);
                 e.target.value = "";
               }}
             />
             <button type="button" className="btn flex items-center gap-2" disabled={busy} onClick={() => input.current?.click()}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Anadir ficheros
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Añadir ficheros
             </button>
           </section>
 

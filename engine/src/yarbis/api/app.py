@@ -291,7 +291,7 @@ def create_app(
     @app.post("/api/conversations/{conversation_id}/messages", status_code=202)
     async def send_message(conversation_id: str, body: SendMessage) -> RunRef:
         info = await require_conversation(conversation_id)
-        if info.title == "Nueva conversacion":
+        if info.title in ("Nueva conversación", "Nueva conversacion"):
             await runtime.store.update_conversation(
                 conversation_id, title=body.text.strip().splitlines()[0][:60]
             )
@@ -302,6 +302,23 @@ def create_app(
         try:
             run_id = await runtime.runs.start(conversation_id, message)
         except ConversationBusyError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return RunRef(run_id=run_id)
+
+    @app.post("/api/conversations/{conversation_id}/regenerate", status_code=202)
+    async def regenerate(conversation_id: str) -> RunRef:
+        """Descarta la ultima respuesta y vuelve a ejecutar el ultimo mensaje del usuario."""
+        await require_conversation(conversation_id)
+        if runtime.runs.active_run(conversation_id):
+            raise HTTPException(409, "La conversación tiene una ejecución en curso")
+        message = await runtime.store.pop_last_turn(conversation_id)
+        if message is None:
+            raise HTTPException(422, "No hay ningún mensaje que regenerar")
+        try:
+            run_id = await runtime.runs.start(conversation_id, message)
+        except ConversationBusyError as exc:
+            # Otra peticion se adelanto entre la comprobacion y el arranque: se repone el turno.
+            await runtime.store.append_message(conversation_id, message)
             raise HTTPException(409, str(exc)) from exc
         return RunRef(run_id=run_id)
 

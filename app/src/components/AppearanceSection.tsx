@@ -225,7 +225,7 @@ export function AppearanceSection({
       <section className="space-y-3">
         <h2 className="section-title">Tu asistente</h2>
         <label className="field">
-          <span>Nombre (tambien lo usa para presentarse)</span>
+          <span>Nombre (también lo usa para presentarse)</span>
           <input
             className="input"
             aria-label="Nombre del asistente"

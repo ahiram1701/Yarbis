@@ -33,7 +33,7 @@ export function ForgeSection({ api }: { api: ApiClient }) {
   }, [api, load]);
 
   const act = async (v: ForgedVersion, action: "approve" | "revoke") => {
-    if (action === "approve" && !window.confirm(`¿Aprobar ${v.name} v${v.version}? Podra ejecutarse con las capacidades indicadas.`)) return;
+    if (action === "approve" && !window.confirm(`¿Aprobar ${v.name} v${v.version}? Podrá ejecutarse con las capacidades indicadas.`)) return;
     await api.setForgedStatus(v.name, v.version, action);
     await load();
   };
@@ -66,7 +66,7 @@ export function ForgeSection({ api }: { api: ApiClient }) {
                   {v.checks.length > 0 && <pre className="whitespace-pre-wrap text-xs text-danger">{v.checks.join("\n")}</pre>}
                   <p className="text-xs text-muted">Tests: {v.tests.map((t) => `${t.ok ? "✓" : "✗"} ${String(t.name)}`).join("  ")}</p>
                   <details>
-                    <summary className="cursor-pointer text-xs">Codigo</summary>
+                    <summary className="cursor-pointer text-xs">Código</summary>
                     <pre className="max-h-64 overflow-auto rounded bg-panel p-2 font-mono text-xs">{v.code}</pre>
                     <pre className="max-h-64 overflow-auto rounded bg-panel p-2 font-mono text-xs">{v.test_code}</pre>
                   </details>
@@ -87,7 +87,7 @@ export function ForgeSection({ api }: { api: ApiClient }) {
             </li>
           );
         })}
-        {items.length === 0 && <li className="text-sm text-muted">Yarbis aun no ha creado herramientas.</li>}
+        {items.length === 0 && <li className="text-sm text-muted">Yarbis aún no ha creado herramientas.</li>}
       </ul>
     </section>
   );

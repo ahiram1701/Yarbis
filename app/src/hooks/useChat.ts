@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ConversationInfo, FileChange, Message, RunEvent } from "../api/types";
-import { addUserMessage, applyEvent, emptyChat, fromMessages, type ChatState, type UserAttachment } from "../lib/chat-state";
+import { addUserMessage, applyEvent, dropLastTurn, emptyChat, fromMessages, type ChatState, type UserAttachment } from "../lib/chat-state";
 
 type Action =
   | { type: "reset"; state: ChatState }
   | { type: "event"; event: RunEvent }
   | { type: "user"; text: string; attachments?: UserAttachment[] }
-  | { type: "running"; runId: string };
+  | { type: "running"; runId: string }
+  | { type: "drop-last-turn" };
 
 function reducer(state: ChatState, action: Action): ChatState {
   switch (action.type) {
@@ -19,6 +20,8 @@ function reducer(state: ChatState, action: Action): ChatState {
       return addUserMessage(state, action.text, action.attachments);
     case "running":
       return { ...state, runId: action.runId };
+    case "drop-last-turn":
+      return dropLastTurn(state);
   }
 }
 
@@ -35,6 +38,9 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
   const [conversation, setConversation] = useState<ConversationInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [changes, setChanges] = useState<{ runId: string; files: FileChange[] } | null>(null);
+  // Entre pedir la ejecucion y recibir su id aun no hay runId: sin esto, un segundo Intro
+  // rapido mandaba otro mensaje (y el motor lo rechazaba con 409 o se cruzaban respuestas).
+  const [starting, setStarting] = useState(false);
   const follow = useRef<AbortController | null>(null);
   // Ref estable: si el callback cambiara en cada render, el efecto de carga
   // se repetiria y reproduciria la ejecucion activa por duplicado.
@@ -118,10 +124,11 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
 
   const send = useCallback(
     async (text: string, attachments: { id: string; view: UserAttachment }[] = []) => {
-      if (!conversationId) return;
+      if (!conversationId || sending.current || runIdRef.current) return false;
       setError(null);
       dispatch({ type: "user", text, attachments: attachments.map((a) => a.view) });
       sending.current = true;
+      setStarting(true);
       try {
         const { run_id } = await api.sendMessage(conversationId, text, attachments.map((a) => a.id));
         followRun(run_id);
@@ -130,10 +137,30 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
         setError(String(e));
       } finally {
         sending.current = false;
+        setStarting(false);
       }
+      return true;
     },
     [api, conversationId, followRun],
   );
+
+  const regenerate = useCallback(async () => {
+    if (!conversationId || sending.current || runIdRef.current) return;
+    setError(null);
+    sending.current = true;
+    setStarting(true);
+    try {
+      const { run_id } = await api.regenerate(conversationId);
+      dispatch({ type: "drop-last-turn" });
+      followRun(run_id);
+      activity.current?.();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      sending.current = false;
+      setStarting(false);
+    }
+  }, [api, conversationId, followRun]);
 
   const cancel = useCallback(async () => {
     if (state.runId) await api.cancelRun(state.runId).catch((e: unknown) => setError(String(e)));
@@ -173,10 +200,13 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     setError,
     changes,
     send,
+    regenerate,
     cancel,
     decide,
     revert,
     updateConversation,
     running: state.runId !== null,
+    /** Ejecutando o a punto de empezar: no se puede enviar otro mensaje. */
+    busy: state.runId !== null || starting,
   };
 }

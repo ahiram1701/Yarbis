@@ -95,6 +95,44 @@ class TestConversationsAndRuns:
         assert [m["role"] for m in detail["messages"]] == ["user", "assistant"]
         assert detail["active_run_id"] is None
 
+    async def test_regenerate_replaces_last_turn(self, client_for):
+        provider = FakeProvider(
+            [
+                [PTextDelta(text="primera")],
+                [PToolCall(id="r", name="read_file", input={"path": "nada.txt"})],
+                [PTextDelta(text="con herramienta")],
+                [PTextDelta(text="otra vez")],
+            ]
+        )
+        client = await client_for(provider)
+        conv = (await client.post("/api/conversations", json={}, headers=AUTH)).json()
+        url = f"/api/conversations/{conv['id']}"
+
+        nothing = await client.post(f"{url}/regenerate", headers=AUTH)
+        assert nothing.status_code == 422
+
+        for text in ("uno", "dos"):
+            run_id = (await client.post(f"{url}/messages", json={"text": text}, headers=AUTH)).json()[
+                "run_id"
+            ]
+            await client.get(f"/api/runs/{run_id}/events", headers=AUTH)
+        before = (await client.get(url, headers=AUTH)).json()["messages"]
+        # El segundo turno usa una herramienta: su resultado es un mensaje "user" sin texto.
+        assert [m["role"] for m in before] == ["user", "assistant", "user", "assistant", "user", "assistant"]
+
+        regen = await client.post(f"{url}/regenerate", headers=AUTH)
+        assert regen.status_code == 202
+        events = parse_sse(
+            (await client.get(f"/api/runs/{regen.json()['run_id']}/events", headers=AUTH)).text
+        )
+        assert "".join(e["data"]["text"] for e in events if e["event"] == "text.delta") == "otra vez"
+
+        after = (await client.get(url, headers=AUTH)).json()["messages"]
+        assert [m["role"] for m in after] == ["user", "assistant", "user", "assistant"]
+        assert after[2]["content"][0]["text"] == "dos"
+        assert after[3]["content"][0]["text"] == "otra vez"
+        assert after[1]["content"][0]["text"] == "primera"
+
     async def test_permission_endpoint(self, client_for, workspace: Path):
         provider = FakeProvider(
             [

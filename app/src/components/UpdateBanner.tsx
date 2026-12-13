@@ -114,7 +114,7 @@ export function UpdateBanner({ api }: { api: ApiClient }) {
     <div className="flex items-center gap-3 bg-accent/10 px-4 py-2 text-sm" role="status">
       <Download className="size-4 text-accent" />
       <span>
-        Hay una version nueva de Yarbis: {update.version}
+        Hay una versión nueva de Yarbis: {update.version}
         {autoUpdate() && state === "idle" && <span className="text-muted"> · se instalara sola cuando la cierres</span>}
       </span>
       {state === "idle" && (

@@ -204,3 +204,10 @@ export function addUserMessage(state: ChatState, text: string, attachments?: Use
   const item: ChatItem = { kind: "user", key: nextKey("u"), text, ...(attachments?.length ? { attachments } : {}) };
   return { ...state, items: [...state.items, item] };
 }
+
+/** Quita lo que vino tras el ultimo mensaje del usuario (la respuesta que se va a regenerar). */
+export function dropLastTurn(state: ChatState): ChatState {
+  const last = state.items.findLastIndex((item) => item.kind === "user");
+  if (last < 0) return state;
+  return { ...state, items: state.items.slice(0, last + 1) };
+}
