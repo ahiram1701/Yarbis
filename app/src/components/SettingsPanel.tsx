@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type Mode, type ProviderSettings, type Settings, type SettingsView } from "../api/types";
-import { iconKey, renderAppIcon } from "../lib/app-icon";
+import { iconKey, renderAppIcon, syncAppIcon } from "../lib/app-icon";
 import { applyAppearance, type Appearance } from "../lib/appearance";
 import { isDesktop } from "../lib/desktop";
 import { AppearanceSection } from "./AppearanceSection";
@@ -15,7 +15,7 @@ import { ModelPicker } from "./ModelPicker";
 import { ProactiveSection } from "./ProactiveSection";
 import { ProvidersSection } from "./ProvidersSection";
 import { RemoteSection } from "./RemoteSection";
-import { setUpdateChannel, updateChannel } from "./UpdateBanner";
+import { autoUpdate, setAutoUpdate, setUpdateChannel, updateChannel } from "./UpdateBanner";
 
 const SECTIONS = [
   { id: "general", label: "General" },
@@ -111,12 +111,13 @@ export function SettingsPanel({
     if (!changed) return;
     if (look.app_icon === "orb") {
       if (iconVersion !== null) setIconVersion((await api.removeAppIcon()).version ?? null);
-      return;
+    } else if (look.app_icon !== "custom" || customIcon) {
+      const status = await api.putAppIcon(await renderAppIcon(look, customIcon));
+      setIconVersion(status.version ?? null);
+      setCustomIcon(null);
     }
-    if (look.app_icon === "custom" && !customIcon) return; // se queda la ya subida
-    const status = await api.putAppIcon(await renderAppIcon(look, customIcon));
-    setIconVersion(status.version ?? null);
-    setCustomIcon(null);
+    // Aplicarlo ya (ventana, bandeja, favicon), sin esperar a los avisos del motor.
+    await syncAppIcon(api).catch(() => {});
   };
 
   const save = async () => {
@@ -212,6 +213,16 @@ export function SettingsPanel({
                       <option value="beta">Beta</option>
                       <option value="alpha">Alfa (pruebas)</option>
                     </select>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1" defaultChecked={autoUpdate()} onChange={(e) => setAutoUpdate(e.target.checked)} />
+                    <span>
+                      Actualizar automaticamente
+                      <span className="block text-xs text-muted">
+                        Busca cada 30 minutos. Con la ventana cerrada (Yarbis en la bandeja) instala la version nueva sola y
+                        sin cortar ninguna tarea; si la tienes abierta, te avisa.
+                      </span>
+                    </span>
                   </label>
                 </section>
               </>

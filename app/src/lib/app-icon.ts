@@ -8,7 +8,7 @@ import { drawOrb, orbDataUrl, type OrbColors } from "./orb";
 
 export type AppIconChoice = Appearance["app_icon"];
 export const ICON_PX = 512;
-export const BASE_ACCENT = "#c96442";
+export const BASE_ACCENT = "#22a3c4";
 const DARK_BG = "#14161c";
 const LIGHT_BG = "#f8f7f4";
 
@@ -122,22 +122,36 @@ export function setFavicon(href: string) {
 }
 
 let applied: number | null | undefined;
+let latestCall = 0;
 
 /**
  * Aplica el icono guardado en el motor: favicon (web y PWA) y, en el escritorio,
- * ventana y bandeja. Solo hace trabajo cuando cambia la version.
+ * ventana y bandeja. Al guardar llegan varios avisos seguidos: gana la ultima
+ * llamada (una respuesta vieja que llega tarde no deja el icono anterior).
  */
 export async function syncAppIcon(api: {
   appIconStatus: () => Promise<{ version?: number | null }>;
   appIconUrl: (size: 192 | 512, version: number) => string;
 }): Promise<void> {
+  const call = ++latestCall;
+  const stale = () => call !== latestCall;
   const version = (await api.appIconStatus()).version ?? null;
-  if (version === applied) return;
-  applied = version;
-  setFavicon(version === null ? "/icons/favicon-32.png" : api.appIconUrl(192, version));
+  if (stale() || version === applied) return;
   const { isDesktop, setAppIcon } = await import("./desktop");
-  if (!isDesktop()) return;
-  if (version === null) return setAppIcon(null);
-  const response = await fetch(api.appIconUrl(512, version));
-  if (response.ok) await setAppIcon(new Uint8Array(await response.arrayBuffer()));
+  let png: Uint8Array | null = null;
+  if (version !== null && isDesktop()) {
+    const response = await fetch(api.appIconUrl(512, version));
+    if (!response.ok) throw new Error(`Icono no disponible (${response.status})`);
+    png = new Uint8Array(await response.arrayBuffer());
+  }
+  if (stale()) return;
+  setFavicon(version === null ? "/icons/favicon-32.png" : api.appIconUrl(192, version));
+  if (isDesktop()) await setAppIcon(png);
+  applied = version; // solo tras aplicarlo: si falla, el siguiente aviso lo reintenta
+}
+
+/** Solo para pruebas. */
+export function resetAppIconSync() {
+  applied = undefined;
+  latestCall = 0;
 }

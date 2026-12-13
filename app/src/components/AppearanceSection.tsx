@@ -96,7 +96,7 @@ export function AppearanceSection({
   const iconFile = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Appearance>) => onChange({ ...value, ...patch } as AppearanceValue);
-  const accent = value.accent ?? PRESETS.find((p) => p.id === value.preset)?.light.accent ?? "#c96442";
+  const accent = value.accent ?? PRESETS.find((p) => p.id === value.preset)?.light.accent ?? "#0891b2";
 
   const upload = async (picked: File | undefined) => {
     if (!picked) return;

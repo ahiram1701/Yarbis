@@ -768,8 +768,8 @@ def create_app(
         look = runtime.settings.appearance
         body = app_icon.manifest(
             name=look.assistant_name,
-            accent=look.accent or "#c96442",
-            background="#1f1e1b" if look.theme == "dark" else "#f8f7f4",
+            accent=look.accent or app_icon.PRESET_ACCENTS.get(look.preset, "#22a3c4"),
+            background="#0c171c" if look.theme == "dark" else "#f2f7f9",
             version=app_icon.icon_version(runtime.home),
         )
         return JSONResponse(

@@ -15,6 +15,15 @@ from PIL import Image, UnidentifiedImageError
 MAX_BYTES = 512 * 1024
 MIN_PX, MAX_PX = 64, 1024
 SIZES = (192, 512)
+# Acento de cada tema (el de la interfaz, modo claro) para el color de la PWA.
+PRESET_ACCENTS = {
+    "oceano": "#0891b2",
+    "yarbis": "#c96442",
+    "medianoche": "#4f5bd5",
+    "bosque": "#2f7d4f",
+    "lavanda": "#7c4dcc",
+    "alto-contraste": "#0040c0",
+}
 
 
 class IconError(ValueError):

@@ -907,6 +907,12 @@ export interface components {
          */
         AppearanceSettings: {
             /**
+             * Defaults Version
+             * @description Version de los valores por defecto (migraciones)
+             * @default 2
+             */
+            defaults_version: number;
+            /**
              * Theme
              * @default system
              * @enum {string}
@@ -914,10 +920,10 @@ export interface components {
             theme: "system" | "light" | "dark";
             /**
              * Preset
-             * @default yarbis
+             * @default oceano
              * @enum {string}
              */
-            preset: "yarbis" | "medianoche" | "bosque" | "oceano" | "lavanda" | "alto-contraste";
+            preset: "oceano" | "yarbis" | "medianoche" | "bosque" | "lavanda" | "alto-contraste";
             /**
              * Accent
              * @description Color de acento (#rrggbb)

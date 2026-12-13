@@ -148,11 +148,28 @@ HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
 MAX_AVATAR_CHARS = 140_000  # ~100 KB de imagen en base64
 
 
+# Apariencia por defecto de Yarbis <= 2.3 (preset "yarbis", terracota). Sirve para pasar a
+# Oceano a quien nunca la toco, sin pisar a quien la eligio.
+_OLD_DEFAULT_LOOK = {
+    "theme": "system",
+    "preset": "yarbis",
+    "accent": None,
+    "font": "system",
+    "font_scale": 1.0,
+    "density": "comfortable",
+    "chat_width": "normal",
+}
+APPEARANCE_DEFAULTS_VERSION = 2
+
+
 class AppearanceSettings(BaseModel):
     """Aspecto de la app (escritorio y movil comparten estos ajustes)."""
 
+    defaults_version: int = Field(
+        default=APPEARANCE_DEFAULTS_VERSION, description="Version de los valores por defecto (migraciones)"
+    )
     theme: Literal["system", "light", "dark"] = "system"
-    preset: Literal["yarbis", "medianoche", "bosque", "oceano", "lavanda", "alto-contraste"] = "yarbis"
+    preset: Literal["oceano", "yarbis", "medianoche", "bosque", "lavanda", "alto-contraste"] = "oceano"
     accent: str | None = Field(default=None, pattern=HEX_COLOR, description="Color de acento (#rrggbb)")
     font: Literal["system", "serif", "mono", "rounded"] = "system"
     font_scale: float = Field(default=1.0, ge=0.85, le=1.3)
@@ -167,6 +184,19 @@ class AppearanceSettings(BaseModel):
         max_length=MAX_AVATAR_CHARS,
         description="Emoji o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _oceano_by_default(cls, data: Any) -> Any:
+        """2.4: Oceano es el tema por defecto. Ajustes anteriores sin tocar pasan a Oceano."""
+        if not isinstance(data, dict) or "defaults_version" in data:
+            return data
+        untouched = all(data.get(key, value) == value for key, value in _OLD_DEFAULT_LOOK.items())
+        return {
+            **data,
+            "preset": "oceano" if untouched else data.get("preset", "yarbis"),
+            "defaults_version": 2,
+        }
 
     @model_validator(mode="after")
     def _check_avatar(self) -> AppearanceSettings:
