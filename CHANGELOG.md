@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.0](https://github.com/ahiram1701/Yarbis/compare/v2.5.0...v2.6.0) (2026-12-13)
+
+
+### Novedades
+
+* **movil:** notificaciones push en la PWA ([#59](https://github.com/ahiram1701/Yarbis/issues/59)) ([1007443](https://github.com/ahiram1701/Yarbis/commit/1007443e09a0e9ab49af0037c6f0bd210269e12a))
+
 ## [2.5.0](https://github.com/ahiram1701/Yarbis/compare/v2.4.1...v2.5.0) (2026-12-13)
 
 
