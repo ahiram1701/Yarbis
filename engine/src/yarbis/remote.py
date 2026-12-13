@@ -200,6 +200,16 @@ def uninstall_service(*, runner: Any = _run) -> str:
     return "Servicio de usuario eliminado."
 
 
+def service_installed(*, runner: Any = None) -> bool:
+    """Hay un servicio de usuario de Yarbis (instalado con `yarbis service install`)."""
+    run = runner or _run
+    if sys.platform == "win32":
+        return run(["schtasks", "/Query", "/TN", SERVICE_NAME]).returncode == 0
+    if sys.platform == "darwin":
+        return _paths()["launchd"].exists()
+    return _paths()["systemd"].exists()
+
+
 def service_status(*, runner: Any = _run) -> str:
     if sys.platform == "win32":
         result = runner(["schtasks", "/Query", "/TN", SERVICE_NAME, "/FO", "LIST"])

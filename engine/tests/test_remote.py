@@ -261,3 +261,40 @@ def test_old_remote_settings_keep_ip_mode():
 
     assert RemoteSettings.model_validate({"enabled": True, "host": "100.64.1.2"}).mode == "ip"
     assert RemoteSettings.model_validate({}).mode == "tailscale"
+
+
+async def test_service_endpoints_detect_and_remove(make_runtime, monkeypatch):
+    from yarbis import remote
+
+    calls: list[list[str]] = []
+    installed = {"yes": True}
+
+    def fake(args: list[str]):
+        calls.append(args)
+        if "/Delete" in args or "disable" in args or "unload" in args:
+            installed["yes"] = False
+        ok = installed["yes"] or "/Query" not in args
+        return SimpleNamespace(returncode=0 if ok else 1, stdout="", stderr="")
+
+    monkeypatch.setattr(remote, "_run", fake)
+    monkeypatch.setattr(remote.uninstall_service, "__kwdefaults__", {"runner": fake})
+    monkeypatch.setattr(
+        remote, "_paths", lambda: {"systemd": FakePath(installed), "launchd": FakePath(installed)}
+    )
+    runtime = await make_runtime()
+    app = create_app(runtime, token="t")
+    auth = {"Authorization": "Bearer t"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as c:
+        assert (await c.get("/api/service", headers=auth)).json() == {"installed": True}
+        assert (await c.delete("/api/service", headers=auth)).json() == {"installed": False}
+
+
+class FakePath:
+    def __init__(self, state: dict[str, bool]):
+        self.state = state
+
+    def exists(self) -> bool:
+        return self.state["yes"]
+
+    def unlink(self, missing_ok: bool = False) -> None:
+        self.state["yes"] = False

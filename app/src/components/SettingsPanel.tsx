@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type Mode, type SettingsView } from "../api/types";
+import { DesktopSection, ensureStartsWithSystem } from "./DesktopSection";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { ForgeSection } from "./ForgeSection";
 import { MemorySection } from "./MemorySection";
@@ -53,7 +54,9 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
       for (const [name, value] of Object.entries(secretDrafts)) if (value) await api.putSecret(name, value);
       setSecretDrafts({});
       setView(await api.getSettings());
-      setStatus("Guardado.");
+      const notice =
+        settings.remote.enabled || settings.telegram.enabled ? await ensureStartsWithSystem().catch(() => null) : null;
+      setStatus(notice ? `Guardado. ${notice}` : "Guardado.");
       onSaved();
     } catch (e) {
       setStatus(String(e));
@@ -154,6 +157,7 @@ export function SettingsPanel({ api, onClose, onSaved }: { api: ApiClient; onClo
             </label>
           </section>
 
+          <DesktopSection api={api} />
           <ExtensionsSection api={api} settings={settings} update={update} />
           <MemorySection api={api} settings={settings} update={update} />
           <ForgeSection api={api} />

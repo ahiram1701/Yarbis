@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import subprocess
 from collections.abc import AsyncIterator, Iterable
 from pathlib import Path
 from typing import Annotated, Any
@@ -37,6 +38,7 @@ from yarbis.api.schemas import (
     SecretStatus,
     SecretValue,
     SendMessage,
+    ServiceStatus,
     SettingsView,
     SkillInfo,
     TelegramStatus,
@@ -56,7 +58,7 @@ from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
 from yarbis.plugins import PluginError, PluginInfo
 from yarbis.proactive import valid_schedule
 from yarbis.providers.factory import list_models
-from yarbis.remote import local_addresses
+from yarbis.remote import local_addresses, service_installed, uninstall_service
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
 from yarbis.storage import (
@@ -476,6 +478,23 @@ def create_app(
             pairing_url=url,
             addresses=local_addresses(),
         )
+
+    @app.get("/api/service")
+    async def service_info() -> ServiceStatus:
+        """Servicio de usuario de la terminal: con la bandeja del escritorio ya no hace falta."""
+        try:
+            installed = await asyncio.to_thread(service_installed)
+        except (OSError, subprocess.SubprocessError):
+            installed = False
+        return ServiceStatus(installed=installed)
+
+    @app.delete("/api/service")
+    async def service_remove() -> ServiceStatus:
+        try:
+            await asyncio.to_thread(uninstall_service)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise HTTPException(500, f"No pude quitar el servicio: {exc}") from exc
+        return await service_info()
 
     @app.post("/api/remote/retry")
     async def remote_retry() -> RemoteStatus:

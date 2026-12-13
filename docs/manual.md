@@ -67,8 +67,13 @@ Alternativa sin Tailscale: "IP de la red (HTTP)", eligiendo una IP propia; requi
 
 "Renovar" o "Revocar" desconecta los móviles emparejados sin afectar a la app de escritorio.
 
-## 10. Servicio 24/7
-Para que las tareas programadas y Telegram funcionen con la app cerrada:
+## 10. Yarbis en segundo plano
+Al cerrar la ventana, Yarbis se queda en la **bandeja del sistema** (junto al reloj): el móvil, Telegram y las tareas programadas siguen funcionando. Clic en el icono para volver a abrirlo; **Salir de Yarbis** en su menú lo cierra del todo.
+
+En **Ajustes → Segundo plano** puedes desactivarlo e **iniciar Yarbis con el sistema** (arranca directo en la bandeja). Se activa solo al encender el acceso móvil o Telegram, para que sigan funcionando tras reiniciar el equipo.
+
+### Servicio sin escritorio (servidores)
+En un equipo sin escritorio (p. ej. un servidor Linux) puedes usar el servicio de usuario. Con la app de escritorio no hace falta: si lo tienes instalado, Ajustes → Segundo plano ofrece quitarlo con un botón.
 
 ```powershell
 yarbis service install    # al iniciar sesion, como tu usuario

@@ -189,6 +189,8 @@ export class ApiClient {
   remoteStatus = () => this.request<RemoteStatus>("GET", "/api/remote");
   remoteNewToken = () => this.request<RemoteStatus>("POST", "/api/remote/token");
   remoteRevoke = () => this.request<void>("DELETE", "/api/remote/token");
+  serviceStatus = () => this.request<{ installed: boolean }>("GET", "/api/service");
+  removeService = () => this.request<{ installed: boolean }>("DELETE", "/api/service");
   remoteRetry = () => this.request<RemoteStatus>("POST", "/api/remote/retry");
   listArtifacts = (conversationId: string) =>
     this.request<ArtifactInfo[]>("GET", `/api/conversations/${conversationId}/artifacts`);
