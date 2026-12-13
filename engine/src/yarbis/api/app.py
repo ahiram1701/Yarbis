@@ -22,6 +22,8 @@ from yarbis.api.schemas import (
     ConversationCreate,
     ConversationDetail,
     ConversationPatch,
+    DevicePairRequest,
+    DevicePairResult,
     Health,
     LegacyImportRequest,
     MemoryCreate,
@@ -60,6 +62,7 @@ from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
 from yarbis.plugins import PluginError, PluginInfo
 from yarbis.proactive import valid_schedule
 from yarbis.remote import local_addresses, service_installed, uninstall_service
+from yarbis.remote_pairing import CODE_SECONDS, DevicePairing
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
 from yarbis.storage import (
@@ -519,6 +522,27 @@ def create_app(
         """Crea (o renueva, revocando los moviles emparejados) el token de dispositivo."""
         runtime.set_remote_token(new_token())
         return await remote_status()
+
+    pairing = DevicePairing()
+
+    @app.post("/api/remote/pairing")
+    async def remote_pairing_code() -> PairingCode:
+        """Codigo de 6 digitos para emparejar dentro de la app instalada (iPhone)."""
+        if not runtime.settings.remote.enabled:
+            raise HTTPException(409, "Activa primero el acceso desde el movil")
+        if not runtime.remote_token:
+            runtime.set_remote_token(new_token())
+        return PairingCode(code=pairing.new_code(), expires_in=CODE_SECONDS)
+
+    @app.post("/api/remote/pair")
+    async def remote_pair(body: DevicePairRequest) -> DevicePairResult:
+        """Publico (aun no hay token): canjea el codigo por el token del dispositivo."""
+        token = runtime.remote_token
+        if not runtime.settings.remote.enabled or not token or not pairing.redeem(body.code):
+            await asyncio.sleep(1)  # frena a quien pruebe codigos
+            raise HTTPException(403, "Codigo incorrecto o caducado. Pide uno nuevo en Yarbis (escritorio).")
+        await runtime.store.audit("remote.paired", {"via": "code"})
+        return DevicePairResult(token=token)
 
     @app.delete("/api/remote/token", status_code=204)
     async def remote_revoke() -> Response:

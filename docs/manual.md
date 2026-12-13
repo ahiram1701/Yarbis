@@ -59,7 +59,8 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 ## 9. Móvil
 1. Instala [Tailscale](https://tailscale.com) en el PC y en el móvil, y activa **MagicDNS** y los **certificados HTTPS** de tu tailnet (consola de Tailscale → DNS).
 2. **Ajustes → Movil**: activa el acceso, deja "Tailscale con HTTPS" y guarda. No hace falta reiniciar: Yarbis publica `https://<tu-pc>.ts.net:8444` solo dentro de tu tailnet (con `tailscale serve`, sin abrir puertos y sin tocar otras reglas que ya tengas).
-3. Pulsa "Emparejar un móvil" y escanea el QR. En el navegador del teléfono, "Instalar app" / "Añadir a pantalla de inicio" la deja como una app más, y sigue emparejada al reabrirla.
+3. Pulsa "Emparejar un móvil" y escanea el QR. En el navegador del teléfono, "Instalar app" / "Añadir a pantalla de inicio" la deja como una app más.
+4. **iPhone:** la app añadida a la pantalla de inicio no comparte datos con Safari, así que al abrirla pide un código. En Yarbis de escritorio pulsa "Código para el celular" y escribe los 6 dígitos (caduca en 5 minutos y sirve una vez). Queda emparejada aunque la cierres.
 
 Lo que hagas en el móvil (conversaciones nuevas, mensajes, aprobaciones) aparece al instante en el escritorio, y al revés.
 

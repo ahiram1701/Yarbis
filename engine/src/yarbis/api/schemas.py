@@ -155,6 +155,14 @@ class PairingCode(BaseModel):
     expires_in: int
 
 
+class DevicePairRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=12)
+
+
+class DevicePairResult(BaseModel):
+    token: str
+
+
 class NotificationsRead(BaseModel):
     ids: list[int] | None = None
 

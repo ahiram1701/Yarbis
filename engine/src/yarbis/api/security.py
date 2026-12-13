@@ -26,7 +26,7 @@ DEFAULT_ORIGINS = (
     "http://localhost:1420",
     "http://127.0.0.1:1420",
 )
-PUBLIC_PATHS = frozenset({"/api/health"})
+PUBLIC_PATHS = frozenset({"/api/health", "/api/remote/pair"})
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]"})
 
 

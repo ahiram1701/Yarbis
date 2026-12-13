@@ -74,9 +74,38 @@ export async function resolveConnection(): Promise<EngineConnection> {
   const envUrl = import.meta.env.VITE_ENGINE_URL as string | undefined;
   const envToken = import.meta.env.VITE_ENGINE_TOKEN as string | undefined;
   if (envUrl && envToken) return { baseUrl: envUrl, token: envToken };
+  if (window.location.protocol === "https:" || !["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+    throw new NotPairedError();
+  }
   throw new Error(
-    window.location.protocol === "https:" || !["localhost", "127.0.0.1"].includes(window.location.hostname)
-      ? "Este dispositivo no esta emparejado. En Yarbis (escritorio) ve a Ajustes → Movil y escanea el QR."
-      : "No se a que motor conectar. Abre la app de escritorio o usa ?engine=http://127.0.0.1:PUERTO&token=TOKEN",
+    "No se a que motor conectar. Abre la app de escritorio o usa ?engine=http://127.0.0.1:PUERTO&token=TOKEN",
   );
+}
+
+/** Movil sin emparejar (o con el acceso revocado): se pide el codigo de 6 digitos. */
+export class NotPairedError extends Error {
+  constructor(message = "Este dispositivo no esta emparejado.") {
+    super(message);
+    this.name = "NotPairedError";
+  }
+}
+
+/**
+ * Empareja con el codigo de Ajustes → Movil. Hace falta en iPhone: la app instalada en
+ * la pantalla de inicio no comparte almacenamiento con Safari, donde se abrio el QR.
+ */
+export async function pairWithCode(code: string): Promise<EngineConnection> {
+  const baseUrl = window.location.origin;
+  const response = await fetch(`${baseUrl}/api/remote/pair`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  const payload = (await response.json().catch(() => ({}))) as { token?: string; detail?: unknown };
+  if (!response.ok || !payload.token) {
+    throw new Error(typeof payload.detail === "string" ? payload.detail : "No pude emparejar este dispositivo");
+  }
+  const conn = { baseUrl, token: payload.token };
+  localStorage.setItem(PAIRED_KEY, JSON.stringify(conn));
+  return conn;
 }
