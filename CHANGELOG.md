@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/ahiram1701/Yarbis/compare/v2.4.1...v2.5.0) (2026-12-13)
+
+
+### Novedades
+
+* mejoras de UI/UX en chat, barra lateral y móvil, y regenerar respuestas ([#57](https://github.com/ahiram1701/Yarbis/issues/57)) ([d6f6276](https://github.com/ahiram1701/Yarbis/commit/d6f627617b1f564d061291db4405d277d494993e))
+
 ## [2.4.1](https://github.com/ahiram1701/Yarbis/compare/v2.4.0...v2.4.1) (2026-12-13)
 
 
