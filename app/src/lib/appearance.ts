@@ -7,9 +7,10 @@
  */
 
 export type Theme = "system" | "light" | "dark";
-export type PresetId = "yarbis" | "medianoche" | "bosque" | "oceano" | "lavanda" | "alto-contraste";
+export type PresetId = "oceano" | "yarbis" | "medianoche" | "bosque" | "oceano" | "lavanda" | "alto-contraste";
 
 export interface Appearance {
+  defaults_version?: number;
   theme: Theme;
   preset: PresetId;
   accent: string | null;
@@ -23,8 +24,9 @@ export interface Appearance {
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
+  defaults_version: 2,
   theme: "system",
-  preset: "yarbis",
+  preset: "oceano",
   accent: null,
   font: "system",
   font_scale: 1,
@@ -46,8 +48,14 @@ export interface Preset {
 
 export const PRESETS: Preset[] = [
   {
+    id: "oceano",
+    label: "Océano",
+    light: { bg: "#f2f7f9", sidebar: "#e3eef2", panel: "#ffffff", hover: "#d5e6ec", border: "#c6dbe3", code: "#eaf3f6", user: "#d9eaf0", fg: "#0f2129", muted: "#557079", accent: "#0891b2" },
+    dark: { bg: "#0c171c", sidebar: "#091216", panel: "#122229", hover: "#1a2f37", border: "#223a44", code: "#0f1c22", user: "#1d3540", fg: "#e0eef2", muted: "#8fb0bb", accent: "#22a3c4" },
+  },
+  {
     id: "yarbis",
-    label: "Yarbis",
+    label: "Terracota",
     light: { bg: "#f8f7f4", sidebar: "#efede7", panel: "#ffffff", hover: "#e6e3da", border: "#ddd9ce", code: "#f1efe9", user: "#e9e5da", fg: "#1f1e1b", muted: "#6f6b62", accent: "#c96442" },
     dark: { bg: "#1f1e1b", sidebar: "#191816", panel: "#2a2926", hover: "#34322e", border: "#3b3934", code: "#24231f", user: "#393730", fg: "#ece9e1", muted: "#a29e93", accent: "#d97757" },
   },
@@ -64,12 +72,6 @@ export const PRESETS: Preset[] = [
     dark: { bg: "#131a15", sidebar: "#0f1511", panel: "#1b241d", hover: "#253027", border: "#2e3b31", code: "#171f19", user: "#283629", fg: "#e3ebe4", muted: "#98a99b", accent: "#4caf74" },
   },
   {
-    id: "oceano",
-    label: "Oceano",
-    light: { bg: "#f2f7f9", sidebar: "#e3eef2", panel: "#ffffff", hover: "#d5e6ec", border: "#c6dbe3", code: "#eaf3f6", user: "#d9eaf0", fg: "#0f2129", muted: "#557079", accent: "#0e7490" },
-    dark: { bg: "#0c171c", sidebar: "#091216", panel: "#122229", hover: "#1a2f37", border: "#223a44", code: "#0f1c22", user: "#1d3540", fg: "#e0eef2", muted: "#8fb0bb", accent: "#22a3c4" },
-  },
-  {
     id: "lavanda",
     label: "Lavanda",
     light: { bg: "#f8f6fc", sidebar: "#efeaf8", panel: "#ffffff", hover: "#e5ddf4", border: "#dacfee", code: "#f1edf9", user: "#e8e0f6", fg: "#1f1830", muted: "#6b6182", accent: "#7c4dcc" },
@@ -83,7 +85,7 @@ export const PRESETS: Preset[] = [
   },
 ];
 
-export const ACCENT_SWATCHES = ["#c96442", "#e0533d", "#d97706", "#2f7d4f", "#0e7490", "#2563eb", "#4f5bd5", "#7c4dcc", "#c026d3", "#db2777"];
+export const ACCENT_SWATCHES = ["#22a3c4", "#c96442", "#e0533d", "#d97706", "#2f7d4f", "#0e7490", "#2563eb", "#4f5bd5", "#7c4dcc", "#db2777"];
 
 const FONTS: Record<Appearance["font"], string> = {
   system: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
@@ -157,7 +159,7 @@ function paint() {
   root.style.colorScheme = dark ? "dark" : "light";
   for (const [name, value] of Object.entries(cssVariables(current, dark))) root.style.setProperty(name, value);
   root.style.fontSize = `${Math.round(16 * current.font_scale * 100) / 100}px`;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cssVariables(current, dark)["--color-accent"] ?? "#c96442");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cssVariables(current, dark)["--color-accent"] ?? "#22a3c4");
 }
 
 /** Aplica (y recuerda) una apariencia. Con tema "sistema" sigue los cambios del SO. */

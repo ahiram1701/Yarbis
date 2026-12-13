@@ -16,7 +16,21 @@ from yarbis.core.prompts import system_prompt
 
 def test_defaults_and_old_settings_without_appearance():
     settings = Settings.model_validate({})
-    assert settings.appearance.preset == "yarbis" and settings.appearance.assistant_name == "Yarbis"
+    assert settings.appearance.preset == "oceano" and settings.appearance.assistant_name == "Yarbis"
+
+
+def test_untouched_old_look_moves_to_oceano_but_choices_stay():
+    # Guardado con 2.2/2.3 sin tocar la apariencia (solo nombre o avatar): pasa a Oceano.
+    old = {"theme": "system", "preset": "yarbis", "accent": None, "assistant_name": "Jarvis"}
+    look = Settings.model_validate({"appearance": old}).appearance
+    assert look.preset == "oceano" and look.assistant_name == "Jarvis"
+    # Quien cambio algo conserva su eleccion.
+    for touched in ({**old, "theme": "dark"}, {**old, "accent": "#2563eb"}, {**old, "preset": "bosque"}):
+        assert Settings.model_validate({"appearance": touched}).appearance.preset == touched["preset"]
+    # Y elegir Terracota (preset "yarbis") despues de 2.4 se respeta.
+    chosen = Settings.model_validate({"appearance": {"preset": "yarbis", "defaults_version": 2}})
+    assert chosen.appearance.preset == "yarbis"
+    assert Settings.model_validate(chosen.model_dump()).appearance.preset == "yarbis"
 
 
 def test_accepts_emoji_and_small_images():
@@ -86,7 +100,7 @@ async def test_app_icon_upload_manifest_and_reset(icon_client):
         assert Image.open(io.BytesIO(response.content)).size == (size, size)
     manifest = (await icon_client.get("/manifest.json")).json()
     assert manifest["icons"][1]["src"] == f"/app-icon-512.png?v={status['version']}"
-    assert manifest["name"] == "Yarbis" and manifest["theme_color"] == "#c96442"
+    assert manifest["name"] == "Yarbis" and manifest["theme_color"] == "#0891b2"
 
     assert (await icon_client.delete("/api/appearance/icon", headers=AUTH)).json()["custom"] is False
     assert (await icon_client.get("/app-icon-512.png")).status_code == 404

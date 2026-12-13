@@ -85,9 +85,10 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     let open = MenuItem::with_id(app, "open", "Abrir Yarbis", true, None::<&str>)?;
     let new = MenuItem::with_id(app, "new", "Nueva conversacion", true, None::<&str>)?;
+    let updates = MenuItem::with_id(app, "updates", "Buscar actualizaciones", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Salir de Yarbis", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &new, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &new, &updates, &separator, &quit])?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Yarbis")
         .menu(&menu)
@@ -97,6 +98,9 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             "new" => {
                 show_main(app);
                 let _ = app.emit("tray-new-conversation", ());
+            }
+            "updates" => {
+                let _ = app.emit("tray-check-updates", ());
             }
             "quit" => app.exit(0),
             _ => {}

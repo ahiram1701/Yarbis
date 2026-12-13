@@ -30,3 +30,19 @@ describe("icono de la app", () => {
     expect(orbSvg(16, colors).match(/<circle/g)).toHaveLength(2);
   });
 });
+
+describe("aplicar el icono", () => {
+  it("con avisos seguidos gana el ultimo aunque su respuesta llegue antes", async () => {
+    const { resetAppIconSync, syncAppIcon } = await import("./app-icon");
+    resetAppIconSync();
+    let release: (v: { version: number | null }) => void = () => {};
+    const slowOld = new Promise<{ version: number | null }>((r) => (release = r));
+    const responses = [slowOld, Promise.resolve({ version: 42 })];
+    const api = { appIconStatus: () => responses.shift()!, appIconUrl: (size: number, v: number) => `/app-icon-${size}.png?v=${v}` };
+    const first = syncAppIcon(api);
+    await syncAppIcon(api);
+    release({ version: null }); // la respuesta vieja llega tarde
+    await first;
+    expect(document.querySelector('link[rel="icon"]')?.getAttribute("href")).toBe("/app-icon-192.png?v=42");
+  });
+});

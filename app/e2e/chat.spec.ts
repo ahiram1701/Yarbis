@@ -395,3 +395,11 @@ test("elegir el icono de la app y que lo use la app del celular", async ({ page 
   await expect(page.getByText("Guardado.")).toBeVisible();
   expect((await fetch(`${ENGINE_URL}/app-icon-512.png`)).status).toBe(404);
 });
+
+test("Yarbis abre con el tema Océano por defecto", async ({ page }) => {
+  await page.goto(open);
+  const settings = await (await fetch(`${ENGINE_URL}/api/settings`, { headers: { Authorization: `Bearer ${ENGINE_TOKEN}` } })).json();
+  expect(settings.settings.appearance.preset).toBe("oceano");
+  const bg = await page.locator("html").evaluate((el) => el.style.getPropertyValue("--color-bg"));
+  expect(["#f2f7f9", "#0c171c"]).toContain(bg);
+});

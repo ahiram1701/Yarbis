@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <!-- PWA "maskable": fondo a sangre y el orbe dentro de la zona segura (80 %). -->
-  <rect width="1024" height="1024" fill="#c96442"/>
+  <rect width="1024" height="1024" fill="#22a3c4"/>
   <g transform="translate(512 512) scale(0.78) translate(-512 -512)">
     <circle cx="512" cy="512" r="358" fill="none" stroke="#ffffff" stroke-width="41"/>
     <circle cx="512" cy="512" r="256" fill="none" stroke="#ffffff" stroke-width="54" stroke-dasharray="153.2 76.6" transform="rotate(-90 512 512)"/>

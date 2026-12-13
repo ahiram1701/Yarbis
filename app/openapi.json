@@ -2247,6 +2247,12 @@
       },
       "AppearanceSettings": {
         "properties": {
+          "defaults_version": {
+            "type": "integer",
+            "title": "Defaults Version",
+            "description": "Version de los valores por defecto (migraciones)",
+            "default": 2
+          },
           "theme": {
             "type": "string",
             "enum": [
@@ -2260,15 +2266,15 @@
           "preset": {
             "type": "string",
             "enum": [
+              "oceano",
               "yarbis",
               "medianoche",
               "bosque",
-              "oceano",
               "lavanda",
               "alto-contraste"
             ],
             "title": "Preset",
-            "default": "yarbis"
+            "default": "oceano"
           },
           "accent": {
             "anyOf": [
