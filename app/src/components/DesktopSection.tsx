@@ -37,7 +37,7 @@ export function DesktopSection({ api }: { api: ApiClient }) {
     <section className="space-y-3">
       <h2 className="section-title">Segundo plano</h2>
       <p className="text-xs text-muted">
-        Con la ventana cerrada, Yarbis sigue en la bandeja del sistema (junto al reloj): el movil, Telegram y las tareas programadas
+        Con la ventana cerrada, Yarbis sigue en la bandeja del sistema (junto al reloj): el móvil, Telegram y las tareas programadas
         siguen funcionando. Para cerrarlo del todo: icono de la bandeja → «Salir de Yarbis».
       </p>
       {!prefs.trayAvailable && (
@@ -87,5 +87,5 @@ export async function ensureStartsWithSystem(): Promise<string | null> {
   const prefs = await getDesktopPrefs();
   if (prefs.startWithSystem) return null;
   await setDesktopPrefs({ ...prefs, startWithSystem: true, backgroundOnClose: prefs.trayAvailable || prefs.backgroundOnClose });
-  return "Yarbis se iniciara con el sistema para que el movil y Telegram funcionen siempre (puedes cambiarlo en Segundo plano).";
+  return "Yarbis se iniciará con el sistema para que el móvil y Telegram funcionen siempre (puedes cambiarlo en Segundo plano).";
 }

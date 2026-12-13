@@ -143,6 +143,7 @@ export class ApiClient {
   deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
   sendMessage = (id: string, text: string, attachmentIds: string[] = []) =>
     this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, { text, attachment_ids: attachmentIds });
+  regenerate = (id: string) => this.request<{ run_id: string }>("POST", `/api/conversations/${id}/regenerate`);
   cancelRun = (runId: string) => this.request<void>("POST", `/api/runs/${runId}/cancel`);
   decidePermission = (runId: string, requestId: string, allowed: boolean, remember = false) =>
     this.request<void>("POST", `/api/runs/${runId}/permissions/${requestId}`, { allowed, remember });
@@ -249,7 +250,7 @@ export class ApiClient {
           },
           signal,
         });
-        if (!response.ok || !response.body) throw new ApiError(response.status, "No pude seguir la ejecucion");
+        if (!response.ok || !response.body) throw new ApiError(response.status, "No pude seguir la ejecución");
         for await (const message of parseSse(response.body)) {
           if (message.id !== null) lastId = message.id;
           const event = JSON.parse(message.data) as RunEvent;

@@ -35,7 +35,7 @@ export function ToolCard({ tool, onOpenArtifact }: { tool: ToolCallView; onOpenA
         {ref ? <FileCode className="size-5 text-accent" /> : <Loader2 className="size-5 animate-spin text-muted" />}
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{title}</span>
-          <span className="text-xs text-muted">{ref ? `Artefacto · version ${ref.version}` : "Escribiendo…"}</span>
+          <span className="text-xs text-muted">{ref ? `Artefacto · versión ${ref.version}` : "Escribiendo…"}</span>
         </span>
       </button>
     );

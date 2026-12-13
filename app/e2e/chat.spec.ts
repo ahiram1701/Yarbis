@@ -8,8 +8,8 @@ const open = `/?engine=${encodeURIComponent(ENGINE_URL)}&token=${ENGINE_TOKEN}`;
 test("chat con streaming, permiso aprobado y reanudacion", async ({ page }) => {
   await page.goto(open);
   await expect(page).not.toHaveURL(/token=/); // el token no se queda en la barra
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
 
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("hola e2e");
@@ -34,10 +34,31 @@ test("chat con streaming, permiso aprobado y reanudacion", async ({ page }) => {
   expect(existsSync(file) && readFileSync(file, "utf8")).toBe("contenido e2e");
 });
 
+test("regenerar la ultima respuesta la sustituye en vez de anadir otra", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("hola regenerar");
+  await box.press("Enter");
+  await expect(page.getByTestId("assistant-message").last()).toContainText("eco: hola regenerar");
+
+  await page.getByRole("button", { name: "Regenerar respuesta" }).click();
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  await expect(page.getByTestId("assistant-message")).toContainText("eco: hola regenerar");
+  await expect(page.getByRole("button", { name: "Regenerar respuesta" })).toBeVisible();
+  await expect(page.getByTestId("user-message")).toHaveCount(1);
+
+  // Tras recargar, el motor tiene lo mismo: un turno, no dos.
+  await page.reload();
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  await expect(page.getByTestId("user-message")).toHaveCount(1);
+});
+
 test("denegar un permiso y cambiar ajustes", async ({ page }) => {
   await page.goto(open);
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("escribe no deberia");
   await box.press("Enter");
@@ -57,8 +78,8 @@ test("ver el diff de una ejecucion, revertirla y gestionar la memoria", async ({
   const file = join(E2E_TMP, "ws", "nota.txt");
   const before = existsSync(file) ? readFileSync(file, "utf8") : null;
   await page.goto(open);
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   await page.getByLabel("Modo de permisos").selectOption("accept_edits");
 
   const box = page.getByRole("textbox", { name: "Mensaje" });
@@ -71,14 +92,14 @@ test("ver el diff de una ejecucion, revertirla y gestionar la memoria", async ({
   expect(readFileSync(file, "utf8")).toBe("version nueva");
 
   await card.getByRole("button", { name: "Revertir" }).click();
-  await card.getByRole("button", { name: "Si, revertir" }).click();
+  await card.getByRole("button", { name: "Sí, revertir" }).click();
   await expect(page.getByTestId("changes-card")).toHaveCount(0);
   expect(existsSync(file) ? readFileSync(file, "utf8") : null).toBe(before);
 
   await page.getByRole("button", { name: "Ajustes" }).click();
   await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Memoria" }).click();
   await page.getByLabel("Nuevo recuerdo").fill("Prefiere el modo oscuro");
-  await page.getByRole("button", { name: "Anadir", exact: true }).click();
+  await page.getByRole("button", { name: "Añadir", exact: true }).click();
   const list = page.getByRole("list", { name: "Recuerdos" });
   await expect(list).toContainText("Prefiere el modo oscuro");
   await page.getByLabel("Buscar en la memoria").fill("oscuro");
@@ -87,8 +108,8 @@ test("ver el diff de una ejecucion, revertirla y gestionar la memoria", async ({
 
 test("un subagente trabaja y su tarjeta muestra el resultado", async ({ page }) => {
   await page.goto(open);
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("delega revisa el README");
   await box.press("Enter");
@@ -101,8 +122,8 @@ test("un subagente trabaja y su tarjeta muestra el resultado", async ({ page }) 
 
 test("forjar una herramienta, aprobarla en ajustes y usarla", async ({ page }) => {
   await page.goto(open);
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("forja");
   await box.press("Enter");
@@ -119,8 +140,8 @@ test("forjar una herramienta, aprobarla en ajustes y usarla", async ({ page }) =
   await expect(tool).toContainText("aprobada");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   await box.fill("grita hola mundo");
   await box.press("Enter");
   await expect(page.getByText("Resultado: HOLA MUNDO")).toBeVisible({ timeout: 30_000 });
@@ -147,7 +168,7 @@ test("conectar un servidor MCP, ver skills e instalar un plugin", async ({ page 
 
   await page.getByText("Servidor personalizado (JSON)").click();
   await page.getByLabel("Servidor MCP personalizado").fill(JSON.stringify({ name: "echo", command: python, args: [script], risk: "read" }));
-  await page.getByRole("button", { name: "Anadir servidor personalizado" }).click();
+  await page.getByRole("button", { name: "Añadir servidor personalizado" }).click();
   await page.getByRole("button", { name: "Guardar" }).click();
   const server = page.getByTestId("mcp-server").filter({ hasText: "echo" });
   await expect(server).toContainText("conectado", { timeout: 60_000 });
@@ -163,8 +184,8 @@ test("conectar un servidor MCP, ver skills e instalar un plugin", async ({ page 
 
 test("adjuntar un documento y trabajar dentro de un proyecto", async ({ page }) => {
   await page.goto(open);
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   await page.getByLabel("Elegir ficheros").setInputFiles({ name: "informe.md", mimeType: "text/markdown", buffer: Buffer.from("# Ventas\nSubieron un 20%.") });
   await expect(page.getByLabel("Adjuntos pendientes")).toContainText("informe.md");
   const box = page.getByRole("textbox", { name: "Mensaje" });
@@ -173,18 +194,19 @@ test("adjuntar un documento y trabajar dentro de un proyecto", async ({ page }) 
   await expect(page.getByText(/Recibido: informe\.md \(\d+ caracteres\)/)).toBeVisible();
   await expect(page.getByTestId("attachment-chip")).toContainText("informe.md");
 
-  page.once("dialog", (d) => void d.accept("Mi proyecto"));
   await page.getByRole("button", { name: "Crear proyecto" }).click();
+  await page.getByLabel("Nombre del proyecto").fill("Mi proyecto");
+  await page.getByLabel("Nombre del proyecto").press("Enter");
   await expect(page.getByRole("heading", { name: "Proyecto: Mi proyecto" })).toBeVisible();
   await page.getByLabel("Instrucciones del proyecto").fill("Responde siempre en tono formal.");
   await page.getByRole("button", { name: "Guardar proyecto" }).click();
   await expect(page.getByText("Guardado.")).toBeVisible();
-  await page.getByLabel("Anadir ficheros al proyecto").setInputFiles({ name: "glosario.txt", mimeType: "text/plain", buffer: Buffer.from("Yarbis: asistente personal.") });
+  await page.getByLabel("Añadir ficheros al proyecto").setInputFiles({ name: "glosario.txt", mimeType: "text/plain", buffer: Buffer.from("Yarbis: asistente personal.") });
   await expect(page.getByRole("list", { name: "Ficheros del proyecto" })).toContainText("glosario.txt");
   await page.getByRole("button", { name: "Cerrar proyecto" }).click();
 
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   await box.fill("proyecto?");
   await box.press("Enter");
   await expect(page.getByText("Proyecto activo: Mi proyecto")).toBeVisible();
@@ -194,8 +216,8 @@ test("adjuntar un documento y trabajar dentro de un proyecto", async ({ page }) 
 
 test("crear artefactos html, react y markdown y verlos en el panel", async ({ page }) => {
   await page.goto(open);
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Mensaje" });
 
   await box.fill("artefacto html");
@@ -203,7 +225,7 @@ test("crear artefactos html, react y markdown y verlos en el panel", async ({ pa
   const panel = page.getByRole("complementary", { name: "Artefacto" });
   await expect(panel.getByRole("heading", { name: "Saludo" })).toBeVisible();
   await expect(page.frameLocator('[data-testid="artifact-frame"]').locator("#t")).toHaveText("Hola desde un artefacto");
-  await panel.getByRole("button", { name: "Codigo" }).click();
+  await panel.getByRole("button", { name: "Código" }).click();
   await expect(panel.getByTestId("artifact-code")).toContainText("<h1 id='t'>");
 
   await box.fill("artefacto react");
@@ -230,7 +252,7 @@ test("crear una tarea programada, ejecutarla y ver el aviso", async ({ page }) =
   await page.goto(open);
   await page.getByRole("button", { name: "Ajustes" }).click();
   await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Proactivo y Telegram" }).click();
-  await page.getByRole("button", { name: "Anadir tarea" }).click();
+  await page.getByRole("button", { name: "Añadir tarea" }).click();
   await page.getByLabel("Nombre de la tarea").fill("Resumen matinal");
   await page.getByLabel("Instrucciones de la tarea").fill("resume el dia");
   await page.getByRole("button", { name: "Guardar", exact: true }).click();
@@ -251,8 +273,8 @@ test("crear una tarea programada, ejecutarla y ver el aviso", async ({ page }) =
 test("emparejar un movil con QR y usar la app en pantalla estrecha", async ({ page }) => {
   await page.goto(open);
   await page.getByRole("button", { name: "Ajustes" }).click();
-  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Movil" }).click();
-  await page.getByLabel("Activar acceso movil").check();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Móvil" }).click();
+  await page.getByLabel("Activar acceso móvil").check();
   await page.getByLabel("IP de la red (HTTP)").check();
   const ip = page.getByLabel("IP de escucha");
   await expect(ip.locator("option")).not.toHaveCount(1, { timeout: 5000 }).catch(() => {});
@@ -262,14 +284,14 @@ test("emparejar un movil con QR y usar la app en pantalla estrecha", async ({ pa
   await page.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(page.getByText("Guardado.")).toBeVisible();
   await expect(page.getByTestId("remote-status")).toContainText(/reinicia/i);
-  await page.getByRole("button", { name: "Emparejar un movil" }).click();
+  await page.getByRole("button", { name: "Emparejar un móvil" }).click();
   await expect(page.getByAltText("QR de emparejado")).toBeVisible();
   await page.getByRole("button", { name: "Revocar acceso" }).click();
-  await expect(page.getByRole("button", { name: "Emparejar un movil" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Emparejar un móvil" })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(page.getByRole("navigation", { name: "Conversaciones" })).toBeHidden();
-  await page.getByRole("button", { name: "Abrir menu" }).click();
+  await page.getByRole("button", { name: "Abrir menú" }).click();
   await expect(page.getByRole("navigation", { name: "Conversaciones" })).toBeVisible();
 });
 
@@ -290,9 +312,9 @@ test("lo que se hace en otro dispositivo aparece en vivo", async ({ page, reques
 
 test("elegir el modelo de una conversacion y el modelo por defecto", async ({ page }) => {
   await page.goto(open);
-  await page.getByRole("button", { name: "Crear conversacion" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva conversacion" })).toBeVisible();
-  const picker = page.getByRole("button", { name: "Modelo de esta conversacion" });
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  const picker = page.getByRole("button", { name: "Modelo de esta conversación" });
   await expect(picker).toContainText("Por defecto");
   await picker.click();
   await page.getByRole("combobox", { name: "Buscar modelo" }).fill("gpt-5-mini");
@@ -300,7 +322,7 @@ test("elegir el modelo de una conversacion y el modelo por defecto", async ({ pa
   await expect(picker).toContainText("gpt-5-mini");
   // Se guarda en la conversacion (sobrevive a recargar).
   await page.reload();
-  await expect(page.getByRole("button", { name: "Modelo de esta conversacion" })).toContainText("gpt-5-mini");
+  await expect(page.getByRole("button", { name: "Modelo de esta conversación" })).toContainText("gpt-5-mini");
 
   // Un modelo escrito a mano y el modelo por defecto en Ajustes.
   await page.getByRole("button", { name: "Ajustes" }).click();
@@ -317,9 +339,9 @@ test("elegir el modelo de una conversacion y el modelo por defecto", async ({ pa
   expect(def.default_model).toBe("mi-modelo:latest");
 
   // Proveedor compatible con OpenAI nuevo.
-  await page.getByText("Anadir proveedor compatible con OpenAI").click();
+  await page.getByText("Añadir proveedor compatible con OpenAI").click();
   await page.getByRole("button", { name: "LM Studio" }).click();
-  await page.getByRole("button", { name: /Anadir \(y luego Guardar\)/ }).click();
+  await page.getByRole("button", { name: /Añadir \(y luego Guardar\)/ }).click();
   await page.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(page.getByText("Guardado.")).toBeVisible();
   await expect(page.getByTestId("provider").filter({ has: page.getByLabel("URL de lmstudio") })).toBeVisible();

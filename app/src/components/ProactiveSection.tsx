@@ -66,7 +66,7 @@ export function ProactiveSection({
     <section className="space-y-4">
       <h2 className="section-title">Proactivo</h2>
       <p className="text-xs text-muted">
-        Yarbis ejecuta estas tareas solo, con el modo proactivo: lee y te avisa; lo demas queda aparcado hasta que lo apruebes (aqui o en
+        Yarbis ejecuta estas tareas solo, con el modo proactivo: lee y te avisa; lo demás queda aparcado hasta que lo apruebes (aquí o en
         Telegram).
       </p>
       <ul className="space-y-3" aria-label="Tareas programadas">
@@ -90,7 +90,7 @@ export function ProactiveSection({
                 <input
                   className="input w-36 font-mono text-xs"
                   aria-label="Horario cron"
-                  title="Cron de 5 campos: minuto hora dia mes dia-semana"
+                  title="Cron de 5 campos: minuto hora día mes día-semana"
                   value={task.schedule}
                   onChange={(e) => editTask(index, { schedule: e.target.value })}
                 />
@@ -116,8 +116,8 @@ export function ProactiveSection({
               {info && (
                 <p className="text-xs text-muted">
                   {info.valid ? "" : "Horario no valido. "}
-                  {info.next_run ? `Proxima: ${new Date(info.next_run).toLocaleString()}. ` : ""}
-                  {info.last_run ? `Ultima: ${new Date(info.last_run).toLocaleString()}.` : "Aun no se ha ejecutado."}
+                  {info.next_run ? `Próxima: ${new Date(info.next_run).toLocaleString()}. ` : ""}
+                  {info.last_run ? `Última: ${new Date(info.last_run).toLocaleString()}.` : "Aún no se ha ejecutado."}
                 </p>
               )}
             </li>
@@ -134,7 +134,7 @@ export function ProactiveSection({
           ])
         }
       >
-        <Plus className="size-4" /> Anadir tarea
+        <Plus className="size-4" /> Añadir tarea
       </button>
 
       <div className="grid grid-cols-3 gap-3">
@@ -159,12 +159,12 @@ export function ProactiveSection({
           />
         </label>
         <label className="field">
-          <span>Ejecuciones al dia</span>
+          <span>Ejecuciones al día</span>
           <input
             type="number"
             min={0}
             className="input"
-            aria-label="Ejecuciones al dia"
+            aria-label="Ejecuciones al día"
             value={proactive.max_runs_per_day}
             onChange={(e) => update({ proactive: { ...proactive, max_runs_per_day: Number(e.target.value) } })}
           />

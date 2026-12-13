@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseBlock, parseSse } from "../api/sse";
 import type { RunEvent } from "../api/types";
-import { applyEvent, emptyChat, fromMessages } from "./chat-state";
+import { addUserMessage, applyEvent, dropLastTurn, emptyChat, fromMessages } from "./chat-state";
 
 const base = { run_id: "r", conversation_id: "c" };
 
@@ -130,5 +130,20 @@ describe("sse", () => {
       { id: 1, event: "a", data: "x" },
       { id: 2, event: "b", data: "y" },
     ]);
+  });
+});
+
+describe("dropLastTurn", () => {
+  it("quita la respuesta tras el ultimo mensaje del usuario y lo conserva", () => {
+    let state = addUserMessage(emptyChat, "uno");
+    state = { ...state, items: [...state.items, { kind: "notice", key: "n1", tone: "info", text: "r1" }] };
+    state = addUserMessage(state, "dos");
+    state = { ...state, items: [...state.items, { kind: "notice", key: "n2", tone: "error", text: "fallo" }] };
+    const dropped = dropLastTurn(state);
+    expect(dropped.items.map((i) => (i.kind === "user" ? i.text : i.kind))).toEqual(["uno", "notice", "dos"]);
+  });
+
+  it("no cambia nada si no hay mensajes del usuario", () => {
+    expect(dropLastTurn(emptyChat)).toBe(emptyChat);
   });
 });

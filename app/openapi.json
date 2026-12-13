@@ -547,6 +547,46 @@
         }
       }
     },
+    "/api/conversations/{conversation_id}/regenerate": {
+      "post": {
+        "summary": "Regenerate",
+        "description": "Descarta la ultima respuesta y vuelve a ejecutar el ultimo mensaje del usuario.",
+        "operationId": "regenerate_api_conversations__conversation_id__regenerate_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRef"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{run_id}/events": {
       "get": {
         "summary": "Run Events",
@@ -2734,7 +2774,7 @@
           "title": {
             "type": "string",
             "title": "Title",
-            "default": "Nueva conversacion"
+            "default": "Nueva conversación"
           },
           "provider": {
             "anyOf": [

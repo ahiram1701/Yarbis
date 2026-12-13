@@ -20,7 +20,7 @@ class ConversationRow(Base):
     __tablename__ = "conversations"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    title: Mapped[str] = mapped_column(String(200), default="Nueva conversacion")
+    title: Mapped[str] = mapped_column(String(200), default="Nueva conversación")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
     settings_json: Mapped[str] = mapped_column(Text, default="{}")

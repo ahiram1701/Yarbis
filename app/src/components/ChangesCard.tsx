@@ -40,7 +40,7 @@ export function ChangesCard({ files, onRevert }: { files: FileChange[]; onRevert
         {confirming ? (
           <span className="ml-auto flex gap-2">
             <button type="button" className="btn-danger" onClick={onRevert}>
-              Si, revertir
+              Sí, revertir
             </button>
             <button type="button" className="btn" onClick={() => setConfirming(false)}>
               No

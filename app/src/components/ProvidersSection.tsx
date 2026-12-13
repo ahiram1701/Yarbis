@@ -46,7 +46,7 @@ export function ProvidersSection({
 
   const add = () => {
     const id = draft.id.trim().toLowerCase();
-    if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(id)) return setError("El id: minusculas, numeros, - o _ (p. ej. openrouter).");
+    if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(id)) return setError("El id: minúsculas, números, - o _ (p. ej. openrouter).");
     if (providers.some((p) => p.id === id)) return setError(`Ya existe un proveedor «${id}».`);
     if (!/^https?:\/\//.test(draft.url.trim())) return setError("La URL debe empezar por http:// o https:// (suele acabar en /v1).");
     const secretName = draft.key.trim() ? `${id}-api-key` : null;
@@ -98,7 +98,7 @@ export function ProvidersSection({
                 className="input"
                 type="password"
                 autoComplete="off"
-                placeholder="Deja vacio para no cambiarla"
+                placeholder="Deja vacío para no cambiarla"
                 value={secretDrafts[p.secret_name] ?? ""}
                 onChange={(e) => setSecretDraft(p.secret_name ?? "", e.target.value)}
               />
@@ -106,16 +106,16 @@ export function ProvidersSection({
           )}
           <div className="flex items-center gap-3 text-sm">
             <button type="button" className="btn" onClick={() => void test(p.id)}>
-              Probar conexion
+              Probar conexión
             </button>
             {tests[p.id] && <span className="text-muted">{tests[p.id]}</span>}
           </div>
         </div>
       ))}
-      <p className="text-xs text-muted">«Probar conexion» usa lo guardado: guarda antes si cambiaste la URL o la clave.</p>
+      <p className="text-xs text-muted">«Probar conexión» usa lo guardado: guarda antes si cambiaste la URL o la clave.</p>
 
       <details className="rounded-lg border border-dashed border-border p-3">
-        <summary className="cursor-pointer text-sm font-medium">Anadir proveedor compatible con OpenAI</summary>
+        <summary className="cursor-pointer text-sm font-medium">Añadir proveedor compatible con OpenAI</summary>
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap gap-2">
             {PRESETS.filter((x) => !providers.some((p) => p.id === x.id)).map((x) => (
@@ -132,7 +132,7 @@ export function ProvidersSection({
           <input className="input" type="password" autoComplete="off" aria-label="Clave del proveedor" placeholder="Clave (si la pide)" value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} />
           {error && <p className="text-sm text-danger">{error}</p>}
           <button type="button" className="btn flex items-center gap-1" onClick={add}>
-            <Plus className="size-4" /> Anadir (y luego Guardar)
+            <Plus className="size-4" /> Añadir (y luego Guardar)
           </button>
         </div>
       </details>

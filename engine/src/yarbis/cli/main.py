@@ -156,7 +156,10 @@ def openapi() -> None:
             runtime = await Runtime.create(Path(tmp), secrets=MemorySecretStore())
             try:
                 app_for_schema = create_app(runtime, token="schema-only")  # noqa: S106 - no se sirve
-                sys.stdout.write(openapi_json(app_for_schema) + "\n")
+                # Siempre UTF-8: en Windows, `> openapi.json` usaria la pagina de codigos
+                # de la consola y estropearia las tildes (el CI lo regenera en UTF-8).
+                sys.stdout.buffer.write((openapi_json(app_for_schema) + "\n").encode("utf-8"))
+                sys.stdout.flush()
             finally:
                 await runtime.close()
 

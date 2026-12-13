@@ -56,21 +56,21 @@ export function RemoteSection({
 
   return (
     <section className="space-y-3">
-      <h2 className="section-title">Movil</h2>
+      <h2 className="section-title">Móvil</h2>
       <p className="text-xs text-muted">
-        Usa Yarbis desde el telefono. Con Tailscale va cifrado (HTTPS), funciona fuera de casa, solo lo ven tus dispositivos y
-        puedes instalarlo como app. Cada telefono se empareja con un QR y puedes revocarlo cuando quieras.
+        Usa Yarbis desde el teléfono. Con Tailscale va cifrado (HTTPS), funciona fuera de casa, solo lo ven tus dispositivos y
+        puedes instalarlo como app. Cada teléfono se empareja con un QR y puedes revocarlo cuando quieras.
       </p>
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
-          aria-label="Activar acceso movil"
+          aria-label="Activar acceso móvil"
           checked={remote.enabled}
           onChange={(e) => update({ remote: { ...remote, enabled: e.target.checked } })}
         />
-        Activar acceso movil
+        Activar acceso móvil
       </label>
-      <div className="flex flex-wrap gap-4 text-sm" role="radiogroup" aria-label="Tipo de conexion movil">
+      <div className="flex flex-wrap gap-4 text-sm" role="radiogroup" aria-label="Tipo de conexión móvil">
         <label className="flex items-center gap-2">
           <input type="radio" name="remote-mode" checked={tailscale} onChange={() => update({ remote: { ...remote, mode: "tailscale" } })} />
           Tailscale con HTTPS (recomendado)
@@ -106,7 +106,7 @@ export function RemoteSection({
           <input
             type="number"
             className="input w-28"
-            aria-label="Puerto movil"
+            aria-label="Puerto móvil"
             value={remote.port}
             onChange={(e) => update({ remote: { ...remote, port: Number(e.target.value) } })}
           />
@@ -130,7 +130,7 @@ export function RemoteSection({
                 : tailscale
                   ? "Preparando el acceso por Tailscale…"
                   : "Reinicia Yarbis para empezar a escuchar en esa IP."}
-              {status.ui_available ? "" : " (Esta instalacion no incluye la interfaz web.)"}
+              {status.ui_available ? "" : " (Esta instalación no incluye la interfaz web.)"}
             </p>
           )}
           {!status.error &&
@@ -138,13 +138,13 @@ export function RemoteSection({
               <div className="flex items-start gap-4">
                 {qr && <img src={qr} alt="QR de emparejado" className="rounded bg-white p-1" />}
                 <div className="space-y-2">
-                  <p>Escanealo con el telefono (con Tailscale activo en el).</p>
+                  <p>Escanéalo con el teléfono (con Tailscale activo en el).</p>
                   {tailscale && (
-                    <p className="text-xs text-muted">Para instalarla: menu del navegador → «Instalar app» o «Añadir a pantalla de inicio».</p>
+                    <p className="text-xs text-muted">Para instalarla: menú del navegador → «Instalar app» o «Añadir a pantalla de inicio».</p>
                   )}
                   <PairingCode api={api} />
                   <button type="button" className="btn" onClick={() => void api.remoteNewToken().then(setStatus)}>
-                    Renovar (desconecta los moviles)
+                    Renovar (desconecta los móviles)
                   </button>
                   <button type="button" className="block text-danger hover:underline" onClick={() => void api.remoteRevoke().then(refresh)}>
                     Revocar acceso
@@ -153,7 +153,7 @@ export function RemoteSection({
               </div>
             ) : (
               <button type="button" className="btn" onClick={() => void api.remoteNewToken().then(setStatus)}>
-                Emparejar un movil
+                Emparejar un móvil
               </button>
             ))}
         </div>

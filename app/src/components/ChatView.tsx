@@ -1,5 +1,5 @@
-import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Code2, FileText, Lightbulb, ListChecks, Loader2, Paperclip, PenLine, Square, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type AttachmentInfo, type Mode } from "../api/types";
 import type { UserAttachment } from "../lib/chat-state";
@@ -33,6 +33,11 @@ export function ChatView({
   const [uploading, setUploading] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  // Solo se sigue el final si el usuario ya estaba abajo: si sube a leer, no se le arrastra.
+  const [atBottom, setAtBottom] = useState(true);
+  const stick = useRef(true);
   const [artifact, setArtifact] = useState<{ id: string; refresh: number } | null>(null);
   const latest = chat.state.artifact;
 
@@ -68,29 +73,68 @@ export function ChatView({
     convSettings.model ? { provider: convSettings.provider ?? defaultModel?.provider ?? "", model: convSettings.model } : null;
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
-  }, [chat.state.items, chat.state.permissions]);
+    if (stick.current) bottom.current?.scrollIntoView({ block: "end" });
+  }, [chat.state.items, chat.state.permissions, chat.changes]);
+
+  const onScroll = () => {
+    const el = scroller.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    stick.current = near;
+    setAtBottom(near);
+  };
+
+  const toBottom = () => {
+    stick.current = true;
+    setAtBottom(true);
+    bottom.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  };
+
+  // El cuadro crece con el texto hasta su altura maxima (max-h-60) y luego hace scroll.
+  useLayoutEffect(() => {
+    const el = textarea.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft]);
+
+  useEffect(() => {
+    if (window.matchMedia?.("(pointer: fine)").matches) textarea.current?.focus();
+  }, [conversationId]);
 
   const submit = () => {
     const text = draft.trim();
-    if (!text || chat.running || uploading) return;
+    if (!text || chat.busy || uploading) return;
     setDraft("");
     const attachments = pending;
     setPending([]);
+    stick.current = true;
     void chat.send(text, attachments);
+  };
+
+  const suggest = (text: string) => {
+    setDraft(text);
+    requestAnimationFrame(() => {
+      const el = textarea.current;
+      el?.focus();
+      el?.setSelectionRange(text.length, text.length);
+    });
   };
 
   return (
     <div className="flex h-full">
     <div className="flex min-w-0 flex-1 flex-col">
       {/* En movil: el titulo en su propia fila (junto al boton de menu) y los selectores debajo. */}
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-3 pl-12 pr-3 md:flex-nowrap md:px-5">
-        <h1 className="min-w-0 flex-1 basis-full truncate font-medium md:basis-auto">{chat.conversation?.title ?? "…"}</h1>
-        <div className="min-w-0 md:ml-auto">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-2.5 pl-12 pr-3 md:flex-nowrap md:px-5 md:py-3">
+        <h1 className="min-w-0 flex-1 basis-full truncate font-medium md:basis-auto" title={chat.conversation?.title}>
+          {chat.conversation?.title ?? "…"}
+        </h1>
+        <div className="-ml-9 flex w-[calc(100%+2.25rem)] min-w-0 items-center gap-2 md:ml-auto md:w-auto">
+        <div className="min-w-0 flex-1 md:flex-none">
           <ModelPicker
             api={api}
             compact
-            label="Modelo de esta conversacion"
+            label="Modelo de esta conversación"
             value={ownModel}
             defaultLabel={defaultModel ? `Por defecto (${defaultModel.model})` : "Por defecto"}
             onChange={(choice) => void chat.updateConversation({ provider: choice.provider, model: choice.model })}
@@ -99,7 +143,7 @@ export function ChatView({
         </div>
         <select
           aria-label="Modo de permisos"
-          className="input w-auto min-w-0 py-1 text-sm"
+          className="input w-auto min-w-0 shrink-0 py-1 text-sm"
           value={mode}
           onChange={(e) => void chat.updateConversation({ mode: e.target.value as Mode })}
           title={MODES.find((m) => m.value === mode)?.hint}
@@ -110,20 +154,43 @@ export function ChatView({
             </option>
           ))}
         </select>
+        </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto">
-        <div className="chat-column space-y-4 px-5 py-6">
+      <div className="relative min-h-0 flex-1">
+      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto">
+        <div className="chat-column space-y-4 px-4 py-6 md:px-5">
           {chat.state.items.length === 0 && (
-            <div className="flex flex-col items-center gap-3 pt-24 text-center">
+            <div className="flex flex-col items-center gap-3 pt-16 text-center md:pt-24">
               <Avatar size={56} />
-              <p className="text-2xl text-muted">¿En que te ayudo?</p>
+              <p className="text-2xl text-muted">¿En qué te ayudo?</p>
+              <div className="mt-4 grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Sugerencias">
+                {SUGGESTIONS.map(({ icon: Icon, label, prompt }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className="flex items-center gap-2 rounded-xl border border-border bg-panel px-3 py-2.5 text-left text-sm hover:border-accent/60 hover:bg-hover"
+                    onClick={() => suggest(prompt)}
+                  >
+                    <Icon className="size-4 shrink-0 text-accent" />
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
-          {chat.state.items.map((item, i) => (
+          {chat.state.items.map((item, i, items) => (
             <MessageView
               key={item.key}
               item={item}
+              onRegenerate={
+                i === items.length - 1 && item.kind !== "user" && !chat.busy && chat.state.permissions.length === 0
+                  ? () => {
+                      stick.current = true;
+                      void chat.regenerate();
+                    }
+                  : undefined
+              }
               showIdentity={item.kind === "assistant" && (i === 0 || chat.state.items[i - 1]?.kind === "user")}
               onOpenArtifact={(id) => setArtifact((a) => ({ id, refresh: (a?.refresh ?? 0) + 1 }))} />
           ))}
@@ -137,13 +204,31 @@ export function ChatView({
           {chat.changes && !chat.running && (
             <ChangesCard files={chat.changes.files} onRevert={() => void chat.revert()} />
           )}
-          {chat.error && <p className="text-sm text-danger">{chat.error}</p>}
+          {chat.error && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+              <span className="min-w-0 flex-1 break-words">{chat.error}</span>
+              <button type="button" aria-label="Cerrar error" className="shrink-0 hover:opacity-70" onClick={() => chat.setError(null)}>
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
           <div ref={bottom} />
         </div>
       </div>
+      {!atBottom && (
+        <button
+          type="button"
+          aria-label="Ir al final"
+          className="absolute bottom-3 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-border bg-panel text-muted shadow-md hover:text-fg"
+          onClick={toBottom}
+        >
+          <ArrowDown className="size-4" />
+        </button>
+      )}
+      </div>
 
       <div
-        className="border-t border-border p-4"
+        className="border-t border-border p-3 md:p-4"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -176,10 +261,11 @@ export function ChatView({
               e.target.value = "";
             }}
           />
-          <button type="button" aria-label="Adjuntar" className="btn-icon" onClick={() => fileInput.current?.click()}>
+          <button type="button" aria-label="Adjuntar" title="Adjuntar ficheros" className="btn-icon" onClick={() => fileInput.current?.click()}>
             <Paperclip className="size-4" />
           </button>
           <textarea
+            ref={textarea}
             aria-label="Mensaje"
             className="max-h-60 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 outline-none"
             placeholder={`Escribe a ${appearance.assistant_name}…`}
@@ -194,18 +280,21 @@ export function ChatView({
               }
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Escape" && chat.running) {
+                e.preventDefault();
+                void chat.cancel();
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit();
               }
             }}
           />
           {chat.running ? (
-            <button type="button" aria-label="Detener" className="btn-icon" onClick={() => void chat.cancel()}>
+            <button type="button" aria-label="Detener" title="Detener (Esc)" className="btn-icon" onClick={() => void chat.cancel()}>
               <Square className="size-4" />
             </button>
           ) : (
-            <button type="button" aria-label="Enviar" className="btn-icon-primary" disabled={!draft.trim() || uploading > 0} onClick={submit}>
+            <button type="button" aria-label="Enviar" title="Enviar (Intro)" className="btn-icon-primary" disabled={!draft.trim() || uploading > 0 || chat.busy} onClick={submit}>
               <ArrowUp className="size-4" />
             </button>
           )}
@@ -218,3 +307,10 @@ export function ChatView({
     </div>
   );
 }
+
+const SUGGESTIONS = [
+  { icon: Lightbulb, label: "Explícame un concepto", prompt: "Explícame de forma sencilla qué es " },
+  { icon: Code2, label: "Ayúdame con código", prompt: "Revisa este código y dime cómo mejorarlo:\n\n" },
+  { icon: PenLine, label: "Redacta un texto", prompt: "Redacta un correo breve y cordial para " },
+  { icon: ListChecks, label: "Planifica una tarea", prompt: "Hazme un plan paso a paso para " },
+];

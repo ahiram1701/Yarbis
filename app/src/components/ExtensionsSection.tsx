@@ -127,8 +127,8 @@ export function ExtensionsSection({ api, settings, update }: Props) {
         </ul>
         <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
           <label className="field">
-            <span>Anadir desde el catalogo</span>
-            <select className="input" aria-label="Catalogo MCP" value={preset} onChange={(e) => setPreset(e.target.value)}>
+            <span>Añadir desde el catálogo</span>
+            <select className="input" aria-label="Catálogo MCP" value={preset} onChange={(e) => setPreset(e.target.value)}>
               <option value="">Elige un conector…</option>
               {catalog.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -144,7 +144,7 @@ export function ExtensionsSection({ api, settings, update }: Props) {
                 <input key={i.key} className="input" aria-label={i.label} placeholder={i.label} value={inputs[i.key] ?? ""} onChange={(e) => setInputs({ ...inputs, [i.key]: e.target.value })} />
               ))}
               <button type="button" className="btn" onClick={addPreset}>
-                Anadir {entry.label}
+                Añadir {entry.label}
               </button>
             </>
           )}
@@ -158,13 +158,13 @@ export function ExtensionsSection({ api, settings, update }: Props) {
               value={custom}
               onChange={(e) => setCustom(e.target.value)}
             />
-            <button type="button" className="btn mt-2" aria-label="Anadir servidor personalizado" onClick={addCustom}>
-              Anadir
+            <button type="button" className="btn mt-2" aria-label="Añadir servidor personalizado" onClick={addCustom}>
+              Añadir
             </button>
           </details>
         </div>
         <p className="text-xs text-muted">
-          Las herramientas MCP se llaman mcp__servidor__herramienta. Con riesgo "external" siempre preguntan; para confiar en un servidor, anade una regla allow como mcp__github__*.
+          Las herramientas MCP se llaman mcp__servidor__herramienta. Con riesgo "external" siempre preguntan; para confiar en un servidor, añade una regla allow como mcp__github__*.
         </p>
         {message && <p className="text-sm text-muted">{message}</p>}
       </section>
@@ -188,7 +188,7 @@ export function ExtensionsSection({ api, settings, update }: Props) {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted">Anade las tuyas como carpetas con SKILL.md en la carpeta skills de Yarbis o en .yarbis/skills del workspace.</p>
+        <p className="text-xs text-muted">Añade las tuyas como carpetas con SKILL.md en la carpeta skills de Yarbis o en .yarbis/skills del workspace.</p>
       </section>
 
       <section className="space-y-3">

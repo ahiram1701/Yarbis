@@ -185,7 +185,7 @@ class Store:
     # ----------------------------------------------------------- conversaciones
 
     async def create_conversation(
-        self, title: str = "Nueva conversacion", **settings: Any
+        self, title: str = "Nueva conversación", **settings: Any
     ) -> ConversationInfo:
         row = ConversationRow(id=uuid.uuid4().hex, title=title[:200], settings_json=json.dumps(settings))
         async with self._session.begin() as session:
@@ -278,6 +278,33 @@ class Store:
                 .values(updated_at=utcnow())
             )
         self._changed("message.created", conversation_id=conversation_id, run_id=run_id)
+
+    async def pop_last_turn(self, conversation_id: str) -> Message | None:
+        """Quita el ultimo turno (el ultimo mensaje de usuario con texto y todo lo posterior)
+        y devuelve ese mensaje, para volver a ejecutarlo. None si no hay ninguno.
+
+        Los resultados de herramientas tambien son mensajes de usuario, pero sin texto:
+        no cuentan como inicio de turno."""
+        query = (
+            select(MessageRow)
+            .where(MessageRow.conversation_id == conversation_id, MessageRow.role == "user")
+            .order_by(MessageRow.seq.desc())
+        )
+        async with self._session.begin() as session:
+            for row in (await session.scalars(query)).all():
+                blocks = _BLOCKS.validate_json(row.content_json)
+                if any(block.type == "text" for block in blocks):
+                    await session.execute(
+                        delete(MessageRow).where(
+                            MessageRow.conversation_id == conversation_id, MessageRow.seq >= row.seq
+                        )
+                    )
+                    message = Message(role="user", content=blocks)
+                    break
+            else:
+                return None
+        self._changed("conversation.updated", conversation_id=conversation_id)
+        return message
 
     # ----------------------------------------------------------------- ajustes
 
