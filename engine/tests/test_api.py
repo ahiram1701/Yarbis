@@ -186,7 +186,7 @@ class TestSettings:
         tools = (await client.get("/api/tools", headers=AUTH)).json()
         assert {"read_file", "shell", "web_fetch"} <= {t["name"] for t in tools}
         puter = (await client.get("/api/providers/puter/models", headers=AUTH)).json()
-        assert {"id": "gpt-5-nano"} in puter
+        assert "gpt-5-nano" in [m["id"] for m in puter]
         assert (await client.get("/api/providers/nada/models", headers=AUTH)).status_code == 404
 
     async def test_openapi_includes_event_schema(self, client_for):

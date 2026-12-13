@@ -160,6 +160,18 @@ class Settings(BaseModel):
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)
     remote: RemoteSettings = Field(default_factory=RemoteSettings)
 
+    @model_validator(mode="after")
+    def _model_lives_in_provider(self) -> Settings:
+        # Antes habia un `default_model` global que tapaba el del proveedor: elegir otro
+        # modelo en Ajustes no tenia efecto. Ahora el modelo es siempre el del proveedor.
+        if self.default_model:
+            for provider in self.providers:
+                if provider.id == self.default_provider:
+                    provider.default_model = self.default_model
+                    self.default_model = ""
+                    break
+        return self
+
     def provider(self, provider_id: str | None = None) -> ProviderSettings:
         wanted = provider_id or self.default_provider
         for provider in self.providers:

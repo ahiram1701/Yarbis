@@ -7,17 +7,21 @@ import { useChat } from "../hooks/useChat";
 import { ArtifactPanel } from "./ArtifactPanel";
 import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
+import { ModelPicker } from "./ModelPicker";
 import { PermissionCard } from "./PermissionCard";
 
 export function ChatView({
   api,
   conversationId,
   defaultMode,
+  defaultModel,
   onActivity,
 }: {
   api: ApiClient;
   conversationId: string;
   defaultMode: Mode;
+  /** Proveedor y modelo por defecto (Ajustes), para "Por defecto (…)". */
+  defaultModel: { provider: string; model: string } | null;
   onActivity: () => void;
 }) {
   const chat = useChat(api, conversationId, onActivity);
@@ -55,7 +59,10 @@ export function ChatView({
       }
     }
   };
-  const mode = ((chat.conversation?.settings as { mode?: Mode } | undefined)?.mode ?? defaultMode) as Mode;
+  const convSettings = (chat.conversation?.settings ?? {}) as { mode?: Mode; provider?: string | null; model?: string | null };
+  const mode = (convSettings.mode ?? defaultMode) as Mode;
+  const ownModel =
+    convSettings.model ? { provider: convSettings.provider ?? defaultModel?.provider ?? "", model: convSettings.model } : null;
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -75,9 +82,20 @@ export function ChatView({
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-border px-5 py-3">
         <h1 className="truncate font-medium">{chat.conversation?.title ?? "…"}</h1>
+        <div className="ml-auto">
+          <ModelPicker
+            api={api}
+            compact
+            label="Modelo de esta conversacion"
+            value={ownModel}
+            defaultLabel={defaultModel ? `Por defecto (${defaultModel.model})` : "Por defecto"}
+            onChange={(choice) => void chat.updateConversation({ provider: choice.provider, model: choice.model })}
+            onReset={() => void chat.updateConversation({ provider: null, model: null })}
+          />
+        </div>
         <select
           aria-label="Modo de permisos"
-          className="input ml-auto w-auto py-1 text-sm"
+          className="input w-auto py-1 text-sm"
           value={mode}
           onChange={(e) => void chat.updateConversation({ mode: e.target.value as Mode })}
           title={MODES.find((m) => m.value === mode)?.hint}
