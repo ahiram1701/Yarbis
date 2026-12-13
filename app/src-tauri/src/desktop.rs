@@ -54,7 +54,8 @@ pub struct DesktopState {
 
 impl DesktopState {
     pub fn background_on_close(&self) -> bool {
-        *self.tray.lock().unwrap() && self.prefs.lock().unwrap().background_on_close
+        let tray = *self.tray.lock().unwrap();
+        tray && self.prefs.lock().unwrap().background_on_close
     }
 }
 
@@ -122,10 +123,11 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 fn current<R: Runtime>(app: &AppHandle<R>) -> DesktopPrefs {
     let state = app.state::<DesktopState>();
     let prefs = state.prefs.lock().unwrap().clone();
+    let tray_available = *state.tray.lock().unwrap();
     DesktopPrefs {
         background_on_close: prefs.background_on_close,
         start_with_system: app.autolaunch().is_enabled().unwrap_or(false),
-        tray_available: *state.tray.lock().unwrap(),
+        tray_available,
     }
 }
 
