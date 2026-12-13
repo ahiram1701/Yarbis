@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/ahiram1701/Yarbis/compare/v2.3.0...v2.4.0) (2026-12-13)
+
+
+### Novedades
+
+* actualizaciones automáticas, icono al instante y Océano por defecto ([#53](https://github.com/ahiram1701/Yarbis/issues/53)) ([1647274](https://github.com/ahiram1701/Yarbis/commit/1647274afd9dda6159aad0eb98c5437ea5e8573a))
+
 ## [2.3.0](https://github.com/ahiram1701/Yarbis/compare/v2.2.0...v2.3.0) (2026-12-13)
 
 
