@@ -37,6 +37,7 @@ test("chat con streaming, permiso aprobado y reanudacion", async ({ page }) => {
 test("regenerar la ultima respuesta la sustituye en vez de anadir otra", async ({ page }) => {
   await page.goto(open);
   await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("hola regenerar");
   await box.press("Enter");
