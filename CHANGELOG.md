@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.1](https://github.com/ahiram1701/Yarbis/compare/v2.4.0...v2.4.1) (2026-12-13)
+
+
+### Correcciones
+
+* **movil:** emparejar la app instalada con un código de 6 dígitos ([#55](https://github.com/ahiram1701/Yarbis/issues/55)) ([02d05eb](https://github.com/ahiram1701/Yarbis/commit/02d05ebdd4bcbf63d60b7565ce1ff40044a149ad))
+
 ## [2.4.0](https://github.com/ahiram1701/Yarbis/compare/v2.3.0...v2.4.0) (2026-12-13)
 
 
