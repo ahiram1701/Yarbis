@@ -2774,7 +2774,7 @@
           "title": {
             "type": "string",
             "title": "Title",
-            "default": "Nueva conversación"
+            "default": "Nueva conversaciÃ³n"
           },
           "provider": {
             "anyOf": [

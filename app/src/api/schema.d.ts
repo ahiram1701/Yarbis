@@ -1187,7 +1187,7 @@ export interface components {
         ConversationCreate: {
             /**
              * Title
-             * @default Nueva conversaci�n
+             * @default Nueva conversación
              */
             title: string;
             /** Provider */
