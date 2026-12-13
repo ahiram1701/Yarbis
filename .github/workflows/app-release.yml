@@ -186,7 +186,7 @@ jobs:
             --sandbox "sandbox/target/${{ matrix.target }}/release/$exe"
 
       - name: Build, sign and upload the installers
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -198,7 +198,8 @@ jobs:
           releaseBody: ${{ env.RELEASE_NOTES }}
           prerelease: ${{ needs.prepare.outputs.prerelease }}
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
-          includeUpdaterJson: false
+          # El latest.json con todas las plataformas lo genera el job publish.
+          uploadUpdaterJson: false
 
       - name: Keep the installers (dry run)
         if: ${{ inputs.dry_run }}

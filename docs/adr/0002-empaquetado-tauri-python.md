@@ -59,7 +59,7 @@ auto-actualizacion firmada.
   - `prepare`: crea el release.
   - `build`: una matriz que compila `yarbis-sandbox` y empaqueta el motor con el
     python-build-standalone del target. Luego ejecuta `tauri-action` con
-    `--bundles` y `includeUpdaterJson: false`.
+    `--bundles` y `uploadUpdaterJson: false` (tauri-action v1).
 
     | Sistema | Runner | Bundles |
     |---|---|---|
