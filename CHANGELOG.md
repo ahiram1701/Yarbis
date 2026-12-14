@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.1](https://github.com/ahiram1701/Yarbis/compare/v2.7.0...v2.7.1) (2026-12-14)
+
+
+### Correcciones
+
+* **movil:** los títulos de las conversaciones no se veían en iPhone ([#63](https://github.com/ahiram1701/Yarbis/issues/63)) ([dbd1c62](https://github.com/ahiram1701/Yarbis/commit/dbd1c62df7a1f7d44dee648943c1b855f3bbad12))
+
 ## [2.7.0](https://github.com/ahiram1701/Yarbis/compare/v2.6.0...v2.7.0) (2026-12-14)
 
 
