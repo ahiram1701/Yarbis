@@ -161,14 +161,64 @@ jobs:
 
       - name: Playwright e2e
         run: |
-          pnpm exec playwright install --with-deps chromium webkit
-          pnpm run e2e
+          pnpm exec playwright install --with-deps chromium
+          pnpm run e2e --project chromium
 
       - name: Upload Playwright traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-traces
+          path: app/test-results
+          retention-days: 7
+
+  app-iphone:
+    # La PWA del iPhone usa Safari: WebKit con perfil de iPhone. En macOS WebKit no
+    # necesita paquetes del sistema (en Linux, instalarlos con apt tarda demasiado).
+    name: App (iPhone, WebKit)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --locked --python 3.13 --project ../engine
+
+      - name: Playwright e2e (iPhone)
+        run: |
+          pnpm exec playwright install webkit
+          pnpm run e2e --project mobile-webkit
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-iphone
           path: app/test-results
           retention-days: 7
 
