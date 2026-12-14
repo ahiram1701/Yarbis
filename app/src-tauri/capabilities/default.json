@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Permisos de la ventana principal",
   "windows": ["main"],
-  "permissions": ["core:default", "process:allow-restart"]
+  "permissions": ["core:default", "process:allow-restart", "notification:default"]
 }

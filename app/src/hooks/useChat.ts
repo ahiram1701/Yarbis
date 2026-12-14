@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ApiClient } from "../api/client";
+import { ApiError, type ApiClient } from "../api/client";
+import { toast } from "../lib/toast";
 import type { ConversationInfo, FileChange, Message, RunEvent } from "../api/types";
 import { addUserMessage, applyEvent, dropLastTurn, emptyChat, fromMessages, type ChatState, type UserAttachment } from "../lib/chat-state";
 
@@ -168,8 +169,19 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
 
   const decide = useCallback(
     async (requestId: string, allowed: boolean, remember = false) => {
-      if (!state.runId) return;
-      await api.decidePermission(state.runId, requestId, allowed, remember).catch((e: unknown) => setError(String(e)));
+      const runId = state.runId;
+      if (!runId) return;
+      try {
+        await api.decidePermission(runId, requestId, allowed, remember);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) {
+          // Vencio o ya se respondio desde otro dispositivo: la tarjeta sobra.
+          dispatch({ type: "event", event: { type: "permission.resolved", run_id: runId, request_id: requestId, allowed: false, remember: false } });
+          toast("Esa solicitud ya no estaba pendiente (venció o se respondió desde otro dispositivo).");
+          return;
+        }
+        setError(String(e));
+      }
     },
     [api, state.runId],
   );

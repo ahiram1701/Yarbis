@@ -859,6 +859,15 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Clear Notifications",
+        "operationId": "clear_notifications_api_notifications_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
       }
     },
     "/api/notifications/read": {
@@ -870,6 +879,37 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/NotificationsRead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/presence": {
+      "post": {
+        "summary": "Presence",
+        "operationId": "presence_api_presence_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresenceUpdate"
               }
             }
           },
@@ -2536,6 +2576,36 @@
             "title": "Chat Width",
             "default": "normal"
           },
+          "corners": {
+            "type": "string",
+            "enum": [
+              "square",
+              "normal",
+              "round"
+            ],
+            "title": "Corners",
+            "default": "normal"
+          },
+          "message_style": {
+            "type": "string",
+            "enum": [
+              "bubbles",
+              "document"
+            ],
+            "title": "Message Style",
+            "description": "Mensajes en burbujas o como un documento",
+            "default": "bubbles"
+          },
+          "chat_background": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "gradient",
+              "dots"
+            ],
+            "title": "Chat Background",
+            "default": "plain"
+          },
           "assistant_name": {
             "type": "string",
             "maxLength": 40,
@@ -3023,7 +3093,9 @@
           "title": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
               },
               {
                 "type": "null"
@@ -3084,6 +3156,17 @@
               }
             ],
             "title": "Workspace"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           }
         },
         "type": "object",
@@ -4009,6 +4092,17 @@
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "remember_rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remember Rule"
           }
         },
         "type": "object",
@@ -4160,6 +4254,38 @@
         ],
         "title": "PluginInstall"
       },
+      "PresenceUpdate": {
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Client Id"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "visible": {
+            "type": "boolean",
+            "title": "Visible",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_id"
+        ],
+        "title": "PresenceUpdate",
+        "description": "Latido de una ventana de la app: que conversacion tiene delante el usuario."
+      },
       "ProactiveSettings": {
         "properties": {
           "tasks": {
@@ -4196,6 +4322,12 @@
             "pattern": "^$|^\\d{2}:\\d{2}$",
             "title": "Quiet End",
             "default": ""
+          },
+          "notify_app_runs": {
+            "type": "boolean",
+            "title": "Notify App Runs",
+            "description": "Avisar de respuestas y permisos de conversaciones que no estas mirando",
+            "default": true
           }
         },
         "type": "object",

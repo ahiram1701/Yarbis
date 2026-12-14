@@ -1,4 +1,4 @@
-import { Check, Folder, FolderPlus, MessageSquarePlus, Pencil, Search, Settings, Trash2, X } from "lucide-react";
+import { Archive, Check, Folder, FolderPlus, MessageSquarePlus, Pencil, Search, Settings, X } from "lucide-react";
 import { forwardRef, useMemo, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ConversationInfo, ProjectInfo } from "../api/types";
@@ -6,6 +6,7 @@ import { groupByDate, normalize } from "../lib/dates";
 import { NotificationsButton } from "./NotificationsButton";
 import { useAppearance } from "../hooks/useAppearance";
 import { Avatar } from "./Avatar";
+import { ConversationMenu, RenameInput } from "./ConversationMenu";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? "⌘" : "Ctrl+";
@@ -24,6 +25,16 @@ export const Sidebar = forwardRef<
     onSelect: (id: string) => void;
     onNew: () => void;
     onDelete: (id: string) => void;
+    onRename: (id: string, title: string) => void;
+    onMove: (id: string, projectId: string | null) => void;
+    onArchive: (id: string, archived: boolean) => void;
+    /** Conversacion que se esta renombrando (F2, menu «⋯» o doble clic). */
+    renaming: string | null;
+    onRenaming: (id: string | null) => void;
+    showArchived: boolean;
+    onShowArchived: (show: boolean) => void;
+    /** Aun no ha llegado la primera lista: esqueleto en vez de "no hay conversaciones". */
+    loading?: boolean;
     onSettings: () => void;
     settingsOpen: boolean;
   }
@@ -34,6 +45,14 @@ export const Sidebar = forwardRef<
     onSelect,
     onNew,
     onDelete,
+    onRename,
+    onMove,
+    onArchive,
+    renaming,
+    onRenaming,
+    showArchived,
+    onShowArchived,
+    loading = false,
     onSettings,
     settingsOpen,
     api,
@@ -175,10 +194,18 @@ export const Sidebar = forwardRef<
         </nav>
       </div>
 
-      <nav className="flex-1 overflow-y-auto border-t border-border px-2 pb-2" aria-label="Conversaciones">
-        {groups.length === 0 && (
+      <nav className="flex-1 overflow-y-auto border-t border-border px-2 pb-2" aria-label="Conversaciones" aria-busy={loading}>
+        {loading && groups.length === 0 && (
+          <div className="space-y-2 px-3 pt-4" aria-hidden data-testid="conversations-skeleton">
+            <div className="skeleton h-3 w-16" />
+            {[80, 65, 90, 55, 72].map((w) => (
+              <div key={w} className="skeleton h-7" style={{ width: `${w}%` }} />
+            ))}
+          </div>
+        )}
+        {!loading && groups.length === 0 && (
           <p className="px-3 py-6 text-center text-sm text-muted">
-            {query ? "Ninguna conversación coincide." : "Aún no hay conversaciones."}
+            {query ? "Ninguna conversación coincide." : showArchived ? "No hay conversaciones." : "Aún no hay conversaciones."}
           </p>
         )}
         {groups.map(({ group, items }) => (
@@ -211,6 +238,17 @@ export const Sidebar = forwardRef<
                       <X className="size-4" />
                     </button>
                   </div>
+                ) : renaming === c.id ? (
+                  <div key={c.id} className="px-1 py-0.5">
+                    <RenameInput
+                      initial={c.title}
+                      className="w-full text-sm"
+                      onDone={(title) => {
+                        onRenaming(null);
+                        if (title) onRename(c.id, title);
+                      }}
+                    />
+                  </div>
                 ) : (
                   <div
                     key={c.id}
@@ -220,27 +258,32 @@ export const Sidebar = forwardRef<
                     <button
                       type="button"
                       aria-current={c.id === selected ? "page" : undefined}
-                      className="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm"
-                      title={c.title}
+                      className={`flex min-w-0 flex-1 items-center gap-1.5 truncate px-3 py-2 text-left text-sm pointer-coarse:py-2.5 ${c.archived ? "text-muted" : ""}`}
+                      title={`${c.title} (doble clic para renombrar)`}
                       onClick={() => onSelect(c.id)}
+                      onDoubleClick={() => onRenaming(c.id)}
                     >
-                      {c.title}
+                      {c.archived && <Archive className="size-3.5 shrink-0" aria-label="Archivada" />}
+                      <span className="truncate">{c.title}</span>
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Borrar ${c.title}`}
-                      title="Borrar"
-                      className="reveal mr-1 grid size-7 place-items-center rounded text-muted hover:text-danger"
-                      onClick={() => setConfirming(c.id)}
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
+                    <ConversationMenu
+                      conversation={c}
+                      projects={projects}
+                      onRename={() => onRenaming(c.id)}
+                      onMove={(projectId) => onMove(c.id, projectId)}
+                      onArchive={(archived) => onArchive(c.id, archived)}
+                      onDelete={() => setConfirming(c.id)}
+                    />
                   </div>
                 ),
               )}
             </div>
           </section>
         ))}
+        <label className="mt-3 flex cursor-pointer items-center gap-2 px-3 py-1 text-xs text-muted hover:text-fg">
+          <input type="checkbox" className="accent-[var(--color-accent)]" checked={showArchived} onChange={(e) => onShowArchived(e.target.checked)} />
+          Mostrar archivadas
+        </label>
       </nav>
 
       <button

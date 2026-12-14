@@ -55,6 +55,8 @@ class PermissionRequested(BaseModel):
     input: dict[str, Any]
     risk: str
     reason: str
+    # Regla que se guardara si el usuario elige "Permitir siempre" (None: no se ofrece).
+    remember_rule: str | None = None
 
 
 class PermissionResolved(BaseModel):

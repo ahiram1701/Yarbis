@@ -67,7 +67,7 @@ test("denegar un permiso y cambiar ajustes", async ({ page }) => {
 
   await page.getByRole("button", { name: "Ajustes" }).click();
   await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Permisos" }).click();
-  await page.getByLabel("Modo por defecto").selectOption("accept_edits");
+  await page.getByRole("radiogroup", { name: "Modo por defecto" }).getByRole("radio", { name: /Aceptar ediciones/ }).click();
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Guardado.")).toBeVisible();
   const settings = await (await fetch(`${ENGINE_URL}/api/settings`, { headers: { Authorization: `Bearer ${ENGINE_TOKEN}` } })).json();
@@ -260,7 +260,7 @@ test("crear una tarea programada, ejecutarla y ver el aviso", async ({ page }) =
   await page.getByRole("button", { name: "Ejecutar Resumen matinal ahora" }).click();
   await expect(page.getByText("Tarea lanzada")).toBeVisible();
 
-  const bell = page.getByRole("button", { name: /Notificaciones/ });
+  const bell = page.getByRole("complementary").getByRole("button", { name: /^Notificaciones/ });
   await expect(async () => {
     await bell.click();
     await expect(page.getByRole("dialog", { name: "Avisos" })).toContainText("Tarea: Resumen matinal", { timeout: 1000 });
@@ -424,4 +424,65 @@ test("Yarbis abre con el tema Océano por defecto", async ({ page }) => {
   expect(settings.settings.appearance.preset).toBe("oceano");
   const bg = await page.locator("html").evaluate((el) => el.style.getPropertyValue("--color-bg"));
   expect(["#f2f7f9", "#0c171c"]).toContain(bg);
+});
+
+test("renombrar conversaciones desde la barra lateral y la cabecera", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("hola renombrar");
+  await box.press("Enter");
+  await expect(page.getByTestId("assistant-message").last()).toContainText("eco: hola renombrar");
+
+  // Cabecera: clic en el titulo, escribir e Intro.
+  await page.getByRole("heading", { name: "hola renombrar" }).getByRole("button").click();
+  const input = page.getByLabel("Nuevo nombre de la conversación");
+  await input.fill("Plan de viaje");
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "Plan de viaje" })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Conversaciones" });
+  await expect(nav).toContainText("Plan de viaje");
+
+  // Barra lateral: menu «⋯» → Renombrar; Esc cancela sin cambiar nada.
+  await nav.getByRole("button", { name: "Más acciones para Plan de viaje" }).click();
+  await page.getByRole("menuitem", { name: /Renombrar/ }).click();
+  await page.getByLabel("Nuevo nombre de la conversación").press("Escape");
+  await expect(nav).toContainText("Plan de viaje");
+  await nav.getByRole("button", { name: "Más acciones para Plan de viaje" }).click();
+  await page.getByRole("menuitem", { name: /Renombrar/ }).click();
+  await page.getByLabel("Nuevo nombre de la conversación").fill("Vacaciones 2027");
+  await page.getByLabel("Nuevo nombre de la conversación").press("Enter");
+  await expect(page.getByRole("heading", { name: "Vacaciones 2027" })).toBeVisible();
+
+  // Se queda tras recargar (lo guarda el motor).
+  await page.reload();
+  await expect(nav).toContainText("Vacaciones 2027");
+});
+
+test("permitir siempre guarda la regla y la siguiente vez no pregunta", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  await page.getByLabel("Modo de permisos").selectOption("ask");
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("escribe siempre e2e");
+  await box.press("Enter");
+  const card = page.getByTestId("permission-card");
+  await expect(card).toContainText("write_file(nota.txt)");
+  await card.getByRole("button", { name: "Permitir siempre" }).click();
+  await expect(page.getByText("Hecho. He escrito")).toBeVisible();
+
+  await box.fill("escribe otra vez e2e");
+  await box.press("Enter");
+  await expect(page.getByText("Hecho. He escrito")).toHaveCount(2);
+  await expect(page.getByTestId("permission-card")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Ajustes" }).click();
+  await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Permisos" }).click();
+  const allow = page.getByTestId("rules-allow");
+  await expect(allow).toContainText("write_file(nota.txt)");
+  await allow.getByRole("button", { name: "Quitar write_file(nota.txt)" }).click();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
 });

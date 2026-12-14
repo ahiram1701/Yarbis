@@ -8,10 +8,10 @@ import logging
 import uuid
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel, TypeAdapter
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import CursorResult, delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from yarbis.core.messages import ContentBlock, Message
@@ -357,12 +357,31 @@ class Store:
             )
             return [NotificationInfo.model_validate(r, from_attributes=True) for r in rows]
 
-    async def mark_notifications_read(self, ids: list[int] | None = None) -> None:
+    async def mark_notifications_read(
+        self,
+        ids: list[int] | None = None,
+        *,
+        request_id: str | None = None,
+        conversation_id: str | None = None,
+    ) -> int:
+        """Marca como leidas (todas, unas concretas, las de un permiso o de una conversacion)."""
         async with self._session.begin() as session:
-            query = update(NotificationRow).values(read=True)
+            query = update(NotificationRow).where(NotificationRow.read.is_(False)).values(read=True)
             if ids is not None:
                 query = query.where(NotificationRow.id.in_(ids))
-            await session.execute(query)
+            if request_id is not None:
+                query = query.where(NotificationRow.request_id == request_id)
+            if conversation_id is not None:
+                query = query.where(NotificationRow.conversation_id == conversation_id)
+            result = cast("CursorResult[Any]", await session.execute(query))
+            changed = result.rowcount or 0
+        if changed:
+            self._changed("notification.read", conversation_id=conversation_id)
+        return changed
+
+    async def clear_notifications(self) -> None:
+        async with self._session.begin() as session:
+            await session.execute(delete(NotificationRow))
         self._changed("notification.read")
 
     # -------------------------------------------------------------- artefactos

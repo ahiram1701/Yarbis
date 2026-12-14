@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time as clock
 from collections.abc import Awaitable, Callable
 from datetime import datetime, time
 from typing import TYPE_CHECKING, Any
@@ -17,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from croniter import croniter
 
 from yarbis.config import ScheduledTask
-from yarbis.core.events import Event, PermissionRequested, RunFailed, RunFinished
+from yarbis.core.events import Event, PermissionRequested, PermissionResolved, RunFailed, RunFinished
 from yarbis.core.messages import Message
 from yarbis.core.run_manager import ConversationBusyError, RunState
 from yarbis.storage import NotificationInfo
@@ -165,12 +166,39 @@ class Scheduler:
             self._task = None
 
 
+PRESENCE_TTL = 75.0  # segundos sin latido para dar por cerrada una ventana
+
+
+class Presence:
+    """Que conversacion esta mirando cada ventana de la app (escritorio, movil...).
+
+    Sirve para avisar solo cuando nadie la esta viendo: si estas delante, la respuesta
+    ya aparece en pantalla y un aviso sobraria.
+    """
+
+    def __init__(self, ttl: float = PRESENCE_TTL) -> None:
+        self.ttl = ttl
+        self._clients: dict[str, tuple[str | None, float]] = {}
+
+    def update(self, client_id: str, conversation_id: str | None, visible: bool) -> None:
+        if visible:
+            self._clients[client_id] = (conversation_id, clock.monotonic() + self.ttl)
+        else:
+            self._clients.pop(client_id, None)
+
+    def watching(self, conversation_id: str) -> bool:
+        now = clock.monotonic()
+        self._clients = {k: v for k, v in self._clients.items() if v[1] > now}
+        return any(conv == conversation_id for conv, _ in self._clients.values())
+
+
 class Notifier:
     """Convierte eventos de ejecuciones desatendidas en notificaciones y las reparte."""
 
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
         self.sinks: list[Sink] = []
+        self.presence = Presence()
 
     async def notify(self, kind: str, title: str, body: str, **ids: str | None) -> NotificationInfo:
         info = await self.runtime.store.add_notification(kind, title, body, **ids)
@@ -184,21 +212,35 @@ class Notifier:
         return info
 
     async def on_event(self, state: RunState, event: Event) -> None:
+        if isinstance(event, PermissionResolved):
+            # Ya respondido (o vencido): el aviso de aprobacion deja de estar pendiente.
+            await self.runtime.store.mark_notifications_read(request_id=event.request_id)
+            return
         if not isinstance(event, PermissionRequested | RunFinished | RunFailed):
             return
         conv = await self.runtime.store.get_conversation(state.conversation_id)
         origin = (conv.settings if conv else {}).get("origin")
         if origin not in ("schedule", "telegram"):
-            return  # la app ya lo muestra en vivo
+            # Conversacion de la app: avisar solo si nadie la tiene delante.
+            if not self.runtime.settings.proactive.notify_app_runs:
+                return
+            if self.presence.watching(state.conversation_id):
+                return
         ids = {"conversation_id": state.conversation_id, "run_id": state.run_id}
         title = conv.title if conv else "Yarbis"
         if isinstance(event, PermissionRequested):
             body = f"{event.tool}: {summarize(event.input)}"
             await self.notify("approval", f"Aprobar en «{title}»", body, request_id=event.request_id, **ids)
-        elif origin == "schedule":
-            if isinstance(event, RunFailed):
-                await self.notify("task", f"Fallo «{title}»", event.error, **ids)
-                return
-            messages = await self.runtime.store.load_messages(state.conversation_id)
-            answer = next((m.text for m in reversed(messages) if m.role == "assistant" and m.text), "")
-            await self.notify("task", title, summarize(answer or "(sin respuesta)", 3500), **ids)
+            return
+        if origin == "telegram":
+            return  # la respuesta ya llega por Telegram
+        if isinstance(event, RunFailed):
+            await self.notify("task", f"Fallo «{title}»", event.error, **ids)
+            return
+        if isinstance(event, RunFinished) and event.stop_reason == "cancelled":
+            return
+        messages = await self.runtime.store.load_messages(state.conversation_id)
+        answer = next((m.text for m in reversed(messages) if m.role == "assistant" and m.text), "")
+        kind = "task" if origin == "schedule" else "reply"
+        limit = 3500 if origin == "schedule" else 400
+        await self.notify(kind, title, summarize(answer or "(sin respuesta)", limit), **ids)

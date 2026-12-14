@@ -210,6 +210,7 @@ class PushService:
             "body": info.body[:400],
             "tag": f"yarbis-{info.id}",
             "conversation_id": info.conversation_id,
+            "kind": info.kind,
             "silent": quiet,
         }
         urgent = info.kind == "approval"

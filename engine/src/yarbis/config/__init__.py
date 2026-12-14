@@ -112,6 +112,9 @@ class ProactiveSettings(BaseModel):
     approval_hours: float = Field(default=12, gt=0, le=168, description="Espera de una accion aparcada")
     quiet_start: str = Field(default="", pattern=r"^$|^\d{2}:\d{2}$", description="HH:MM sin avisos sonoros")
     quiet_end: str = Field(default="", pattern=r"^$|^\d{2}:\d{2}$")
+    notify_app_runs: bool = Field(
+        default=True, description="Avisar de respuestas y permisos de conversaciones que no estas mirando"
+    )
 
 
 class TelegramSettings(BaseModel):
@@ -175,6 +178,11 @@ class AppearanceSettings(BaseModel):
     font_scale: float = Field(default=1.0, ge=0.85, le=1.3)
     density: Literal["comfortable", "compact"] = "comfortable"
     chat_width: Literal["narrow", "normal", "wide"] = "normal"
+    corners: Literal["square", "normal", "round"] = "normal"
+    message_style: Literal["bubbles", "document"] = Field(
+        default="bubbles", description="Mensajes en burbujas o como un documento"
+    )
+    chat_background: Literal["plain", "gradient", "dots"] = "plain"
     assistant_name: str = Field(default="Yarbis", min_length=1, max_length=40)
     app_icon: Literal["orb", "accent", "dark", "light", "avatar", "custom"] = Field(
         default="orb", description="Icono de la app (el PNG lo dibuja la interfaz y se guarda aparte)"

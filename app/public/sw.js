@@ -1,7 +1,7 @@
 // Service worker minimo de la PWA de Yarbis: permite instalarla y abrirla sin red
 // (muestra la interfaz; los datos siempre vienen en vivo del motor).
 // Nunca guarda nada de /api/: conversaciones y tokens no se cachean.
-const CACHE = "yarbis-shell-v1";
+const CACHE = "yarbis-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/", "/manifest.json"])));
@@ -40,11 +40,15 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
+  const approval = data.kind === "approval";
   event.waitUntil(
     self.registration.showNotification(data.title || "Yarbis", {
       body: data.body || "",
       tag: data.tag,
       silent: Boolean(data.silent),
+      // Un permiso pendiente no debe desaparecer solo: la ejecucion espera tu respuesta.
+      requireInteraction: approval,
+      renotify: approval && Boolean(data.tag),
       icon: "/icons/icon-256.png",
       badge: "/icons/favicon-32.png",
       data: { conversation_id: data.conversation_id || null },

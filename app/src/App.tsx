@@ -1,4 +1,4 @@
-import { Menu, X } from "lucide-react";
+import { Menu } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient } from "./api/client";
 import { forgetConnection, isPaired, NotPairedError, resolveConnection, type EngineConnection } from "./api/connection";
@@ -8,10 +8,14 @@ import { PairScreen } from "./components/PairScreen";
 import { ProjectPanel } from "./components/ProjectPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Sidebar } from "./components/Sidebar";
+import { Toaster } from "./components/Toaster";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { syncAppIcon } from "./lib/app-icon";
 import { applyAppearance } from "./lib/appearance";
 import { onTrayNewConversation } from "./lib/desktop";
+import { startDesktopNotifications } from "./lib/desktop-notify";
+import { startPresence, type PresenceHandle } from "./lib/presence";
+import { toast } from "./lib/toast";
 
 export function App({ connection }: { connection?: EngineConnection }) {
   const [conn, setConn] = useState<EngineConnection | null>(connection ?? null);
@@ -95,19 +99,24 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const [menu, setMenu] = useState(false);
   const [defaultMode, setDefaultMode] = useState<Mode>("ask");
   const [defaultModel, setDefaultModel] = useState<{ provider: string; model: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [showArchived, setShowArchived] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const setError = (e: unknown) => toast.error(e);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Quien llame a un refresh "viejo" (p. ej. al terminar una ejecucion) usa igualmente el
   // filtro actual, y solo se aplica la respuesta de la ultima peticion.
   const projectRef = useRef(project);
   projectRef.current = project;
+  const archivedRef = useRef(showArchived);
+  archivedRef.current = showArchived;
   const refreshSeq = useRef(0);
   const refresh = useCallback(async () => {
     const seq = ++refreshSeq.current;
     try {
       const [list, projectList] = await Promise.all([
-        api.listConversations(projectRef.current ?? undefined),
+        api.listConversations(projectRef.current ?? undefined, archivedRef.current),
         api.listProjects(),
       ]);
       if (seq === refreshSeq.current) {
@@ -116,10 +125,12 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       }
       return list;
     } catch (e) {
-      setError(String(e));
+      toast.error(e);
       return [];
+    } finally {
+      if (seq === refreshSeq.current) setLoading(false);
     }
-  }, [api, project]);
+  }, [api, project, showArchived]);
 
   const loadDefaults = useCallback(() => {
     api
@@ -184,7 +195,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       await refresh();
       setSelected(created.id);
     } catch (e) {
-      setError(String(e));
+      setError(e);
     }
   };
 
@@ -204,6 +215,12 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       setMenu(false);
       setEditingProject(null);
       setShowSettings(true);
+    } else if (e.key === "F2" && selected && !showSettings && !editingProject) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select")) return;
+      e.preventDefault();
+      setMenu(true);
+      setRenaming(selected);
     } else if (e.key === "Escape" && !e.defaultPrevented) {
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [role=dialog]")) return;
@@ -239,10 +256,53 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       await api.deleteConversation(id);
       const list = await refresh();
       if (selected === id) setSelected(list[0]?.id ?? null);
+      toast.success("Conversación borrada.");
     } catch (e) {
-      setError(String(e));
+      setError(e);
     }
   };
+
+  const patch = async (id: string, body: Parameters<ApiClient["patchConversation"]>[1], done?: string, undo?: () => void) => {
+    try {
+      await api.patchConversation(id, body);
+      await refresh();
+      if (done) toast.success(done, undo ? { label: "Deshacer", run: undo } : undefined);
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const rename = (id: string, title: string) => void patch(id, { title });
+  const archive = (id: string, archived: boolean) =>
+    void patch(id, { archived }, archived ? "Conversación archivada." : "Conversación recuperada.", () => void patch(id, { archived: !archived }));
+  const move = (id: string, projectId: string | null) => {
+    const name = projects.find((p) => p.id === projectId)?.name;
+    const before = (conversations.find((c) => c.id === id)?.settings as { project_id?: string | null } | undefined)?.project_id ?? null;
+    void patch(id, { project_id: projectId }, name ? `Movida a «${name}».` : "Quitada del proyecto.", () => void patch(id, { project_id: before }));
+  };
+
+  // Presencia: el motor solo avisa de lo que no tienes delante.
+  const presence = useRef<PresenceHandle | null>(null);
+  const viewing = showSettings || editingProject ? null : selected;
+  useEffect(() => {
+    presence.current = startPresence(api, null);
+    return () => {
+      presence.current?.stop();
+      presence.current = null;
+    };
+  }, [api]);
+  useEffect(() => {
+    presence.current?.setConversation(viewing);
+  }, [viewing]);
+
+  // Avisos nativos del sistema en el escritorio (Tauri).
+  const openFromNotification = useRef<(id: string) => void>(() => {});
+  openFromNotification.current = (id: string) => {
+    setShowSettings(false);
+    setEditingProject(null);
+    setMenu(false);
+    setSelected(id);
+  };
+  useEffect(() => startDesktopNotifications(api, (id) => openFromNotification.current(id)), [api]);
 
   return (
     <div className="flex h-full">
@@ -279,6 +339,14 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         }}
         onNew={() => void newConversation()}
         onDelete={(id) => void remove(id)}
+        onRename={rename}
+        onMove={move}
+        onArchive={archive}
+        renaming={renaming}
+        onRenaming={setRenaming}
+        showArchived={showArchived}
+        onShowArchived={setShowArchived}
+        loading={loading}
         onSettings={() => {
           setMenu(false);
           setEditingProject(null);
@@ -303,7 +371,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
               setMenu(false);
               setEditingProject(created.id);
             })
-            .catch((e: unknown) => setError(String(e)));
+            .catch(setError);
         }}
         onEditProject={(id) => {
           setShowSettings(false);
@@ -314,14 +382,6 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       </div>
       <main className="flex min-w-0 flex-1 flex-col">
         <UpdateBanner api={api} />
-        {error && (
-          <div role="alert" className="flex items-start gap-2 bg-danger/10 py-2 pl-12 pr-3 text-sm text-danger md:px-4">
-            <span className="min-w-0 flex-1 break-words">{error}</span>
-            <button type="button" aria-label="Cerrar error" className="shrink-0 hover:opacity-70" onClick={() => setError(null)}>
-              <X className="size-4" />
-            </button>
-          </div>
-        )}
         <div className="min-h-0 flex-1">
         {showSettings ? (
           <SettingsPanel api={api} onClose={() => setShowSettings(false)} onSaved={loadDefaults} />
@@ -354,6 +414,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         )}
         </div>
       </main>
+      <Toaster />
     </div>
   );
 }

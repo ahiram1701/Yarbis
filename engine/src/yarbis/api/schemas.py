@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from yarbis.config import Settings
 from yarbis.core.messages import Message
@@ -30,12 +30,23 @@ class ConversationCreate(BaseModel):
 
 
 class ConversationPatch(BaseModel):
-    title: str | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
     archived: bool | None = None
     provider: str | None = None
     model: str | None = None
     mode: Mode | None = None
     workspace: str | None = None
+    project_id: str | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _clean_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("El titulo no puede estar vacio")
+        return value
 
 
 class ConversationDetail(BaseModel):
@@ -183,6 +194,14 @@ class DevicePairResult(BaseModel):
 
 class NotificationsRead(BaseModel):
     ids: list[int] | None = None
+
+
+class PresenceUpdate(BaseModel):
+    """Latido de una ventana de la app: que conversacion tiene delante el usuario."""
+
+    client_id: str = Field(min_length=8, max_length=64)
+    conversation_id: str | None = None
+    visible: bool = True
 
 
 class ProjectCreate(BaseModel):

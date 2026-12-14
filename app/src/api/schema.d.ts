@@ -301,7 +301,8 @@ export interface paths {
         get: operations["list_notifications_api_notifications_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Clear Notifications */
+        delete: operations["clear_notifications_api_notifications_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -318,6 +319,23 @@ export interface paths {
         put?: never;
         /** Read Notifications */
         post: operations["read_notifications_api_notifications_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Presence */
+        post: operations["presence_api_presence_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1084,6 +1102,25 @@ export interface components {
              */
             chat_width: "narrow" | "normal" | "wide";
             /**
+             * Corners
+             * @default normal
+             * @enum {string}
+             */
+            corners: "square" | "normal" | "round";
+            /**
+             * Message Style
+             * @description Mensajes en burbujas o como un documento
+             * @default bubbles
+             * @enum {string}
+             */
+            message_style: "bubbles" | "document";
+            /**
+             * Chat Background
+             * @default plain
+             * @enum {string}
+             */
+            chat_background: "plain" | "gradient" | "dots";
+            /**
              * Assistant Name
              * @default Yarbis
              */
@@ -1321,6 +1358,8 @@ export interface components {
             mode?: components["schemas"]["Mode"] | null;
             /** Workspace */
             workspace?: string | null;
+            /** Project Id */
+            project_id?: string | null;
         };
         /** DevicePairRequest */
         DevicePairRequest: {
@@ -1743,6 +1782,8 @@ export interface components {
             risk: string;
             /** Reason */
             reason: string;
+            /** Remember Rule */
+            remember_rule?: string | null;
         };
         /** PermissionResolved */
         PermissionResolved: {
@@ -1813,6 +1854,21 @@ export interface components {
              */
             replace: boolean;
         };
+        /**
+         * PresenceUpdate
+         * @description Latido de una ventana de la app: que conversacion tiene delante el usuario.
+         */
+        PresenceUpdate: {
+            /** Client Id */
+            client_id: string;
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+        };
         /** ProactiveSettings */
         ProactiveSettings: {
             /** Tasks */
@@ -1839,6 +1895,12 @@ export interface components {
              * @default
              */
             quiet_end: string;
+            /**
+             * Notify App Runs
+             * @description Avisar de respuestas y permisos de conversaciones que no estas mirando
+             * @default true
+             */
+            notify_app_runs: boolean;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -3084,6 +3146,24 @@ export interface operations {
             };
         };
     };
+    clear_notifications_api_notifications_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     read_notifications_api_notifications_read_post: {
         parameters: {
             query?: never;
@@ -3094,6 +3174,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotificationsRead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    presence_api_presence_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresenceUpdate"];
             };
         };
         responses: {

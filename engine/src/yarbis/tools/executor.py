@@ -18,7 +18,7 @@ from yarbis.core.events import (
     ToolCallStarted,
 )
 from yarbis.core.messages import ToolResultBlock, ToolUseBlock
-from yarbis.permissions import PathOutsideWorkspaceError, PermissionPolicy, Rule
+from yarbis.permissions import PathOutsideWorkspaceError, PermissionPolicy, Risk, Rule
 from yarbis.tools.base import ToolContext, ToolDefinition, ToolError, ToolOutput, ToolRegistry
 
 MAX_OUTPUT_CHARS = 30_000
@@ -33,6 +33,8 @@ class PermissionAnswer:
 Approver = Callable[[PermissionRequested], Awaitable[PermissionAnswer]]
 Emit = Callable[[Event], Awaitable[None]]
 AuditHook = Callable[[dict[str, object]], Awaitable[None]]
+# Se llama al elegir "Permitir siempre": guarda la regla para las proximas ejecuciones.
+RememberHook = Callable[[Rule], Awaitable[None]]
 
 
 async def deny_all(_request: PermissionRequested) -> PermissionAnswer:
@@ -56,11 +58,13 @@ class ToolExecutor:
         *,
         approver: Approver = deny_all,
         audit: AuditHook | None = None,
+        on_remember: RememberHook | None = None,
     ) -> None:
         self.registry = registry
         self.policy = policy
         self.approver = approver
         self.audit = audit
+        self.on_remember = on_remember
 
     async def execute(self, calls: list[ToolUseBlock], ctx: ToolContext, emit: Emit) -> list[ToolResultBlock]:
         """Ejecuta las llamadas en orden; las consecutivas `concurrency_safe` van en paralelo."""
@@ -161,6 +165,8 @@ class ToolExecutor:
         if decision.action == "deny":
             return False, decision.reason
 
+        # Lo critico pregunta siempre (la politica ignora sus reglas allow): no se ofrece recordar.
+        rule = None if definition.risk is Risk.CRITICAL else Rule.exact("allow", definition.name, subject)
         request = PermissionRequested(
             run_id=ctx.run_id,
             request_id=uuid.uuid4().hex,
@@ -169,6 +175,7 @@ class ToolExecutor:
             input=call.input,
             risk=str(definition.risk),
             reason=decision.reason,
+            remember_rule=str(rule) if rule else None,
         )
         await emit(request)
         answer = await self.approver(request)
@@ -180,7 +187,8 @@ class ToolExecutor:
                 remember=answer.remember,
             )
         )
-        if answer.allowed and answer.remember:
-            rule = Rule(action="allow", tool=definition.name, subject=subject)
+        if answer.allowed and answer.remember and rule is not None:
             self.policy.rules = [*(self.policy.rules or []), rule]
+            if self.on_remember is not None:
+                await self.on_remember(rule)
         return answer.allowed, "aprobado por el usuario" if answer.allowed else "rechazado por el usuario"

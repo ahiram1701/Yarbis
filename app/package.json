@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-notification": "^2.8.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.91.0",
     "mermaid": "^12.4.1",

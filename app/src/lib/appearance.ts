@@ -18,6 +18,9 @@ export interface Appearance {
   font_scale: number;
   density: "comfortable" | "compact";
   chat_width: "narrow" | "normal" | "wide";
+  corners: "square" | "normal" | "round";
+  message_style: "bubbles" | "document";
+  chat_background: "plain" | "gradient" | "dots";
   assistant_name: string;
   assistant_avatar: string;
   app_icon: "orb" | "accent" | "dark" | "light" | "avatar" | "custom";
@@ -32,6 +35,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
   font_scale: 1,
   density: "comfortable",
   chat_width: "normal",
+  corners: "normal",
+  message_style: "bubbles",
+  chat_background: "plain",
   assistant_name: "Yarbis",
   assistant_avatar: "",
   app_icon: "orb",
@@ -94,6 +100,12 @@ const FONTS: Record<Appearance["font"], string> = {
   rounded: 'ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI Variable", system-ui, sans-serif',
 };
 const WIDTHS: Record<Appearance["chat_width"], string> = { narrow: "40rem", normal: "48rem", wide: "64rem" };
+/** Radios de Tailwind (rounded-sm…2xl) segun las esquinas elegidas, en rem. */
+const RADII: Record<Appearance["corners"], [number, number, number, number, number]> = {
+  square: [0, 0.125, 0.1875, 0.25, 0.3125],
+  normal: [0.25, 0.375, 0.5, 0.75, 1],
+  round: [0.375, 0.625, 0.875, 1.125, 1.5],
+};
 const STORAGE_KEY = "yarbis.appearance";
 
 function channel(value: number): number {
@@ -128,6 +140,17 @@ export function normalize(value: Partial<Appearance> | null | undefined): Appear
   return { ...DEFAULT_APPEARANCE, ...(value ?? {}) };
 }
 
+/**
+ * Contraste mas bajo del acento contra el fondo del tema (claro y oscuro). Por debajo de
+ * 3 (WCAG para componentes) los enlaces, iconos y bordes de foco se leen mal.
+ */
+export function accentContrast(value: Appearance): number {
+  const preset = PRESETS.find((p) => p.id === value.preset) ?? PRESETS[0]!;
+  const accent = resolvedAccent(value);
+  const backgrounds = value.theme === "light" ? [preset.light.bg] : value.theme === "dark" ? [preset.dark.bg] : [preset.light.bg, preset.dark.bg];
+  return Math.min(...backgrounds.map((bg) => contrast(accent, bg)));
+}
+
 /** Acento efectivo (el propio o el del tema, en claro). */
 export function resolvedAccent(value: Appearance): string {
   const preset = PRESETS.find((p) => p.id === value.preset) ?? PRESETS[0]!;
@@ -145,6 +168,8 @@ export function cssVariables(value: Appearance, dark: boolean): Record<string, s
   vars["--font-sans"] = FONTS[value.font] ?? FONTS.system;
   vars["--spacing"] = value.density === "compact" ? "0.2rem" : "0.25rem";
   vars["--chat-max-width"] = WIDTHS[value.chat_width] ?? WIDTHS.normal;
+  const radii = RADII[value.corners] ?? RADII.normal;
+  (["sm", "md", "lg", "xl", "2xl"] as const).forEach((size, i) => (vars[`--radius-${size}`] = `${radii[i]}rem`));
   return vars;
 }
 
@@ -159,6 +184,8 @@ function paint() {
   root.style.colorScheme = dark ? "dark" : "light";
   for (const [name, value] of Object.entries(cssVariables(current, dark))) root.style.setProperty(name, value);
   root.style.fontSize = `${Math.round(16 * current.font_scale * 100) / 100}px`;
+  root.dataset.messages = current.message_style;
+  root.dataset.chatBg = current.chat_background;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cssVariables(current, dark)["--color-accent"] ?? "#22a3c4");
 }
 
