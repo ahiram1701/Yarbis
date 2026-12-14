@@ -173,3 +173,37 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Fondo del chat (Ajustes → Apariencia). */
+:root[data-chat-bg="gradient"] .chat-surface {
+  background: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 70%);
+}
+:root[data-chat-bg="dots"] .chat-surface {
+  background-image: radial-gradient(color-mix(in srgb, var(--color-muted) 28%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  background-attachment: local;
+}
+
+/* Entrada de toasts y menus. */
+.toast-in {
+  animation: toast-in 0.18s ease-out;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Esqueleto mientras carga la lista. */
+.skeleton {
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, var(--color-hover), color-mix(in srgb, var(--color-hover) 40%, transparent), var(--color-hover));
+  background-size: 200% 100%;
+  animation: skeleton 1.4s ease-in-out infinite;
+}
+@keyframes skeleton {
+  to {
+    background-position: -200% 0;
+  }
+}

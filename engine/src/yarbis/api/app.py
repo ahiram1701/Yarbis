@@ -33,6 +33,7 @@ from yarbis.api.schemas import (
     PairingCode,
     PermissionDecision,
     PluginInstall,
+    PresenceUpdate,
     ProjectCreate,
     ProjectFileAdd,
     ProjectPatch,
@@ -435,6 +436,19 @@ def create_app(
     @app.post("/api/notifications/read", status_code=204)
     async def read_notifications(body: NotificationsRead) -> Response:
         await runtime.store.mark_notifications_read(body.ids)
+        return Response(status_code=204)
+
+    @app.delete("/api/notifications", status_code=204)
+    async def clear_notifications() -> Response:
+        await runtime.store.clear_notifications()
+        return Response(status_code=204)
+
+    @app.post("/api/presence", status_code=204)
+    async def presence(body: PresenceUpdate) -> Response:
+        runtime.notifier.presence.update(body.client_id, body.conversation_id, body.visible)
+        if body.visible and body.conversation_id:
+            # Al abrir la conversacion, sus avisos ya estan vistos.
+            await runtime.store.mark_notifications_read(conversation_id=body.conversation_id)
         return Response(status_code=204)
 
     @app.get("/api/proactive")

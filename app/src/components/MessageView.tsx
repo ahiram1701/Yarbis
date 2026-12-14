@@ -21,10 +21,12 @@ export function MessageView({
   /** Primer mensaje del asistente tras uno del usuario: avatar y nombre encima. */
   showIdentity?: boolean;
 }) {
-  const { assistant_name: name } = useAppearance();
+  const { assistant_name: name, message_style } = useAppearance();
   if (item.kind === "user") {
+    // Estilo documento: sin burbuja, a todo el ancho y con una linea del acento.
+    const doc = message_style === "document";
     return (
-      <div className="group flex flex-col items-end gap-1" data-testid="user-message">
+      <div className={`group flex flex-col gap-1 ${doc ? "items-stretch" : "items-end"}`} data-testid="user-message">
         {item.attachments && (
           <div className="flex max-w-[80%] flex-wrap justify-end gap-2">
             {item.attachments.map((a, i) =>
@@ -38,10 +40,17 @@ export function MessageView({
             )}
           </div>
         )}
-        <div className="flex max-w-full items-center justify-end gap-1">
-          <CopyButton text={item.text} label="Copiar mensaje" className="reveal shrink-0" />
-          <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl bg-user px-4 py-2">{item.text}</div>
-        </div>
+        {doc ? (
+          <div className="flex max-w-full items-start gap-1">
+            <div className="min-w-0 flex-1 whitespace-pre-wrap break-words border-l-2 border-accent/70 py-0.5 pl-3 font-medium">{item.text}</div>
+            <CopyButton text={item.text} label="Copiar mensaje" className="reveal shrink-0" />
+          </div>
+        ) : (
+          <div className="flex max-w-full items-center justify-end gap-1">
+            <CopyButton text={item.text} label="Copiar mensaje" className="reveal shrink-0" />
+            <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl bg-user px-4 py-2">{item.text}</div>
+          </div>
+        )}
       </div>
     );
   }

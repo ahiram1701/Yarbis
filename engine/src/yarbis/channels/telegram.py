@@ -198,7 +198,8 @@ class TelegramChannel:
                 ]
             ]
             await self.send(f"{info.title}\n{info.body}", silent=quiet, buttons=buttons)
-        elif info.kind != "approval":
+        elif info.kind == "task":
+            # Las respuestas de la app ("reply") no se reenvian: llegan al escritorio y al movil.
             await self.send(f"{info.title}\n\n{info.body}", silent=quiet)
 
     async def on_event(self, state: RunState, event: Any) -> None:

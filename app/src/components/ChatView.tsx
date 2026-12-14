@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Code2, FileText, Lightbulb, ListChecks, Loader2, Paperclip, PenLine, Square, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Code2, FileText, Lightbulb, ListChecks, Loader2, Paperclip, Pencil, PenLine, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type AttachmentInfo, type Mode } from "../api/types";
@@ -11,6 +11,8 @@ import { MessageView } from "./MessageView";
 import { Avatar } from "./Avatar";
 import { ModelPicker } from "./ModelPicker";
 import { PermissionCard } from "./PermissionCard";
+import { RenameInput } from "./ConversationMenu";
+import { toast } from "../lib/toast";
 
 export function ChatView({
   api,
@@ -29,6 +31,7 @@ export function ChatView({
   const chat = useChat(api, conversationId, onActivity);
   const appearance = useAppearance();
   const [draft, setDraft] = useState("");
+  const [editingTitle, setEditingTitle] = useState(false);
   const [pending, setPending] = useState<{ id: string; view: UserAttachment }[]>([]);
   const [uploading, setUploading] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -126,9 +129,29 @@ export function ChatView({
     <div className="flex min-w-0 flex-1 flex-col">
       {/* En movil: el titulo en su propia fila (junto al boton de menu) y los selectores debajo. */}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-2.5 pl-12 pr-3 md:flex-nowrap md:px-5 md:py-3">
-        <h1 className="min-w-0 flex-1 basis-full truncate font-medium md:basis-auto" title={chat.conversation?.title}>
-          {chat.conversation?.title ?? "…"}
-        </h1>
+        {editingTitle && chat.conversation ? (
+          <RenameInput
+            initial={chat.conversation.title}
+            className="flex-1 basis-full font-medium md:basis-auto"
+            onDone={(title) => {
+              setEditingTitle(false);
+              if (title) void chat.updateConversation({ title }).catch(toast.error);
+            }}
+          />
+        ) : (
+          <h1 className="group/title flex min-w-0 flex-1 basis-full items-center gap-1 font-medium md:basis-auto">
+            <button
+              type="button"
+              className="min-w-0 truncate rounded px-1 -mx-1 text-left hover:bg-hover"
+              title="Renombrar conversación (F2)"
+              disabled={!chat.conversation}
+              onClick={() => setEditingTitle(true)}
+            >
+              {chat.conversation?.title ?? "…"}
+            </button>
+            <Pencil aria-hidden className="size-3.5 shrink-0 text-muted opacity-0 transition-opacity group-hover/title:opacity-100" />
+          </h1>
+        )}
         <div className="-ml-9 flex w-[calc(100%+2.25rem)] min-w-0 items-center gap-2 md:ml-auto md:w-auto">
         <div className="min-w-0 flex-1 md:flex-none">
           <ModelPicker
@@ -158,7 +181,7 @@ export function ChatView({
       </header>
 
       <div className="relative min-h-0 flex-1">
-      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto">
+      <div ref={scroller} onScroll={onScroll} className="chat-surface h-full overflow-y-auto">
         <div className="chat-column space-y-4 px-4 py-6 md:px-5">
           {chat.state.items.length === 0 && (
             <div className="flex flex-col items-center gap-3 pt-16 text-center md:pt-24">
@@ -198,7 +221,7 @@ export function ChatView({
             <PermissionCard
               key={request.request_id}
               request={request}
-              onDecide={(allowed, remember) => void chat.decide(request.request_id, allowed, remember)}
+              onDecide={(allowed, remember) => chat.decide(request.request_id, allowed, remember)}
             />
           ))}
           {chat.changes && !chat.running && (

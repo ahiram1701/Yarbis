@@ -1,0 +1,152 @@
+"""«Permitir siempre» persistente, avisos de conversaciones desatendidas y renombrar."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from yarbis.api.app import create_app
+from yarbis.core.events import PermissionRequested
+from yarbis.core.messages import Message
+from yarbis.permissions import Mode, Rule
+from yarbis.providers.base import ModelRequest, PTextDelta, PToolCall
+from yarbis.providers.fake import FakeProvider
+
+TOKEN = "t0k3n"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+def writer(request: ModelRequest):
+    if request.messages[-1].tool_results:
+        return [PTextDelta(text="Hecho.")]
+    return [PToolCall(id="w", name="write_file", input={"path": "a.txt", "content": "x"})]
+
+
+async def run_answering(runtime, conv_id: str, *, allowed: bool, remember: bool) -> list[PermissionRequested]:
+    run_id = await runtime.runs.start(conv_id, Message.user("escribe"))
+    asked: list[PermissionRequested] = []
+    async for _, event in runtime.runs.subscribe(run_id, 0):
+        if isinstance(event, PermissionRequested):
+            asked.append(event)
+            runtime.runs.resolve_permission(run_id, event.request_id, allowed=allowed, remember=remember)
+    await runtime.runs.wait(run_id)
+    return asked
+
+
+class TestRememberedRules:
+    def test_exact_rule_escapes_wildcards(self):
+        rule = Rule.exact("allow", "shell", "ls *.txt")
+        assert rule is not None and str(rule) == "shell(ls [*].txt)"
+        reparsed = Rule.parse("allow", str(rule))
+        assert reparsed.matches("shell", "ls *.txt")
+        assert not reparsed.matches("shell", "ls secreto.txt")
+        assert Rule.exact("allow", "shell", "echo a\nrm -rf x") is None
+        assert str(Rule.exact("allow", "web_search", None)) == "web_search"
+
+    async def test_allow_always_persists_across_runs(self, make_runtime):
+        runtime = await make_runtime(FakeProvider(writer))
+        conv = await runtime.store.create_conversation()
+        first = await run_answering(runtime, conv.id, allowed=True, remember=True)
+        assert [a.remember_rule for a in first] == ["write_file(a.txt)"]
+        assert runtime.settings.permissions.allow == ["write_file(a.txt)"]
+        stored = await runtime.store.get_setting("settings")
+        assert stored["permissions"]["allow"] == ["write_file(a.txt)"]
+
+        # Siguiente ejecucion (politica nueva): ya no pregunta.
+        assert await run_answering(runtime, conv.id, allowed=False, remember=False) == []
+        # Y no se duplica.
+        await runtime.remember_permission(Rule.parse("allow", "write_file(a.txt)"))
+        assert runtime.settings.permissions.allow == ["write_file(a.txt)"]
+
+    async def test_allow_once_is_not_saved(self, make_runtime):
+        runtime = await make_runtime(FakeProvider(writer))
+        conv = await runtime.store.create_conversation()
+        assert len(await run_answering(runtime, conv.id, allowed=True, remember=False)) == 1
+        assert runtime.settings.permissions.allow == []
+
+
+class TestAppNotifications:
+    async def test_unwatched_conversation_notifies_and_watched_does_not(self, make_runtime):
+        runtime = await make_runtime(FakeProvider(writer))
+        conv = await runtime.store.create_conversation("Informe")
+        await run_answering(runtime, conv.id, allowed=True, remember=False)
+        kinds = [(n.kind, n.read) for n in await runtime.store.list_notifications()]
+        # La respuesta (sin leer) y la aprobacion, ya leida porque se respondio.
+        assert kinds == [("reply", False), ("approval", True)]
+
+        await runtime.store.clear_notifications()
+        runtime.notifier.presence.update("ventana-1", conv.id, visible=True)
+        await run_answering(runtime, conv.id, allowed=True, remember=False)
+        assert await runtime.store.list_notifications() == []
+
+        # Mirando otra conversacion (o la ventana oculta) vuelve a avisar.
+        runtime.notifier.presence.update("ventana-1", "otra", visible=True)
+        await run_answering(runtime, conv.id, allowed=True, remember=False)
+        assert {n.kind for n in await runtime.store.list_notifications()} == {"reply", "approval"}
+
+    async def test_setting_disables_app_notifications(self, make_runtime):
+        runtime = await make_runtime(FakeProvider(writer))
+        runtime.settings.proactive.notify_app_runs = False
+        conv = await runtime.store.create_conversation()
+        await run_answering(runtime, conv.id, allowed=True, remember=False)
+        assert await runtime.store.list_notifications() == []
+
+    def test_presence_expires(self):
+        from yarbis.proactive import Presence
+
+        presence = Presence(ttl=0)
+        presence.update("a", "c1", visible=True)
+        assert not presence.watching("c1")
+        presence = Presence()
+        presence.update("a", "c1", visible=True)
+        assert presence.watching("c1")
+        presence.update("a", "c1", visible=False)
+        assert not presence.watching("c1")
+
+
+@pytest.fixture
+async def api(make_runtime):
+    runtime = await make_runtime(FakeProvider(writer), mode=Mode.ASK)
+    app = create_app(runtime, token=TOKEN)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000", headers=AUTH
+    ) as client:
+        yield runtime, client
+
+
+class TestApi:
+    async def test_rename_cleans_and_rejects_empty(self, api):
+        _, client = api
+        conv = (await client.post("/api/conversations", json={})).json()
+        renamed = await client.patch(f"/api/conversations/{conv['id']}", json={"title": "  Plan   de viaje "})
+        assert renamed.status_code == 200 and renamed.json()["title"] == "Plan de viaje"
+        assert (
+            await client.patch(f"/api/conversations/{conv['id']}", json={"title": "   "})
+        ).status_code == 422
+        assert (
+            await client.patch(f"/api/conversations/{conv['id']}", json={"title": "x" * 201})
+        ).status_code == 422
+
+    async def test_move_to_project(self, api):
+        _, client = api
+        project = (await client.post("/api/projects", json={"name": "Casa"})).json()
+        conv = (await client.post("/api/conversations", json={})).json()
+        moved = await client.patch(f"/api/conversations/{conv['id']}", json={"project_id": project["id"]})
+        assert moved.json()["settings"]["project_id"] == project["id"]
+        listed = await client.get("/api/conversations", params={"project_id": project["id"]})
+        assert [c["id"] for c in listed.json()] == [conv["id"]]
+
+    async def test_presence_marks_read_and_clear(self, api):
+        runtime, client = api
+        conv = await runtime.store.create_conversation()
+        await runtime.store.add_notification("reply", "t", "b", conversation_id=conv.id)
+        await runtime.store.add_notification("reply", "t", "b", conversation_id="otra")
+        response = await client.post(
+            "/api/presence", json={"client_id": "ventana-abc", "conversation_id": conv.id, "visible": True}
+        )
+        assert response.status_code == 204
+        assert runtime.notifier.presence.watching(conv.id)
+        read = {n.conversation_id: n.read for n in await runtime.store.list_notifications()}
+        assert read == {conv.id: True, "otra": False}
+        assert (await client.delete("/api/notifications")).status_code == 204
+        assert await runtime.store.list_notifications() == []

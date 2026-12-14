@@ -137,27 +137,7 @@ export function ProactiveSection({
         <Plus className="size-4" /> Añadir tarea
       </button>
 
-      <div className="grid grid-cols-3 gap-3">
-        <label className="field">
-          <span>Silencio desde</span>
-          <input
-            type="time"
-            className="input"
-            aria-label="Silencio desde"
-            value={proactive.quiet_start}
-            onChange={(e) => update({ proactive: { ...proactive, quiet_start: e.target.value } })}
-          />
-        </label>
-        <label className="field">
-          <span>hasta</span>
-          <input
-            type="time"
-            className="input"
-            aria-label="Silencio hasta"
-            value={proactive.quiet_end}
-            onChange={(e) => update({ proactive: { ...proactive, quiet_end: e.target.value } })}
-          />
-        </label>
+      <div className="grid gap-3 sm:grid-cols-3">
         <label className="field">
           <span>Ejecuciones al día</span>
           <input
@@ -170,6 +150,8 @@ export function ProactiveSection({
           />
         </label>
       </div>
+
+      <p className="text-xs text-muted">Las horas de silencio de los avisos están en Ajustes → Notificaciones.</p>
 
       <h2 className="section-title pt-2">Telegram</h2>
       <p className="text-xs text-muted">

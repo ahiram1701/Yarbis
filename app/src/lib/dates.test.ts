@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateGroup, groupByDate, normalize } from "./dates";
+import { dateGroup, groupByDate, normalize, parseEngineDate, relativeTime } from "./dates";
 
 const now = new Date(2026, 11, 13, 10, 0);
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m, d, h).toISOString();
@@ -36,5 +36,21 @@ describe("groupByDate", () => {
 describe("normalize", () => {
   it("ignora tildes y mayusculas", () => {
     expect(normalize("Canción ÁRBOL")).toBe("cancion arbol");
+  });
+});
+
+describe("fechas del motor", () => {
+  it("sin zona se leen como UTC (SQLite pierde la zona)", () => {
+    expect(parseEngineDate("2026-12-13T10:00:00").toISOString()).toBe("2026-12-13T10:00:00.000Z");
+    expect(parseEngineDate("2026-12-13T10:00:00+00:00").toISOString()).toBe("2026-12-13T10:00:00.000Z");
+  });
+
+  it("tiempo relativo", () => {
+    const base = new Date(2026, 11, 13, 10, 0);
+    const ago = (ms: number) => new Date(base.getTime() - ms).toISOString();
+    expect(relativeTime(ago(20_000), base)).toBe("ahora");
+    expect(relativeTime(ago(5 * 60_000), base)).toBe("hace 5 min");
+    expect(relativeTime(ago(3 * 3600_000), base)).toBe("hace 3 h");
+    expect(relativeTime(new Date(2026, 11, 12, 22).toISOString(), base)).toBe("ayer");
   });
 });

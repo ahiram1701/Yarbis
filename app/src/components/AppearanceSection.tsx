@@ -1,7 +1,9 @@
-import { Check, Upload } from "lucide-react";
+import { Check, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Settings } from "../api/types";
-import { ACCENT_SWATCHES, DEFAULT_APPEARANCE, PRESETS, type Appearance } from "../lib/appearance";
+import { ACCENT_SWATCHES, accentContrast, DEFAULT_APPEARANCE, PRESETS, type Appearance } from "../lib/appearance";
+import type { ChatItem } from "../lib/chat-state";
+import { MessageView } from "./MessageView";
 import { APP_ICON_CHOICES, ICON_PX, orbPreview, renderAppIcon } from "../lib/app-icon";
 import { shrinkImage } from "../lib/images";
 import { Avatar } from "./Avatar";
@@ -77,6 +79,39 @@ function IconPreview({ look, custom, currentUrl }: { look: Appearance; custom: s
   );
 }
 
+const SAMPLE: ChatItem[] = [
+  { kind: "user", key: "p1", text: "¿Me resumes la reunión de hoy?" },
+  {
+    kind: "assistant",
+    key: "p2",
+    text: "Claro. **Tres puntos clave:**\n\n1. Lanzamiento el viernes.\n2. Falta revisar `config.json`.\n3. Próxima reunión, el lunes.",
+    thinking: "",
+    tools: [],
+    streaming: false,
+  },
+];
+
+/** Mini chat con la apariencia que se esta eligiendo (los cambios se aplican al momento). */
+function LivePreview() {
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-bg" data-testid="appearance-preview" aria-label="Vista previa" role="img">
+      <div className="flex items-center gap-2 border-b border-border bg-sidebar px-3 py-2 text-xs text-muted">
+        <span className="size-2 rounded-full bg-accent" /> Vista previa
+      </div>
+      <div className="chat-surface pointer-events-none space-y-3 p-4 text-sm">
+        {SAMPLE.map((item, i) => (
+          <MessageView key={item.key} item={item} showIdentity={i === 1} />
+        ))}
+        <div className="flex items-center gap-2 pt-1">
+          <span className="btn-primary">Botón</span>
+          <span className="btn">Secundario</span>
+          <span className="text-accent underline">enlace</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AppearanceSection({
   value,
   onChange,
@@ -108,8 +143,13 @@ export function AppearanceSection({
     }
   };
 
+  const lowContrast = accentContrast(value as Appearance) < 3;
+
   return (
     <>
+      <div className="-mx-1 bg-bg/95 px-1 pb-2 backdrop-blur lg:sticky lg:top-0 lg:z-10">
+        <LivePreview />
+      </div>
       <section className="space-y-3">
         <h2 className="section-title">Tema</h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tema de colores">
@@ -173,7 +213,45 @@ export function AppearanceSection({
             )}
           </div>
           {value.preset === "alto-contraste" && <span className="text-xs text-muted">El tema de alto contraste usa su propio acento.</span>}
+          {lowContrast && value.preset !== "alto-contraste" && (
+            <span className="flex items-center gap-1 text-xs text-warn" role="status">
+              <TriangleAlert className="size-3.5" /> Este acento contrasta poco con el fondo: enlaces e iconos pueden leerse mal.
+            </span>
+          )}
         </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="section-title">Chat</h2>
+        <Choice
+          label="Mensajes"
+          value={value.message_style}
+          options={[
+            { value: "bubbles", label: "Burbujas" },
+            { value: "document", label: "Documento" },
+          ]}
+          onChange={(message_style) => set({ message_style })}
+        />
+        <Choice
+          label="Fondo"
+          value={value.chat_background}
+          options={[
+            { value: "plain", label: "Liso" },
+            { value: "gradient", label: "Degradado" },
+            { value: "dots", label: "Puntos" },
+          ]}
+          onChange={(chat_background) => set({ chat_background })}
+        />
+        <Choice
+          label="Esquinas"
+          value={value.corners}
+          options={[
+            { value: "square", label: "Rectas" },
+            { value: "normal", label: "Suaves" },
+            { value: "round", label: "Redondeadas" },
+          ]}
+          onChange={(corners) => set({ corners })}
+        />
       </section>
 
       <section className="space-y-3">

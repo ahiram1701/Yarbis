@@ -133,11 +133,17 @@ export class ApiClient {
   }
 
   health = () => this.request<Health>("GET", "/api/health");
-  listConversations = (projectId?: string) =>
-    this.request<ConversationInfo[]>("GET", `/api/conversations${projectId ? `?project_id=${projectId}` : ""}`);
+  listConversations = (projectId?: string, includeArchived = false) => {
+    const params = new URLSearchParams();
+    if (projectId) params.set("project_id", projectId);
+    if (includeArchived) params.set("include_archived", "true");
+    const query = params.toString();
+    return this.request<ConversationInfo[]>("GET", `/api/conversations${query ? `?${query}` : ""}`);
+  };
   createConversation = (body: ConversationCreate = {}) =>
     this.request<ConversationInfo>("POST", "/api/conversations", body);
   getConversation = (id: string) => this.request<ConversationDetail>("GET", `/api/conversations/${id}`);
+  renameConversation = (id: string, title: string) => this.patchConversation(id, { title });
   patchConversation = (id: string, body: ConversationPatch) =>
     this.request<ConversationInfo>("PATCH", `/api/conversations/${id}`, body);
   deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
@@ -185,6 +191,10 @@ export class ApiClient {
   }
   listNotifications = () => this.request<NotificationInfo[]>("GET", "/api/notifications");
   readNotifications = (ids?: number[]) => this.request<void>("POST", "/api/notifications/read", { ids: ids ?? null });
+  clearNotifications = () => this.request<void>("DELETE", "/api/notifications");
+  /** Latido de esta ventana: que conversacion mira el usuario (para no avisarle de lo que ya ve). */
+  presence = (clientId: string, conversationId: string | null, visible: boolean) =>
+    this.request<void>("POST", "/api/presence", { client_id: clientId, conversation_id: conversationId, visible });
   proactiveStatus = () => this.request<ScheduledTaskStatus[]>("GET", "/api/proactive");
   runTask = (id: string) => this.request<{ run_id: string }>("POST", `/api/proactive/${id}/run`);
   telegramStatus = () => this.request<TelegramStatus>("GET", "/api/telegram");

@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
-import { MODES, type Mode, type ProviderSettings, type Settings, type SettingsView } from "../api/types";
+import type { ProviderSettings, Settings, SettingsView } from "../api/types";
 import { iconKey, renderAppIcon, syncAppIcon } from "../lib/app-icon";
 import { applyAppearance, type Appearance } from "../lib/appearance";
 import { isDesktop } from "../lib/desktop";
@@ -11,6 +11,8 @@ import { ExtensionsSection } from "./ExtensionsSection";
 import { ForgeSection } from "./ForgeSection";
 import { LegacyImportSection } from "./LegacyImportSection";
 import { MemorySection } from "./MemorySection";
+import { NotificationsSection } from "./NotificationsSection";
+import { PermissionsSection } from "./PermissionsSection";
 import { ModelPicker } from "./ModelPicker";
 import { ProactiveSection } from "./ProactiveSection";
 import { ProvidersSection } from "./ProvidersSection";
@@ -23,6 +25,7 @@ const SECTIONS = [
   { id: "models", label: "Modelos" },
   { id: "keys", label: "Claves" },
   { id: "permissions", label: "Permisos" },
+  { id: "notifications", label: "Notificaciones" },
   { id: "extensions", label: "Extensiones" },
   { id: "memory", label: "Memoria" },
   { id: "forge", label: "Forja" },
@@ -137,9 +140,6 @@ export function SettingsPanel({
       setStatus(String(e));
     }
   };
-
-  const lines = (values: string[]) => values.join("\n");
-  const parse = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 
   return (
     <div className="flex h-full flex-col">
@@ -288,37 +288,8 @@ export function SettingsPanel({
               </section>
             )}
 
-            {section === "permissions" && (
-              <section className="space-y-3">
-                <h2 className="section-title">Permisos</h2>
-                <label className="field">
-                  <span>Modo por defecto</span>
-                  <select
-                    className="input"
-                    aria-label="Modo por defecto"
-                    value={settings.permissions.mode}
-                    onChange={(e) => update({ permissions: { ...settings.permissions, mode: e.target.value as Mode } })}
-                  >
-                    {MODES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label} — {m.hint}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {(["allow", "ask", "deny"] as const).map((kind) => (
-                  <label key={kind} className="field">
-                    <span>Reglas {kind} (una por linea, p. ej. shell(git status*))</span>
-                    <textarea
-                      className="input font-mono text-sm"
-                      rows={3}
-                      value={lines(settings.permissions[kind] ?? [])}
-                      onChange={(e) => update({ permissions: { ...settings.permissions, [kind]: parse(e.target.value) } })}
-                    />
-                  </label>
-                ))}
-              </section>
-            )}
+            {section === "permissions" && <PermissionsSection settings={settings} update={update} />}
+            {section === "notifications" && <NotificationsSection api={api} settings={settings} update={update} />}
 
             {section === "extensions" && <ExtensionsSection api={api} settings={settings} update={update} />}
             {section === "memory" && <MemorySection api={api} settings={settings} update={update} />}

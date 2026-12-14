@@ -57,6 +57,18 @@ class Rule:
     def __str__(self) -> str:
         return self.tool if self.subject is None else f"{self.tool}({self.subject})"
 
+    @classmethod
+    def exact(cls, action: Action, tool: str, subject: str | None) -> Rule | None:
+        """Regla que casa solo con este sujeto (los comodines del sujeto se escapan).
+
+        None si no se puede guardar como texto (sujetos de varias lineas).
+        """
+        if subject is None:
+            return cls(action=action, tool=tool)
+        if "\n" in subject or "\r" in subject:
+            return None
+        return cls(action=action, tool=tool, subject=re.sub(r"([*?\[])", r"[\1]", subject))
+
 
 @dataclass(frozen=True)
 class Decision:

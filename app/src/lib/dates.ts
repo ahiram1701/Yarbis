@@ -10,7 +10,7 @@ function startOfDay(d: Date): number {
 }
 
 export function dateGroup(iso: string, now: Date = new Date()): DateGroup {
-  const t = new Date(iso);
+  const t = parseEngineDate(iso);
   if (Number.isNaN(t.getTime())) return "Más antiguas";
   const days = Math.round((startOfDay(now) - startOfDay(t)) / DAY);
   if (days <= 0) return "Hoy";
@@ -36,4 +36,22 @@ export function groupByDate<T extends { updated_at: string }>(
 /** Busqueda sin distinguir mayusculas ni tildes ("cancion" encuentra "Canción"). */
 export function normalize(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}
+
+/** Fecha del motor: SQLite la devuelve sin zona, pero siempre es UTC. */
+export function parseEngineDate(iso: string): Date {
+  return new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(iso) ? iso : `${iso}Z`);
+}
+
+/** "ahora", "hace 5 min", "hace 3 h", "ayer" o la fecha corta. */
+export function relativeTime(iso: string, now: Date = new Date()): string {
+  const t = parseEngineDate(iso);
+  if (Number.isNaN(t.getTime())) return "";
+  const minutes = Math.floor((now.getTime() - t.getTime()) / 60_000);
+  if (minutes < 1) return "ahora";
+  if (minutes < 60) return `hace ${minutes} min`;
+  const days = Math.round((startOfDay(now) - startOfDay(t)) / DAY);
+  if (days <= 0) return `hace ${Math.floor(minutes / 60)} h`;
+  if (days === 1) return "ayer";
+  return t.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }

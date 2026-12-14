@@ -39,7 +39,7 @@ from yarbis.core.run_manager import RunManager, RunState
 from yarbis.forge import ForgeStore
 from yarbis.mcp import McpManager
 from yarbis.memory import Embedder, MemoryIndex, OpenAICompatEmbedder
-from yarbis.permissions import Mode, PermissionPolicy, WorkspaceGuard
+from yarbis.permissions import Mode, PermissionPolicy, Rule, WorkspaceGuard
 from yarbis.plugins import PluginStore
 from yarbis.proactive import Notifier, Scheduler
 from yarbis.providers.base import ModelProvider
@@ -244,6 +244,17 @@ class Runtime:
             await self.apply_telegram()
         await self.apply_remote()
         self._models.clear()  # puede haber cambiado una URL o una clave
+        self.events.publish("settings.updated")
+
+    async def remember_permission(self, rule: Rule) -> None:
+        """ "Permitir siempre": la regla queda en Ajustes y vale para las proximas ejecuciones."""
+        text = str(rule)
+        permissions = self.settings.permissions
+        if text in permissions.allow:
+            return
+        permissions.allow = [*permissions.allow, text]
+        # Solo cambia una regla: no hace falta reaplicar extensiones, Telegram ni acceso remoto.
+        await self.store.set_setting(SETTINGS_KEY, self.settings.model_dump(mode="json"))
         self.events.publish("settings.updated")
 
     def optional_secret(self, name: str) -> str | None:
@@ -521,7 +532,9 @@ class Runtime:
 
         await self.mcp.wait_ready(5.0)
         registry = self.tool_registry()
-        executor = ToolExecutor(registry, policy, approver=approver, audit=audit)
+        executor = ToolExecutor(
+            registry, policy, approver=approver, audit=audit, on_remember=self.remember_permission
+        )
         skills = self.skills(workspace.primary)
         base_prompt = system_prompt(
             workspace=str(workspace.primary),
@@ -536,7 +549,13 @@ class Runtime:
             names = [n for n in registry.names() if agent.tools is None or n in agent.tools]
             if depth >= MAX_DEPTH:
                 names = [n for n in names if n not in SPAWN_TOOLS]
-            child = ToolExecutor(registry.subset(names), policy, approver=approver, audit=audit)
+            child = ToolExecutor(
+                registry.subset(names),
+                policy,
+                approver=approver,
+                audit=audit,
+                on_remember=self.remember_permission,
+            )
             prompt = f"{agent.prompt}\n\n{base_prompt}"
             return AgentRunner(provider, child, AgentConfig(model=model, system_prompt=prompt))
 
