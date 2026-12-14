@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.0](https://github.com/ahiram1701/Yarbis/compare/v2.7.1...v2.8.0) (2026-12-14)
+
+
+### Novedades
+
+* barra lateral más útil, mejor experiencia en iPhone y más personalización ([#65](https://github.com/ahiram1701/Yarbis/issues/65)) ([6585324](https://github.com/ahiram1701/Yarbis/commit/65853249c33a4893d93cb143077afde3feee655e))
+
 ## [2.7.1](https://github.com/ahiram1701/Yarbis/compare/v2.7.0...v2.7.1) (2026-12-14)
 
 
