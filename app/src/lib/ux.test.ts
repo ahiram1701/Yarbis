@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import { summarizeInput } from "../components/PermissionCard";
 import { validRule } from "../components/PermissionsSection";
-import { DEFAULT_APPEARANCE, accentContrast, applyAppearance, cssVariables } from "./appearance";
+import { DEFAULT_APPEARANCE, PRESETS, accentContrast, applyAppearance, contrast, cssVariables, isDark, scheduledDark } from "./appearance";
 import { startPresence } from "./presence";
 import { dismissToast, onToasts, toast, type Toast } from "./toast";
 
@@ -35,6 +35,38 @@ describe("personalizacion", () => {
     applyAppearance({ message_style: "document", chat_background: "dots" }, { persist: false });
     expect(document.documentElement.dataset.messages).toBe("document");
     expect(document.documentElement.dataset.chatBg).toBe("dots");
+  });
+
+  it("tema por horario: oscuro de noche, tambien cruzando la medianoche", () => {
+    const at = (h: number, m = 0) => new Date(2026, 11, 14, h, m);
+    expect(scheduledDark("07:00", "20:00", at(12))).toBe(false);
+    expect(scheduledDark("07:00", "20:00", at(20))).toBe(true);
+    expect(scheduledDark("07:00", "20:00", at(3))).toBe(true);
+    expect(scheduledDark("07:00", "20:00", at(6, 59))).toBe(true);
+    // Raro pero valido: oscuro de dia (p. ej. turno de noche).
+    expect(scheduledDark("20:00", "07:00", at(12))).toBe(true);
+    expect(isDark("schedule", true, { theme_light_from: "07:00", theme_dark_from: "20:00" }, at(12))).toBe(false);
+  });
+
+  it("fondo con imagen, animaciones y ancho de la barra lateral", () => {
+    applyAppearance({ chat_background: "image", chat_background_image: "data:image/webp;base64,AAAA", animations: "off" }, { persist: false });
+    const root = document.documentElement;
+    expect(root.dataset.chatBg).toBe("image");
+    expect(root.dataset.animations).toBe("off");
+    expect(root.style.getPropertyValue("--chat-bg-image")).toContain("data:image/webp");
+    // Sin imagen no se queda un fondo vacio.
+    applyAppearance({ chat_background: "image", chat_background_image: "" }, { persist: false });
+    expect(root.dataset.chatBg).toBe("plain");
+    expect(cssVariables({ ...DEFAULT_APPEARANCE, sidebar_width: "wide" }, false)["--sidebar-width"]).toBe("20rem");
+  });
+
+  it("los temas nuevos se leen bien (texto sobre fondo >= 7, atenuado >= 4.5)", () => {
+    for (const preset of PRESETS) {
+      for (const palette of [preset.light, preset.dark]) {
+        expect(contrast(palette.fg, palette.bg), `${preset.id} fg`).toBeGreaterThanOrEqual(7);
+        expect(contrast(palette.muted, palette.bg), `${preset.id} muted`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it("avisa de un acento que apenas se ve sobre el fondo", () => {

@@ -1063,16 +1063,27 @@ export interface components {
             defaults_version: number;
             /**
              * Theme
+             * @description schedule = claro de dia y oscuro de noche segun las horas de abajo
              * @default system
              * @enum {string}
              */
-            theme: "system" | "light" | "dark";
+            theme: "system" | "light" | "dark" | "schedule";
+            /**
+             * Theme Light From
+             * @default 07:00
+             */
+            theme_light_from: string;
+            /**
+             * Theme Dark From
+             * @default 20:00
+             */
+            theme_dark_from: string;
             /**
              * Preset
              * @default oceano
              * @enum {string}
              */
-            preset: "oceano" | "yarbis" | "medianoche" | "bosque" | "lavanda" | "alto-contraste";
+            preset: "oceano" | "yarbis" | "medianoche" | "bosque" | "lavanda" | "alto-contraste" | "oled" | "sepia" | "nord" | "rosa";
             /**
              * Accent
              * @description Color de acento (#rrggbb)
@@ -1119,7 +1130,50 @@ export interface components {
              * @default plain
              * @enum {string}
              */
-            chat_background: "plain" | "gradient" | "dots";
+            chat_background: "plain" | "gradient" | "dots" | "image";
+            /**
+             * Chat Background Image
+             * @description Imagen de fondo del chat (data:image/...)
+             * @default
+             */
+            chat_background_image: string;
+            /**
+             * Chat Background Blur
+             * @description Desenfoque del fondo en px
+             * @default 0
+             */
+            chat_background_blur: number;
+            /**
+             * Chat Background Dim
+             * @description Velo sobre el fondo en %
+             * @default 55
+             */
+            chat_background_dim: number;
+            /**
+             * Sidebar Width
+             * @default normal
+             * @enum {string}
+             */
+            sidebar_width: "narrow" | "normal" | "wide";
+            /**
+             * Show Previews
+             * @description Segunda linea con el ultimo mensaje en la lista
+             * @default true
+             */
+            show_previews: boolean;
+            /**
+             * Avatar Shape
+             * @default circle
+             * @enum {string}
+             */
+            avatar_shape: "circle" | "rounded" | "square";
+            /**
+             * Animations
+             * @description Orbe que respira y piensa, entradas suaves... (respeta reducir movimiento)
+             * @default full
+             * @enum {string}
+             */
+            animations: "full" | "subtle" | "off";
             /**
              * Assistant Name
              * @default Yarbis
@@ -1344,6 +1398,16 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * Preview
+             * @default
+             */
+            preview: string;
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
         };
         /** ConversationPatch */
         ConversationPatch: {
@@ -1360,6 +1424,8 @@ export interface components {
             workspace?: string | null;
             /** Project Id */
             project_id?: string | null;
+            /** Pinned */
+            pinned?: boolean | null;
         };
         /** DevicePairRequest */
         DevicePairRequest: {
@@ -1913,6 +1979,18 @@ export interface components {
             instructions: string;
             /** Workspace */
             workspace?: string | null;
+            /**
+             * Color
+             * @description Color (#rrggbb) o vacio
+             * @default
+             */
+            color: string;
+            /**
+             * Emoji
+             * @description Emoji del proyecto o vacio
+             * @default
+             */
+            emoji: string;
         };
         /** ProjectFileAdd */
         ProjectFileAdd: {
@@ -1932,6 +2010,16 @@ export interface components {
             instructions: string;
             /** Workspace */
             workspace?: string | null;
+            /**
+             * Color
+             * @default
+             */
+            color: string;
+            /**
+             * Emoji
+             * @default
+             */
+            emoji: string;
             /**
              * Created At
              * Format: date-time
@@ -1956,6 +2044,10 @@ export interface components {
             instructions?: string | null;
             /** Workspace */
             workspace?: string | null;
+            /** Color */
+            color?: string | null;
+            /** Emoji */
+            emoji?: string | null;
         };
         /** ProviderModels */
         ProviderModels: {

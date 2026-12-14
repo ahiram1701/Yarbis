@@ -37,6 +37,7 @@ class ConversationPatch(BaseModel):
     mode: Mode | None = None
     workspace: str | None = None
     project_id: str | None = None
+    pinned: bool | None = None
 
     @field_validator("title")
     @classmethod
@@ -208,12 +209,16 @@ class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     instructions: str = ""
     workspace: str | None = None
+    color: str = Field(default="", pattern=r"^(#[0-9a-fA-F]{6})?$", description="Color (#rrggbb) o vacio")
+    emoji: str = Field(default="", max_length=16, description="Emoji del proyecto o vacio")
 
 
 class ProjectPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     instructions: str | None = None
     workspace: str | None = None
+    color: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6})?$")
+    emoji: str | None = Field(default=None, max_length=16)
 
 
 class ProjectFileAdd(BaseModel):

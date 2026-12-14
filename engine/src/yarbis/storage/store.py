@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -42,6 +43,32 @@ class ConversationInfo(BaseModel):
     updated_at: datetime
     archived: bool = False
     settings: dict[str, Any] = {}
+    preview: str = ""
+    """Comienzo del ultimo mensaje con texto (solo en el listado)."""
+    running: bool = False
+    """Hay una ejecucion en curso (solo en el listado)."""
+
+
+PREVIEW_CHARS = 90
+
+
+_MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_MD_MARKS = re.compile(r"(\*\*|__|~~|`{1,3}|^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+)", re.MULTILINE)
+
+
+def _plain_markdown(text: str) -> str:
+    """Markdown basico a texto plano (enlaces, negritas, codigo, titulos y listas)."""
+    return _MD_MARKS.sub("", _MD_LINK.sub(r"\1", text))
+
+
+def _preview(content_json: str) -> str:
+    try:
+        blocks = _BLOCKS.validate_json(content_json)
+    except ValueError:
+        return ""
+    text = _plain_markdown(" ".join(b.text for b in blocks if b.type == "text"))
+    text = " ".join(text.split())
+    return text if len(text) <= PREVIEW_CHARS else text[: PREVIEW_CHARS - 1].rstrip() + "…"
 
 
 class MemoryEntry(BaseModel):
@@ -100,6 +127,8 @@ class ProjectInfo(BaseModel):
     name: str
     instructions: str = ""
     workspace: str | None = None
+    color: str = ""
+    emoji: str = ""
     created_at: datetime
     updated_at: datetime
     files: list[AttachmentInfo] = []
@@ -129,6 +158,8 @@ def _project(row: ProjectRow, files: list[AttachmentInfo]) -> ProjectInfo:
         name=row.name,
         instructions=row.instructions,
         workspace=row.workspace,
+        color=row.color or "",
+        emoji=row.emoji or "",
         created_at=row.created_at,
         updated_at=row.updated_at,
         files=files,
@@ -205,7 +236,28 @@ class Store:
         if not include_archived:
             query = query.where(ConversationRow.archived.is_(False))
         async with self._session() as session:
-            return [_info(row) for row in (await session.scalars(query)).all()]
+            infos = [_info(row) for row in (await session.scalars(query)).all()]
+            if infos:
+                # Ultimo mensaje con texto de cada conversacion, en una sola consulta.
+                last = (
+                    select(
+                        MessageRow.conversation_id,
+                        MessageRow.content_json,
+                        func.row_number()
+                        .over(partition_by=MessageRow.conversation_id, order_by=MessageRow.seq.desc())
+                        .label("rn"),
+                    )
+                    .where(MessageRow.conversation_id.in_([i.id for i in infos]))
+                    .where(MessageRow.content_json.like('%"type":"text"%'))
+                    .subquery()
+                )
+                rows = await session.execute(
+                    select(last.c.conversation_id, last.c.content_json).where(last.c.rn == 1)
+                )
+                previews = {cid: _preview(content) for cid, content in rows.all()}
+                for info in infos:
+                    info.preview = previews.get(info.id, "")
+            return infos
 
     async def update_conversation(
         self,
@@ -226,7 +278,9 @@ class Store:
             if settings is not None:
                 merged = json.loads(row.settings_json or "{}") | settings
                 row.settings_json = json.dumps(merged)
-            row.updated_at = utcnow()
+            # Fijar no es actividad: no la sube en la lista por fecha.
+            if title is not None or archived is not None or set(settings or {}) - {"pinned"}:
+                row.updated_at = utcnow()
             info = _info(row)
         self._changed("conversation.updated", conversation_id=conversation_id)
         return info
@@ -506,9 +560,22 @@ class Store:
     # --------------------------------------------------------------- proyectos
 
     async def create_project(
-        self, name: str, instructions: str = "", workspace: str | None = None
+        self,
+        name: str,
+        instructions: str = "",
+        workspace: str | None = None,
+        *,
+        color: str = "",
+        emoji: str = "",
     ) -> ProjectInfo:
-        row = ProjectRow(id=uuid.uuid4().hex, name=name[:200], instructions=instructions, workspace=workspace)
+        row = ProjectRow(
+            id=uuid.uuid4().hex,
+            name=name[:200],
+            instructions=instructions,
+            workspace=workspace,
+            color=color,
+            emoji=emoji,
+        )
         async with self._session.begin() as session:
             session.add(row)
         return _project(row, [])
@@ -538,7 +605,7 @@ class Store:
             row = await session.get(ProjectRow, project_id)
             if row is None:
                 return None
-            for key in ("name", "instructions", "workspace"):
+            for key in ("name", "instructions", "workspace", "color", "emoji"):
                 if key in fields and fields[key] is not None:
                     setattr(row, key, fields[key] or None if key == "workspace" else fields[key])
             row.updated_at = utcnow()

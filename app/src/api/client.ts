@@ -238,7 +238,7 @@ export class ApiClient {
   listProjects = () => this.request<ProjectInfo[]>("GET", "/api/projects");
   createProject = (name: string) => this.request<ProjectInfo>("POST", "/api/projects", { name });
   getProject = (id: string) => this.request<ProjectInfo>("GET", `/api/projects/${id}`);
-  patchProject = (id: string, body: { name?: string; instructions?: string; workspace?: string }) =>
+  patchProject = (id: string, body: { name?: string; instructions?: string; workspace?: string; color?: string; emoji?: string }) =>
     this.request<ProjectInfo>("PATCH", `/api/projects/${id}`, body);
   deleteProject = (id: string) => this.request<void>("DELETE", `/api/projects/${id}`);
   addProjectFile = (id: string, attachmentId: string) =>

@@ -1,5 +1,6 @@
 import { Brain, FileText, RotateCcw } from "lucide-react";
-import Markdown from "react-markdown";
+import { isValidElement, type ReactNode } from "react";
+import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatItem } from "../lib/chat-state";
 import { useAppearance } from "../hooks/useAppearance";
@@ -26,7 +27,7 @@ export function MessageView({
     // Estilo documento: sin burbuja, a todo el ancho y con una linea del acento.
     const doc = message_style === "document";
     return (
-      <div className={`group flex flex-col gap-1 ${doc ? "items-stretch" : "items-end"}`} data-testid="user-message">
+      <div className={`msg-in group flex flex-col gap-1 ${doc ? "items-stretch" : "items-end"}`} data-testid="user-message">
         {item.attachments && (
           <div className="flex max-w-[80%] flex-wrap justify-end gap-2">
             {item.attachments.map((a, i) =>
@@ -63,10 +64,10 @@ export function MessageView({
     );
   }
   return (
-    <div className="group max-w-none" data-testid="assistant-message">
+    <div className="msg-in group max-w-none" data-testid="assistant-message">
       {showIdentity && (
         <div className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
-          <Avatar size={20} />
+          <Avatar size={20} thinking={item.streaming} />
           {name}
         </div>
       )}
@@ -80,7 +81,9 @@ export function MessageView({
       )}
       {item.text && (
         <div className="prose-yarbis">
-          <Markdown remarkPlugins={[remarkGfm]}>{item.text}</Markdown>
+          <Markdown remarkPlugins={[remarkGfm]} components={MARKDOWN}>
+            {item.text}
+          </Markdown>
         </div>
       )}
       {item.tools.map((tool) => (
@@ -119,3 +122,29 @@ function RegenerateButton({ onClick, label = "Regenerar respuesta", className = 
     </button>
   );
 }
+
+/** Texto plano de los hijos de un nodo de Markdown (para copiar el codigo). */
+function plain(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(plain).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) return plain(node.props.children);
+  return "";
+}
+
+/** Bloques de codigo con el lenguaje y un boton de copiar siempre a mano. */
+const MARKDOWN: Components = {
+  pre({ children }) {
+    const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children : null;
+    const language = /language-([\w+#-]+)/.exec(code?.props.className ?? "")?.[1] ?? "";
+    const text = plain(code?.props.children ?? children).replace(/\n$/, "");
+    return (
+      <div className="code-block my-2 overflow-hidden rounded-lg border border-border bg-code" data-testid="code-block">
+        <div className="flex items-center justify-between border-b border-border px-3 py-0.5 text-xs text-muted">
+          <span>{language || "código"}</span>
+          <CopyButton text={text} label="Copiar código" />
+        </div>
+        <pre className="!m-0 !rounded-none !border-0 overflow-x-auto">{children}</pre>
+      </div>
+    );
+  },
+};

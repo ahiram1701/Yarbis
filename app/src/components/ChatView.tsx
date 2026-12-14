@@ -181,11 +181,12 @@ export function ChatView({
       </header>
 
       <div className="relative min-h-0 flex-1">
-      <div ref={scroller} onScroll={onScroll} className="chat-surface h-full overflow-y-auto">
+      <div className="chat-backdrop" aria-hidden />
+      <div ref={scroller} onScroll={onScroll} className="chat-surface relative h-full overflow-y-auto">
         <div className="chat-column space-y-4 px-4 py-6 md:px-5">
           {chat.state.items.length === 0 && (
             <div className="flex flex-col items-center gap-3 pt-16 text-center md:pt-24">
-              <Avatar size={56} />
+              <Avatar size={56} live thinking={chat.busy} />
               <p className="text-2xl text-muted">¿En qué te ayudo?</p>
               <div className="mt-4 grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Sugerencias">
                 {SUGGESTIONS.map(({ icon: Icon, label, prompt }) => (
@@ -251,7 +252,7 @@ export function ChatView({
       </div>
 
       <div
-        className="border-t border-border p-3 md:p-4"
+        className="border-t border-border p-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] md:p-4"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -284,13 +285,14 @@ export function ChatView({
               e.target.value = "";
             }}
           />
-          <button type="button" aria-label="Adjuntar" title="Adjuntar ficheros" className="btn-icon" onClick={() => fileInput.current?.click()}>
+          <button type="button" aria-label="Adjuntar" title="Adjuntar ficheros" className="btn-icon pointer-coarse:size-10" onClick={() => fileInput.current?.click()}>
             <Paperclip className="size-4" />
           </button>
           <textarea
             ref={textarea}
             aria-label="Mensaje"
-            className="max-h-60 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 outline-none"
+            className="max-h-[40dvh] min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 outline-none"
+            enterKeyHint={touch ? "enter" : "send"}
             placeholder={`Escribe a ${appearance.assistant_name}…`}
             rows={1}
             value={draft}
@@ -306,18 +308,19 @@ export function ChatView({
               if (e.key === "Escape" && chat.running) {
                 e.preventDefault();
                 void chat.cancel();
-              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
+                // En el movil Intro es salto de linea; se envia con el boton.
                 e.preventDefault();
                 submit();
               }
             }}
           />
           {chat.running ? (
-            <button type="button" aria-label="Detener" title="Detener (Esc)" className="btn-icon" onClick={() => void chat.cancel()}>
-              <Square className="size-4" />
+            <button type="button" aria-label="Detener" title="Detener (Esc)" className="btn-icon pointer-coarse:size-10 border border-border" onClick={() => void chat.cancel()}>
+              <Square className="size-3.5 fill-current" />
             </button>
           ) : (
-            <button type="button" aria-label="Enviar" title="Enviar (Intro)" className="btn-icon-primary" disabled={!draft.trim() || uploading > 0 || chat.busy} onClick={submit}>
+            <button type="button" aria-label="Enviar" title="Enviar (Intro)" className="btn-icon-primary send-btn pointer-coarse:size-10" disabled={!draft.trim() || uploading > 0 || chat.busy} onClick={submit}>
               <ArrowUp className="size-4" />
             </button>
           )}
@@ -330,6 +333,9 @@ export function ChatView({
     </div>
   );
 }
+
+/** Pantalla tactil sin raton (movil o tableta). */
+const touch = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse) and (hover: none)").matches === true;
 
 const SUGGESTIONS = [
   { icon: Lightbulb, label: "Explícame un concepto", prompt: "Explícame de forma sencilla qué es " },

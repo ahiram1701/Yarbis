@@ -257,6 +257,8 @@ def create_app(
         items = await runtime.store.list_conversations(include_archived=include_archived)
         if project_id is not None:
             items = [c for c in items if c.settings.get("project_id") == (project_id or None)]
+        for item in items:
+            item.running = runtime.runs.active_run(item.id) is not None
         return items
 
     @app.post("/api/conversations", status_code=201)
@@ -709,7 +711,9 @@ def create_app(
 
     @app.post("/api/projects", status_code=201)
     async def create_project(body: ProjectCreate) -> ProjectInfo:
-        return await runtime.store.create_project(body.name, body.instructions, body.workspace or None)
+        return await runtime.store.create_project(
+            body.name, body.instructions, body.workspace or None, color=body.color, emoji=body.emoji
+        )
 
     @app.get("/api/projects/{project_id}")
     async def get_project(project_id: str) -> ProjectInfo:

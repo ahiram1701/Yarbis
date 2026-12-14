@@ -97,6 +97,13 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const [project, setProject] = useState<string | null>(null);
   const [editingProject, setEditingProject] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (selected) setUnread((set) => with_(set, selected, false));
+  }, [selected]);
+  // Conversaciones que estan respondiendo y respuestas que aun no has visto (barra lateral).
+  const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
+  const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
   const [defaultMode, setDefaultMode] = useState<Mode>("ask");
   const [defaultModel, setDefaultModel] = useState<{ provider: string; model: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -122,6 +129,8 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       if (seq === refreshSeq.current) {
         setConversations(list);
         setProjects(projectList);
+        // El listado sabe que ejecuciones siguen en curso (p. ej. tras recargar).
+        setRunning(new Set(list.filter((c) => c.running).map((c) => c.id)));
       }
       return list;
     } catch (e) {
@@ -161,6 +170,12 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       timer = setTimeout(() => void refresh(), 150);
     };
     const off = api.onEngineEvent((event) => {
+      const id = event.conversation_id;
+      if (id && event.type === "run.started") setRunning((set) => with_(set, id, true));
+      if (id && event.type === "run.finished") {
+        setRunning((set) => with_(set, id, false));
+        if (id !== selectedRef.current || document.visibilityState !== "visible") setUnread((set) => with_(set, id, true));
+      }
       if (event.type === "conversation.deleted" && event.conversation_id === selectedRef.current) {
         void refresh().then((list) => setSelected(list[0]?.id ?? null));
       } else if (
@@ -272,6 +287,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     }
   };
   const rename = (id: string, title: string) => void patch(id, { title });
+  const pin = (id: string, pinned: boolean) => void patch(id, { pinned }, pinned ? "Fijada arriba." : undefined);
   const archive = (id: string, archived: boolean) =>
     void patch(id, { archived }, archived ? "Conversación archivada." : "Conversación recuperada.", () => void patch(id, { archived: !archived }));
   const move = (id: string, projectId: string | null) => {
@@ -310,7 +326,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         type="button"
         aria-label="Abrir menú"
         aria-expanded={menu}
-        className="btn-icon fixed left-2 top-2 z-20 md:hidden"
+        className="btn-icon fixed left-2 top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-20 size-10 md:hidden"
         onClick={() => setMenu(true)}
       >
         <Menu className="size-5" />
@@ -318,13 +334,26 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       {/* Movil: cajon que entra desde la izquierda sobre un fondo oscurecido. Escritorio: fijo. */}
       <div
         aria-hidden
-        className={`fixed inset-0 z-30 bg-black/40 transition-opacity md:hidden ${menu ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        className={`fixed inset-0 z-30 bg-black/40 backdrop-blur-[2px] transition-opacity md:hidden ${menu ? "opacity-100" : "pointer-events-none opacity-0"}`}
         onClick={() => setMenu(false)}
       />
       <div
-        className={`fixed inset-y-0 left-0 z-40 transition-[translate,visibility] duration-200 ease-out md:visible md:static md:z-auto md:translate-none md:transition-none ${
+        className={`fixed inset-y-0 left-0 z-40 pt-safe pb-safe bg-sidebar transition-[translate,visibility] duration-200 ease-out md:visible md:static md:z-auto md:translate-none md:bg-transparent md:p-0 md:transition-none ${
           menu ? "visible translate-x-0 shadow-2xl" : "invisible -translate-x-full"
         }`}
+        // Movil: deslizar hacia la izquierda cierra el cajon; Esc tambien.
+        onTouchStart={(e) => (swipe.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })}
+        onTouchEnd={(e) => {
+          const start = swipe.current;
+          swipe.current = null;
+          const t = e.changedTouches[0];
+          if (!start || !t) return;
+          const dx = t.clientX - start.x;
+          if (dx < -60 && Math.abs(dx) > Math.abs(t.clientY - start.y) * 1.5) setMenu(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && menu) setMenu(false);
+        }}
       >
       <Sidebar
         ref={searchRef}
@@ -342,6 +371,9 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         onRename={rename}
         onMove={move}
         onArchive={archive}
+        onPin={pin}
+        running={running}
+        unread={unread}
         renaming={renaming}
         onRenaming={setRenaming}
         showArchived={showArchived}
@@ -421,3 +453,12 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
 
 /** Titulo con el que nace una conversacion (con y sin tilde, por las ya guardadas). */
 const DEFAULT_TITLES = new Set(["Nueva conversación", "Nueva conversacion"]);
+
+/** Copia de un conjunto con `id` dentro o fuera (sin cambiar la referencia si no cambia nada). */
+function with_(set: ReadonlySet<string>, id: string, present: boolean): ReadonlySet<string> {
+  if (set.has(id) === present) return set;
+  const next = new Set(set);
+  if (present) next.add(id);
+  else next.delete(id);
+  return next;
+}

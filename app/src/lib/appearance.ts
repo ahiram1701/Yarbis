@@ -6,12 +6,15 @@
  * una copia en localStorage para pintarla antes de conectar con el motor (sin destello).
  */
 
-export type Theme = "system" | "light" | "dark";
-export type PresetId = "oceano" | "yarbis" | "medianoche" | "bosque" | "oceano" | "lavanda" | "alto-contraste";
+export type Theme = "system" | "light" | "dark" | "schedule";
+export type PresetId = "oceano" | "yarbis" | "medianoche" | "bosque" | "lavanda" | "alto-contraste" | "oled" | "sepia" | "nord" | "rosa";
 
 export interface Appearance {
   defaults_version?: number;
   theme: Theme;
+  /** Con tema "schedule": hora (HH:MM) a la que empieza el claro y el oscuro. */
+  theme_light_from: string;
+  theme_dark_from: string;
   preset: PresetId;
   accent: string | null;
   font: "system" | "serif" | "mono" | "rounded";
@@ -20,7 +23,14 @@ export interface Appearance {
   chat_width: "narrow" | "normal" | "wide";
   corners: "square" | "normal" | "round";
   message_style: "bubbles" | "document";
-  chat_background: "plain" | "gradient" | "dots";
+  chat_background: "plain" | "gradient" | "dots" | "image";
+  chat_background_image: string;
+  chat_background_blur: number;
+  chat_background_dim: number;
+  sidebar_width: "narrow" | "normal" | "wide";
+  show_previews: boolean;
+  avatar_shape: "circle" | "rounded" | "square";
+  animations: "full" | "subtle" | "off";
   assistant_name: string;
   assistant_avatar: string;
   app_icon: "orb" | "accent" | "dark" | "light" | "avatar" | "custom";
@@ -29,6 +39,8 @@ export interface Appearance {
 export const DEFAULT_APPEARANCE: Appearance = {
   defaults_version: 2,
   theme: "system",
+  theme_light_from: "07:00",
+  theme_dark_from: "20:00",
   preset: "oceano",
   accent: null,
   font: "system",
@@ -38,6 +50,13 @@ export const DEFAULT_APPEARANCE: Appearance = {
   corners: "normal",
   message_style: "bubbles",
   chat_background: "plain",
+  chat_background_image: "",
+  chat_background_blur: 0,
+  chat_background_dim: 55,
+  sidebar_width: "normal",
+  show_previews: true,
+  avatar_shape: "circle",
+  animations: "full",
   assistant_name: "Yarbis",
   assistant_avatar: "",
   app_icon: "orb",
@@ -89,6 +108,31 @@ export const PRESETS: Preset[] = [
     light: { bg: "#ffffff", sidebar: "#f2f2f2", panel: "#ffffff", hover: "#e0e0e0", border: "#000000", code: "#f2f2f2", user: "#e6e6e6", fg: "#000000", muted: "#333333", accent: "#0040c0" },
     dark: { bg: "#000000", sidebar: "#0a0a0a", panel: "#000000", hover: "#262626", border: "#ffffff", code: "#141414", user: "#1f1f1f", fg: "#ffffff", muted: "#d4d4d4", accent: "#ffd400" },
   },
+  {
+    // Negro puro: en pantallas OLED gasta menos bateria y se ve muy limpio de noche.
+    id: "oled",
+    label: "OLED",
+    light: { bg: "#fafafa", sidebar: "#f0f0f0", panel: "#ffffff", hover: "#e6e6e6", border: "#dcdcdc", code: "#f2f2f2", user: "#ececec", fg: "#111111", muted: "#5f5f5f", accent: "#0a84ff" },
+    dark: { bg: "#000000", sidebar: "#000000", panel: "#0b0b0b", hover: "#161616", border: "#1f1f1f", code: "#0a0a0a", user: "#151515", fg: "#f2f2f2", muted: "#8e8e93", accent: "#0a84ff" },
+  },
+  {
+    id: "sepia",
+    label: "Sepia",
+    light: { bg: "#f6efe2", sidebar: "#ede3d0", panel: "#fbf6ec", hover: "#e4d7bf", border: "#d8c8aa", code: "#efe5d2", user: "#e9dcc3", fg: "#3b2f20", muted: "#7a6a52", accent: "#a0522d" },
+    dark: { bg: "#221c14", sidebar: "#1b160f", panel: "#2b241a", hover: "#372e22", border: "#433829", code: "#262017", user: "#3a3024", fg: "#eadfca", muted: "#b2a389", accent: "#d08a5a" },
+  },
+  {
+    id: "nord",
+    label: "Nórdico",
+    light: { bg: "#eceff4", sidebar: "#e5e9f0", panel: "#f8f9fb", hover: "#d8dee9", border: "#cbd2de", code: "#e5e9f0", user: "#dde3ec", fg: "#2e3440", muted: "#5b6577", accent: "#5e81ac" },
+    dark: { bg: "#2e3440", sidebar: "#272c36", panel: "#3b4252", hover: "#434c5e", border: "#4c566a", code: "#2b303b", user: "#434c5e", fg: "#eceff4", muted: "#b2bccc", accent: "#88c0d0" },
+  },
+  {
+    id: "rosa",
+    label: "Rosa",
+    light: { bg: "#fdf4f7", sidebar: "#f8e8ee", panel: "#ffffff", hover: "#f2d9e3", border: "#eccbd8", code: "#faedf2", user: "#f5dde7", fg: "#2d1621", muted: "#7f5a69", accent: "#d6336c" },
+    dark: { bg: "#1d1217", sidebar: "#170e12", panel: "#26171e", hover: "#33202a", border: "#3e2733", code: "#211419", user: "#3a2330", fg: "#f6e5ec", muted: "#c19dac", accent: "#f06595" },
+  },
 ];
 
 export const ACCENT_SWATCHES = ["#22a3c4", "#c96442", "#e0533d", "#d97706", "#2f7d4f", "#0e7490", "#2563eb", "#4f5bd5", "#7c4dcc", "#db2777"];
@@ -100,6 +144,8 @@ const FONTS: Record<Appearance["font"], string> = {
   rounded: 'ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI Variable", system-ui, sans-serif',
 };
 const WIDTHS: Record<Appearance["chat_width"], string> = { narrow: "40rem", normal: "48rem", wide: "64rem" };
+const SIDEBAR_WIDTHS: Record<Appearance["sidebar_width"], string> = { narrow: "14rem", normal: "16rem", wide: "20rem" };
+const AVATAR_RADII: Record<Appearance["avatar_shape"], string> = { circle: "9999px", rounded: "28%", square: "0px" };
 /** Radios de Tailwind (rounded-sm…2xl) segun las esquinas elegidas, en rem. */
 const RADII: Record<Appearance["corners"], [number, number, number, number, number]> = {
   square: [0, 0.125, 0.1875, 0.25, 0.3125],
@@ -132,7 +178,22 @@ export function onAccent(accent: string): string {
   return contrast(accent, "#ffffff") >= 3 ? "#ffffff" : "#111111";
 }
 
-export function isDark(theme: Theme, prefersDark: boolean): boolean {
+function minutes(hhmm: string, fallback: number): number {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : fallback;
+}
+
+/** Tema "schedule": oscuro entre `dark_from` y `light_from` (cruza la medianoche si hace falta). */
+export function scheduledDark(lightFrom: string, darkFrom: string, now: Date): boolean {
+  const light = minutes(lightFrom, 7 * 60);
+  const dark = minutes(darkFrom, 20 * 60);
+  const t = now.getHours() * 60 + now.getMinutes();
+  if (light === dark) return false;
+  return light < dark ? t < light || t >= dark : t >= dark && t < light;
+}
+
+export function isDark(theme: Theme, prefersDark: boolean, value?: Pick<Appearance, "theme_light_from" | "theme_dark_from">, now = new Date()): boolean {
+  if (theme === "schedule") return scheduledDark(value?.theme_light_from ?? "07:00", value?.theme_dark_from ?? "20:00", now);
   return theme === "dark" || (theme === "system" && prefersDark);
 }
 
@@ -170,22 +231,30 @@ export function cssVariables(value: Appearance, dark: boolean): Record<string, s
   vars["--chat-max-width"] = WIDTHS[value.chat_width] ?? WIDTHS.normal;
   const radii = RADII[value.corners] ?? RADII.normal;
   (["sm", "md", "lg", "xl", "2xl"] as const).forEach((size, i) => (vars[`--radius-${size}`] = `${radii[i]}rem`));
+  vars["--sidebar-width"] = SIDEBAR_WIDTHS[value.sidebar_width] ?? SIDEBAR_WIDTHS.normal;
+  vars["--avatar-radius"] = AVATAR_RADII[value.avatar_shape] ?? AVATAR_RADII.circle;
+  vars["--chat-bg-blur"] = `${value.chat_background_blur}px`;
+  vars["--chat-bg-dim"] = `${value.chat_background_dim}%`;
   return vars;
 }
 
 let media: MediaQueryList | null = null;
+let clock: ReturnType<typeof setInterval> | null = null;
 let current: Appearance = DEFAULT_APPEARANCE;
 const listeners = new Set<(a: Appearance) => void>();
 
 function paint() {
   const root = document.documentElement;
-  const dark = isDark(current.theme, media?.matches ?? false);
+  const dark = isDark(current.theme, media?.matches ?? false, current);
   root.dataset.theme = dark ? "dark" : "light";
   root.style.colorScheme = dark ? "dark" : "light";
   for (const [name, value] of Object.entries(cssVariables(current, dark))) root.style.setProperty(name, value);
   root.style.fontSize = `${Math.round(16 * current.font_scale * 100) / 100}px`;
   root.dataset.messages = current.message_style;
-  root.dataset.chatBg = current.chat_background;
+  const image = current.chat_background === "image" && current.chat_background_image.startsWith("data:image/");
+  root.dataset.chatBg = image ? "image" : current.chat_background === "image" ? "plain" : current.chat_background;
+  root.style.setProperty("--chat-bg-image", image ? `url("${current.chat_background_image}")` : "none");
+  root.dataset.animations = current.animations;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cssVariables(current, dark)["--color-accent"] ?? "#22a3c4");
 }
 
@@ -198,6 +267,12 @@ export function applyAppearance(value: Partial<Appearance> | null | undefined, {
     media.addEventListener?.("change", paint);
   }
   paint();
+  // Tema por horario: repintar cada minuto para cambiar solo a la hora indicada.
+  if (current.theme === "schedule" && !clock) clock = setInterval(paint, 60_000);
+  if (current.theme !== "schedule" && clock) {
+    clearInterval(clock);
+    clock = null;
+  }
   if (persist) localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
   for (const listener of listeners) listener(current);
 }

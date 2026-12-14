@@ -28,7 +28,7 @@ test("chat con streaming, permiso aprobado y reanudacion", async ({ page }) => {
   await expect(page.getByTestId("tool-card")).toHaveCount(1);
 
   await page.getByRole("button", { name: "Permitir", exact: true }).click();
-  await expect(page.getByText("Hecho. He escrito")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Hecho. He escrito")).toBeVisible();
   await expect(page.getByTestId("permission-card")).toHaveCount(0);
   const file = join(E2E_TMP, "ws", "nota.txt");
   expect(existsSync(file) && readFileSync(file, "utf8")).toBe("contenido e2e");
@@ -63,7 +63,7 @@ test("denegar un permiso y cambiar ajustes", async ({ page }) => {
   await box.fill("escribe no deberia");
   await box.press("Enter");
   await page.getByRole("button", { name: "Denegar" }).click();
-  await expect(page.getByText("No pude:")).toBeVisible();
+  await expect(page.getByRole("main").getByText("No pude:")).toBeVisible();
 
   await page.getByRole("button", { name: "Ajustes" }).click();
   await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Permisos" }).click();
@@ -113,7 +113,7 @@ test("un subagente trabaja y su tarjeta muestra el resultado", async ({ page }) 
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("delega revisa el README");
   await box.press("Enter");
-  await expect(page.getByText("Resultado: Subagente informa: revisa el README")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Resultado: Subagente informa: revisa el README")).toBeVisible();
   const card = page.getByTestId("subagent-card");
   await expect(card).toContainText("explorer");
   await card.getByRole("button").click();
@@ -127,7 +127,7 @@ test("forjar una herramienta, aprobarla en ajustes y usarla", async ({ page }) =
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("forja");
   await box.press("Enter");
-  await expect(page.getByText(/CUARENTENA/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("main").getByText(/CUARENTENA/)).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("button", { name: "Ajustes" }).click();
   await page.getByRole("navigation", { name: "Secciones de ajustes" }).getByRole("button", { name: "Forja" }).click();
@@ -144,7 +144,7 @@ test("forjar una herramienta, aprobarla en ajustes y usarla", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   await box.fill("grita hola mundo");
   await box.press("Enter");
-  await expect(page.getByText("Resultado: HOLA MUNDO")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("main").getByText("Resultado: HOLA MUNDO")).toBeVisible({ timeout: 30_000 });
 });
 
 test("conectar un servidor MCP, ver skills e instalar un plugin", async ({ page }) => {
@@ -191,7 +191,7 @@ test("adjuntar un documento y trabajar dentro de un proyecto", async ({ page }) 
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("resume esto");
   await box.press("Enter");
-  await expect(page.getByText(/Recibido: informe\.md \(\d+ caracteres\)/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/Recibido: informe\.md \(\d+ caracteres\)/)).toBeVisible();
   await expect(page.getByTestId("attachment-chip")).toContainText("informe.md");
 
   await page.getByRole("button", { name: "Crear proyecto" }).click();
@@ -209,7 +209,7 @@ test("adjuntar un documento y trabajar dentro de un proyecto", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   await box.fill("proyecto?");
   await box.press("Enter");
-  await expect(page.getByText("Proyecto activo: Mi proyecto")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Proyecto activo: Mi proyecto")).toBeVisible();
   await page.getByRole("button", { name: "Todas las conversaciones" }).click();
   await expect(page.getByRole("navigation", { name: "Conversaciones" })).toContainText("resume esto");
 });
@@ -471,11 +471,11 @@ test("permitir siempre guarda la regla y la siguiente vez no pregunta", async ({
   const card = page.getByTestId("permission-card");
   await expect(card).toContainText("write_file(nota.txt)");
   await card.getByRole("button", { name: "Permitir siempre" }).click();
-  await expect(page.getByText("Hecho. He escrito")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Hecho. He escrito")).toBeVisible();
 
   await box.fill("escribe otra vez e2e");
   await box.press("Enter");
-  await expect(page.getByText("Hecho. He escrito")).toHaveCount(2);
+  await expect(page.getByRole("main").getByText("Hecho. He escrito")).toHaveCount(2);
   await expect(page.getByTestId("permission-card")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Ajustes" }).click();
