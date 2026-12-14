@@ -142,12 +142,12 @@ export function ChatView({
           <h1 className="group/title flex min-w-0 flex-1 basis-full items-center gap-1 font-medium md:basis-auto">
             <button
               type="button"
-              className="min-w-0 truncate rounded px-1 -mx-1 text-left hover:bg-hover"
+              className="block min-w-0 rounded px-1 -mx-1 text-left hover:bg-hover"
               title="Renombrar conversación (F2)"
               disabled={!chat.conversation}
               onClick={() => setEditingTitle(true)}
             >
-              {chat.conversation?.title ?? "…"}
+              <span className="block overflow-hidden text-ellipsis whitespace-nowrap">{chat.conversation?.title ?? "…"}</span>
             </button>
             <Pencil aria-hidden className="size-3.5 shrink-0 text-muted opacity-0 transition-opacity group-hover/title:opacity-100" />
           </h1>

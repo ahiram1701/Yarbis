@@ -1,0 +1,31 @@
+import { expect, test } from "@playwright/test";
+import { ENGINE_TOKEN, ENGINE_URL } from "./env";
+
+// Se ejecuta en WebKit con perfil de iPhone (proyecto "mobile-webkit"): Safari dibuja
+// distinto que Chromium y aqui han aparecido fallos que en escritorio no se veian.
+const open = `/?engine=${encodeURIComponent(ENGINE_URL)}&token=${ENGINE_TOKEN}`;
+
+test("iPhone: la barra lateral muestra el titulo de las conversaciones", async ({ page }) => {
+  const name = `titulo visible en iphone ${Date.now()}`;
+  await page.goto(open);
+  await page.getByRole("button", { name: "Abrir menú" }).click();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill(name);
+  await page.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.getByTestId("assistant-message").last()).toContainText(`eco: ${name}`);
+
+  await page.getByRole("button", { name: "Abrir menú" }).click();
+  const nav = page.getByRole("navigation", { name: "Conversaciones" });
+  const title = nav.getByText(name, { exact: true });
+  await expect(title).toBeVisible();
+  const rect = await title.boundingBox();
+  expect(rect?.width ?? 0).toBeGreaterThan(40);
+  expect(rect?.height ?? 0).toBeGreaterThan(8);
+  await page.screenshot({ path: test.info().outputPath("barra-lateral-iphone.png") });
+
+  // La cabecera del chat tambien muestra el titulo.
+  await title.click();
+  const heading = page.getByRole("heading", { name });
+  expect((await heading.boundingBox())?.width ?? 0).toBeGreaterThan(40);
+});

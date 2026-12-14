@@ -258,13 +258,17 @@ export const Sidebar = forwardRef<
                     <button
                       type="button"
                       aria-current={c.id === selected ? "page" : undefined}
-                      className={`flex min-w-0 flex-1 items-center gap-1.5 truncate px-3 py-2 text-left text-sm pointer-coarse:py-2.5 ${c.archived ? "text-muted" : ""}`}
+                      className={`block min-w-0 flex-1 px-3 py-2 text-left text-sm pointer-coarse:py-2.5 ${c.archived ? "text-muted" : ""}`}
                       title={`${c.title} (doble clic para renombrar)`}
                       onClick={() => onSelect(c.id)}
                       onDoubleClick={() => onRenaming(c.id)}
                     >
-                      {c.archived && <Archive className="size-3.5 shrink-0" aria-label="Archivada" />}
-                      <span className="truncate">{c.title}</span>
+                      {/* Safari no dibuja bien un <button> flex con overflow: el boton es un bloque
+                          y el recorte con «…» va en un span normal dentro. */}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {c.archived && <Archive className="size-3.5 shrink-0" aria-label="Archivada" />}
+                        <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{c.title}</span>
+                      </span>
                     </button>
                     <ConversationMenu
                       conversation={c}
