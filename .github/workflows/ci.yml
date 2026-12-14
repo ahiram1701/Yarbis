@@ -161,7 +161,7 @@ jobs:
 
       - name: Playwright e2e
         run: |
-          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright install --with-deps chromium webkit
           pnpm run e2e
 
       - name: Upload Playwright traces
