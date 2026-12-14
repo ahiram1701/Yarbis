@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.0](https://github.com/ahiram1701/Yarbis/compare/v2.6.0...v2.7.0) (2026-12-14)
+
+
+### Novedades
+
+* renombrar conversaciones, avisos de escritorio y móvil, permisos recordados y más personalización ([#61](https://github.com/ahiram1701/Yarbis/issues/61)) ([7b2854e](https://github.com/ahiram1701/Yarbis/commit/7b2854e9b1b037499ad371f81f295d0279de3cbd))
+
 ## [2.6.0](https://github.com/ahiram1701/Yarbis/compare/v2.5.0...v2.6.0) (2026-12-13)
 
 
