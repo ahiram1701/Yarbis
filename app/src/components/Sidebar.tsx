@@ -1,5 +1,5 @@
-import { Archive, Check, Folder, FolderPlus, MessageSquarePlus, Pencil, Search, Settings, X } from "lucide-react";
-import { forwardRef, useMemo, useState } from "react";
+import { Archive, Check, Folder, FolderPlus, MessageSquarePlus, Pencil, Pin, Search, Settings, X } from "lucide-react";
+import { forwardRef, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ConversationInfo, ProjectInfo } from "../api/types";
 import { groupByDate, normalize } from "../lib/dates";
@@ -7,6 +7,7 @@ import { NotificationsButton } from "./NotificationsButton";
 import { useAppearance } from "../hooks/useAppearance";
 import { Avatar } from "./Avatar";
 import { ConversationMenu, RenameInput } from "./ConversationMenu";
+import { ProjectMark } from "./ProjectMark";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? "⌘" : "Ctrl+";
@@ -28,6 +29,11 @@ export const Sidebar = forwardRef<
     onRename: (id: string, title: string) => void;
     onMove: (id: string, projectId: string | null) => void;
     onArchive: (id: string, archived: boolean) => void;
+    onPin: (id: string, pinned: boolean) => void;
+    /** Conversaciones con una ejecucion en curso (punto animado). */
+    running?: ReadonlySet<string>;
+    /** Respuestas nuevas que aun no has visto (punto de no leido). */
+    unread?: ReadonlySet<string>;
     /** Conversacion que se esta renombrando (F2, menu «⋯» o doble clic). */
     renaming: string | null;
     onRenaming: (id: string | null) => void;
@@ -48,6 +54,9 @@ export const Sidebar = forwardRef<
     onRename,
     onMove,
     onArchive,
+    onPin,
+    running = EMPTY,
+    unread = EMPTY,
     renaming,
     onRenaming,
     showArchived,
@@ -69,10 +78,13 @@ export const Sidebar = forwardRef<
   const [confirming, setConfirming] = useState<string | null>(null);
   const [newProject, setNewProject] = useState<string | null>(null);
 
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const groups = useMemo(() => {
     const q = normalize(query.trim());
-    const list = q ? conversations.filter((c) => normalize(c.title).includes(q)) : conversations;
-    return groupByDate(list);
+    const list = q ? conversations.filter((c) => normalize(`${c.title} ${c.preview ?? ""}`).includes(q)) : conversations;
+    const pinned = list.filter(isPinned);
+    const rest = groupByDate(list.filter((c) => !isPinned(c)));
+    return pinned.length ? [{ group: "Fijadas", items: pinned }, ...rest] : rest;
   }, [conversations, query]);
 
   const submitProject = () => {
@@ -82,10 +94,10 @@ export const Sidebar = forwardRef<
   };
 
   return (
-    <aside className="flex h-full w-72 max-w-[85vw] shrink-0 flex-col border-r border-border bg-sidebar md:w-64">
+    <aside className="flex h-full w-80 max-w-[85vw] shrink-0 flex-col border-r border-border bg-sidebar md:w-[var(--sidebar-width,16rem)]">
       <div className="flex items-center justify-between px-4 py-3">
         <span className="flex min-w-0 items-center gap-2 text-lg font-semibold">
-          <Avatar size={26} />
+          <Avatar size={26} live thinking={running.size > 0} />
           <span className="truncate" data-testid="assistant-name">{appearance.assistant_name}</span>
         </span>
         <div className="flex items-center gap-1">
@@ -140,7 +152,7 @@ export const Sidebar = forwardRef<
           <button
             type="button"
             aria-current={project === null ? "true" : undefined}
-            className={`w-full rounded-md px-3 py-1.5 text-left text-sm ${project === null ? "bg-hover font-medium" : "hover:bg-hover"}`}
+            className={`w-full rounded-md px-3 py-1.5 text-left text-sm pointer-coarse:py-2.5 ${project === null ? "bg-hover font-medium" : "hover:bg-hover"}`}
             onClick={() => onProject(null)}
           >
             Todas las conversaciones
@@ -150,11 +162,13 @@ export const Sidebar = forwardRef<
               <button
                 type="button"
                 aria-current={p.id === project ? "true" : undefined}
-                className={`flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-sm ${p.id === project ? "font-medium" : ""}`}
+                className={`block min-w-0 flex-1 px-3 py-1.5 text-left text-sm pointer-coarse:py-2.5 ${p.id === project ? "font-medium" : ""}`}
                 onClick={() => onProject(p.id)}
               >
-                <Folder className="size-4 shrink-0 text-accent" />
-                <span className="truncate">{p.name}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <ProjectMark project={p} />
+                  <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{p.name}</span>
+                </span>
               </button>
               <button
                 type="button"
@@ -210,16 +224,19 @@ export const Sidebar = forwardRef<
         )}
         {groups.map(({ group, items }) => (
           <section key={group} aria-label={group}>
-            <h2 className="sticky top-0 z-[1] bg-sidebar px-3 pb-1 pt-3 text-xs font-medium text-muted">{group}</h2>
+            <h2 className="sticky top-0 z-[1] flex items-center gap-1 bg-sidebar px-3 pb-1 pt-3 text-xs font-medium text-muted">
+              {group === "Fijadas" && <Pin aria-hidden className="size-3" />}
+              {group}
+            </h2>
             <div className="space-y-0.5">
               {items.map((c) =>
                 confirming === c.id ? (
                   <div key={c.id} role="group" aria-label={`Confirmar borrado de ${c.title}`} className="flex items-center gap-1 rounded-md bg-danger/10 px-2 py-1.5 text-sm">
-                    <span className="min-w-0 flex-1 truncate text-danger">¿Borrar «{c.title}»?</span>
+                    <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-danger">¿Borrar «{c.title}»?</span>
                     <button
                       type="button"
                       aria-label="Sí, borrar"
-                      className="grid size-6 place-items-center rounded text-danger hover:bg-danger/20"
+                      className="grid size-8 place-items-center rounded text-danger hover:bg-danger/20"
                       onClick={() => {
                         setConfirming(null);
                         onDelete(c.id);
@@ -231,7 +248,7 @@ export const Sidebar = forwardRef<
                       type="button"
                       aria-label="Cancelar"
                       autoFocus
-                      className="grid size-6 place-items-center rounded text-muted hover:bg-hover"
+                      className="grid size-8 place-items-center rounded text-muted hover:bg-hover"
                       onClick={() => setConfirming(null)}
                       onKeyDown={(e) => e.key === "Escape" && setConfirming(null)}
                     >
@@ -250,43 +267,39 @@ export const Sidebar = forwardRef<
                     />
                   </div>
                 ) : (
-                  <div
+                  <ConversationRow
                     key={c.id}
-                    className={`group relative flex items-center rounded-md ${c.id === selected ? "bg-hover" : "hover:bg-hover"}`}
+                    conversation={c}
+                    project={projectById.get((c.settings as { project_id?: string }).project_id ?? "")}
+                    selected={c.id === selected}
+                    running={running.has(c.id)}
+                    unread={unread.has(c.id) && c.id !== selected}
+                    showPreview={appearance.show_previews && appearance.density !== "compact"}
+                    onSelect={() => onSelect(c.id)}
+                    onRenaming={() => onRenaming(c.id)}
                   >
-                    {c.id === selected && <span aria-hidden className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent" />}
-                    <button
-                      type="button"
-                      aria-current={c.id === selected ? "page" : undefined}
-                      className={`block min-w-0 flex-1 px-3 py-2 text-left text-sm pointer-coarse:py-2.5 ${c.archived ? "text-muted" : ""}`}
-                      title={`${c.title} (doble clic para renombrar)`}
-                      onClick={() => onSelect(c.id)}
-                      onDoubleClick={() => onRenaming(c.id)}
-                    >
-                      {/* Safari no dibuja bien un <button> flex con overflow: el boton es un bloque
-                          y el recorte con «…» va en un span normal dentro. */}
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        {c.archived && <Archive className="size-3.5 shrink-0" aria-label="Archivada" />}
-                        <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{c.title}</span>
-                      </span>
-                    </button>
-                    <ConversationMenu
-                      conversation={c}
-                      projects={projects}
-                      onRename={() => onRenaming(c.id)}
-                      onMove={(projectId) => onMove(c.id, projectId)}
-                      onArchive={(archived) => onArchive(c.id, archived)}
-                      onDelete={() => setConfirming(c.id)}
-                    />
-                  </div>
+                    {(openSignal) => (
+                      <ConversationMenu
+                        conversation={c}
+                        projects={projects}
+                        openSignal={openSignal}
+                        className="self-center"
+                        onPin={(pinned) => onPin(c.id, pinned)}
+                        onRename={() => onRenaming(c.id)}
+                        onMove={(projectId) => onMove(c.id, projectId)}
+                        onArchive={(archived) => onArchive(c.id, archived)}
+                        onDelete={() => setConfirming(c.id)}
+                      />
+                    )}
+                  </ConversationRow>
                 ),
               )}
             </div>
           </section>
         ))}
-        <label className="mt-3 flex cursor-pointer items-center gap-2 px-3 py-1 text-xs text-muted hover:text-fg">
-          <input type="checkbox" className="accent-[var(--color-accent)]" checked={showArchived} onChange={(e) => onShowArchived(e.target.checked)} />
+        <label className="mt-3 flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs text-muted hover:text-fg">
           Mostrar archivadas
+          <input type="checkbox" role="switch" className="switch" checked={showArchived} onChange={(e) => onShowArchived(e.target.checked)} />
         </label>
       </nav>
 
@@ -302,3 +315,109 @@ export const Sidebar = forwardRef<
     </aside>
   );
 });
+
+const EMPTY: ReadonlySet<string> = new Set();
+
+function isPinned(c: ConversationInfo): boolean {
+  return Boolean((c.settings as { pinned?: boolean }).pinned);
+}
+
+/**
+ * Fila de una conversacion. Ojo con Safari: un <button> con display:flex y overflow
+ * oculto se dibuja vacio en iPhone, asi que el boton es un bloque y el recorte va dentro.
+ */
+function ConversationRow({
+  conversation: c,
+  project,
+  selected,
+  running,
+  unread,
+  showPreview,
+  onSelect,
+  onRenaming,
+  children,
+}: {
+  conversation: ConversationInfo;
+  project: ProjectInfo | undefined;
+  selected: boolean;
+  running: boolean;
+  unread: boolean;
+  showPreview: boolean;
+  onSelect: () => void;
+  onRenaming: () => void;
+  children: (openSignal: number) => React.ReactNode;
+}) {
+  const [openSignal, setOpenSignal] = useState(0);
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const longPressed = useRef(false);
+  const cancel = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  const preview = showPreview && c.preview ? c.preview : "";
+
+  return (
+    <div
+      className={`group relative flex items-stretch rounded-md ${selected ? "bg-hover" : "hover:bg-hover"}`}
+      data-testid="conversation-row"
+      // Movil: mantener pulsado abre el menu de acciones.
+      onTouchStart={(e) => {
+        const t = e.touches[0]!;
+        longPressed.current = false;
+        cancel();
+        press.current = {
+          x: t.clientX,
+          y: t.clientY,
+          timer: setTimeout(() => {
+            longPressed.current = true;
+            navigator.vibrate?.(10);
+            setOpenSignal((n) => n + 1);
+          }, 500),
+        };
+      }}
+      onTouchMove={(e) => {
+        const t = e.touches[0]!;
+        if (press.current && Math.hypot(t.clientX - press.current.x, t.clientY - press.current.y) > 10) cancel();
+      }}
+      onTouchEnd={cancel}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setOpenSignal((n) => n + 1);
+      }}
+    >
+      {selected && <span aria-hidden className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent" />}
+      <button
+        type="button"
+        aria-current={selected ? "page" : undefined}
+        className={`block min-w-0 flex-1 select-none px-3 py-2 text-left text-sm [-webkit-touch-callout:none] pointer-coarse:py-2.5 ${c.archived ? "text-muted" : ""}`}
+        title={`${c.title} (doble clic para renombrar)`}
+        onClick={(e) => {
+          if (longPressed.current) {
+            e.preventDefault();
+            longPressed.current = false;
+            return;
+          }
+          onSelect();
+        }}
+        onDoubleClick={onRenaming}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          {c.archived && <Archive className="size-3.5 shrink-0" aria-label="Archivada" />}
+          {project && <ProjectMark project={project} className="size-3.5" />}
+          <span className={`block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap ${unread ? "font-semibold" : ""}`}>{c.title}</span>
+          {running ? (
+            <span className="live-dot shrink-0" role="status" aria-label="Respondiendo" title="Respondiendo…" />
+          ) : unread ? (
+            <span className="size-2 shrink-0 rounded-full bg-accent" role="status" aria-label="Respuesta nueva" title="Respuesta nueva" />
+          ) : null}
+        </span>
+        {preview && (
+          <span className="mt-0.5 block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted" data-testid="conversation-preview">
+            {preview}
+          </span>
+        )}
+      </button>
+      {children(openSignal)}
+    </div>
+  );
+}

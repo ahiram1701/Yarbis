@@ -1,11 +1,11 @@
-import { Check, TriangleAlert, Upload } from "lucide-react";
+import { Check, ImagePlus, TriangleAlert, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Settings } from "../api/types";
 import { ACCENT_SWATCHES, accentContrast, DEFAULT_APPEARANCE, PRESETS, type Appearance } from "../lib/appearance";
 import type { ChatItem } from "../lib/chat-state";
 import { MessageView } from "./MessageView";
 import { APP_ICON_CHOICES, ICON_PX, orbPreview, renderAppIcon } from "../lib/app-icon";
-import { shrinkImage } from "../lib/images";
+import { fitImage, shrinkImage } from "../lib/images";
 import { Avatar } from "./Avatar";
 
 type AppearanceValue = Settings["appearance"];
@@ -96,9 +96,11 @@ function LivePreview() {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-bg" data-testid="appearance-preview" aria-label="Vista previa" role="img">
       <div className="flex items-center gap-2 border-b border-border bg-sidebar px-3 py-2 text-xs text-muted">
-        <span className="size-2 rounded-full bg-accent" /> Vista previa
+        <Avatar size={16} live /> Vista previa
       </div>
-      <div className="chat-surface pointer-events-none space-y-3 p-4 text-sm">
+      <div className="relative">
+      <div className="chat-backdrop" aria-hidden />
+      <div className="chat-surface pointer-events-none relative space-y-3 p-4 text-sm">
         {SAMPLE.map((item, i) => (
           <MessageView key={item.key} item={item} showIdentity={i === 1} />
         ))}
@@ -107,6 +109,7 @@ function LivePreview() {
           <span className="btn">Secundario</span>
           <span className="text-accent underline">enlace</span>
         </div>
+      </div>
       </div>
     </div>
   );
@@ -129,6 +132,7 @@ export function AppearanceSection({
 }) {
   const file = useRef<HTMLInputElement>(null);
   const iconFile = useRef<HTMLInputElement>(null);
+  const background = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Appearance>) => onChange({ ...value, ...patch } as AppearanceValue);
   const accent = value.accent ?? PRESETS.find((p) => p.id === value.preset)?.light.accent ?? "#0891b2";
@@ -163,12 +167,17 @@ export function AppearanceSection({
               className={`overflow-hidden rounded-lg border text-left ${value.preset === p.id ? "border-accent ring-2 ring-accent/40" : "border-border"}`}
               onClick={() => set({ preset: p.id, accent: null })}
             >
-              <div className="flex h-12">
-                <span className="w-1/3" style={{ background: p.light.sidebar }} />
-                <span className="flex w-1/3 items-end p-1" style={{ background: p.light.bg }}>
-                  <span className="h-2 w-full rounded" style={{ background: p.light.accent }} />
-                </span>
-                <span className="w-1/3" style={{ background: p.dark.bg }} />
+              <div className="flex h-14" aria-hidden>
+                {[p.light, p.dark].map((c, i) => (
+                  <span key={i} className="flex w-1/2" style={{ background: c.bg }}>
+                    <span className="w-1/4" style={{ background: c.sidebar }} />
+                    <span className="flex flex-1 flex-col justify-end gap-1 p-1.5">
+                      <span className="ml-auto h-1.5 w-2/3 rounded-full" style={{ background: c.user }} />
+                      <span className="h-1.5 w-4/5 rounded-full" style={{ background: c.muted, opacity: 0.5 }} />
+                      <span className="h-1.5 w-1/3 rounded-full" style={{ background: c.accent }} />
+                    </span>
+                  </span>
+                ))}
               </div>
               <div className="flex items-center justify-between px-2 py-1 text-sm">
                 {p.label}
@@ -184,9 +193,22 @@ export function AppearanceSection({
             { value: "system", label: "Como el sistema" },
             { value: "light", label: "Claro" },
             { value: "dark", label: "Oscuro" },
+            { value: "schedule", label: "Por horario" },
           ]}
           onChange={(theme) => set({ theme })}
         />
+        {value.theme === "schedule" && (
+          <div className="flex flex-wrap gap-3">
+            <label className="field">
+              <span>Claro desde</span>
+              <input type="time" className="input w-32" aria-label="Claro desde" value={value.theme_light_from} onChange={(e) => e.target.value && set({ theme_light_from: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>Oscuro desde</span>
+              <input type="time" className="input w-32" aria-label="Oscuro desde" value={value.theme_dark_from} onChange={(e) => e.target.value && set({ theme_dark_from: e.target.value })} />
+            </label>
+          </div>
+        )}
         <div className="field">
           <span>Color de acento</span>
           <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Color de acento">
@@ -239,9 +261,49 @@ export function AppearanceSection({
             { value: "plain", label: "Liso" },
             { value: "gradient", label: "Degradado" },
             { value: "dots", label: "Puntos" },
+            { value: "image", label: "Imagen" },
           ]}
-          onChange={(chat_background) => set({ chat_background })}
+          onChange={(chat_background) => (chat_background === "image" && !value.chat_background_image ? background.current?.click() : set({ chat_background }))}
         />
+        <input
+          ref={background}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          aria-label="Imagen de fondo"
+          className="hidden"
+          onChange={async (e) => {
+            const picked = e.target.files?.[0];
+            e.target.value = "";
+            if (!picked) return;
+            try {
+              set({ chat_background_image: await fitImage(picked), chat_background: "image" });
+              setError(null);
+            } catch (err) {
+              setError(String(err instanceof Error ? err.message : err));
+            }
+          }}
+        />
+        {value.chat_background === "image" && value.chat_background_image && (
+          <div className="flex flex-wrap items-end gap-4 rounded-lg border border-border p-3">
+            <img src={value.chat_background_image} alt="Fondo elegido" className="h-16 w-24 rounded-md object-cover" />
+            <label className="field min-w-36 flex-1">
+              <span>Desenfoque: {value.chat_background_blur} px</span>
+              <input type="range" aria-label="Desenfoque del fondo" min={0} max={20} value={value.chat_background_blur} onChange={(e) => set({ chat_background_blur: Number(e.target.value) })} />
+            </label>
+            <label className="field min-w-36 flex-1">
+              <span>Velo (para leer mejor): {value.chat_background_dim}%</span>
+              <input type="range" aria-label="Velo del fondo" min={0} max={85} step={5} value={value.chat_background_dim} onChange={(e) => set({ chat_background_dim: Number(e.target.value) })} />
+            </label>
+            <div className="flex gap-1">
+              <button type="button" className="btn flex items-center gap-1 text-xs" onClick={() => background.current?.click()}>
+                <ImagePlus className="size-4" /> Cambiar
+              </button>
+              <button type="button" className="btn flex items-center gap-1 text-xs" onClick={() => set({ chat_background_image: "", chat_background: "plain" })}>
+                <X className="size-4" /> Quitar
+              </button>
+            </div>
+          </div>
+        )}
         <Choice
           label="Esquinas"
           value={value.corners}
@@ -301,6 +363,41 @@ export function AppearanceSection({
       </section>
 
       <section className="space-y-3">
+        <h2 className="section-title">Barra lateral y movimiento</h2>
+        <Choice
+          label="Ancho de la barra lateral (escritorio)"
+          value={value.sidebar_width}
+          options={[
+            { value: "narrow", label: "Estrecha" },
+            { value: "normal", label: "Normal" },
+            { value: "wide", label: "Ancha" },
+          ]}
+          onChange={(sidebar_width) => set({ sidebar_width })}
+        />
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>
+            Vista previa del último mensaje
+            <span className="block text-xs text-muted">Una segunda línea bajo cada conversación (no en densidad compacta).</span>
+          </span>
+          <input type="checkbox" role="switch" className="switch" aria-label="Vista previa del último mensaje" checked={value.show_previews} onChange={(e) => set({ show_previews: e.target.checked })} />
+        </label>
+        <Choice
+          label="Animaciones"
+          value={value.animations}
+          options={[
+            { value: "full", label: "Completas" },
+            { value: "subtle", label: "Sutiles" },
+            { value: "off", label: "Ninguna" },
+          ]}
+          onChange={(animations) => set({ animations })}
+        />
+        <p className="text-xs text-muted">
+          Con animaciones, {value.assistant_name} respira en reposo, late mientras piensa y destella al terminar. Si tu sistema
+          pide reducir el movimiento, se respeta siempre.
+        </p>
+      </section>
+
+      <section className="space-y-3">
         <h2 className="section-title">Tu asistente</h2>
         <label className="field">
           <span>Nombre (también lo usa para presentarse)</span>
@@ -315,8 +412,8 @@ export function AppearanceSection({
         <div className="field">
           <span>Avatar</span>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="grid size-12 place-items-center rounded-full border border-border">
-              <Avatar size={40} />
+            <span className="grid size-12 place-items-center rounded-[var(--avatar-radius)] border border-border">
+              <Avatar size={40} live />
             </span>
             <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Avatar">
               <button type="button" role="radio" aria-checked={!value.assistant_avatar} className="btn px-2 py-1 text-xs" onClick={() => set({ assistant_avatar: "" })}>
@@ -343,6 +440,16 @@ export function AppearanceSection({
           </div>
           {error && <span className="text-sm text-danger">{error}</span>}
         </div>
+        <Choice
+          label="Forma del avatar"
+          value={value.avatar_shape}
+          options={[
+            { value: "circle", label: "Círculo" },
+            { value: "rounded", label: "Redondeado" },
+            { value: "square", label: "Cuadrado" },
+          ]}
+          onChange={(avatar_shape) => set({ avatar_shape })}
+        />
       </section>
 
       <section className="space-y-3">

@@ -10,6 +10,7 @@ test("iPhone: la barra lateral muestra el titulo de las conversaciones", async (
   await page.goto(open);
   await page.getByRole("button", { name: "Abrir menú" }).click();
   await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill(name);
   await page.getByRole("button", { name: "Enviar" }).click();
@@ -28,4 +29,35 @@ test("iPhone: la barra lateral muestra el titulo de las conversaciones", async (
   await title.click();
   const heading = page.getByRole("heading", { name });
   expect((await heading.boundingBox())?.width ?? 0).toBeGreaterThan(40);
+});
+
+test("iPhone: fijar, vista previa del ultimo mensaje y ajustes en pantallas", async ({ page }) => {
+  const name = `fijar ${Date.now()}`;
+  await page.goto(open);
+  await page.getByRole("button", { name: "Abrir menú" }).click();
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill(name);
+  await page.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.getByTestId("assistant-message").last()).toContainText(`eco: ${name}`);
+
+  await page.getByRole("button", { name: "Abrir menú" }).click();
+  const nav = page.getByRole("navigation", { name: "Conversaciones" });
+  const row = nav.getByTestId("conversation-row").filter({ hasText: name });
+  await expect(row.getByTestId("conversation-preview")).toContainText(`eco: ${name}`);
+
+  await row.getByRole("button", { name: `Más acciones para ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Fijar arriba" }).click();
+  await expect(nav.getByRole("region", { name: "Fijadas" })).toContainText(name);
+
+  // Ajustes en el movil: lista de secciones → pantalla de la seccion → atras.
+  await page.getByRole("button", { name: /^Ajustes/ }).click();
+  await page.getByRole("searchbox", { name: "Buscar en ajustes" }).fill("fondo");
+  await page.getByRole("button", { name: "Apariencia" }).click();
+  await expect(page.getByRole("radiogroup", { name: "Animaciones" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Secciones de ajustes" })).toBeHidden();
+  await page.getByRole("button", { name: "Ajustes", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Secciones de ajustes" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("ajustes-iphone.png") });
 });

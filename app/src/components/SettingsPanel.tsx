@@ -1,9 +1,28 @@
-import { X } from "lucide-react";
+import {
+  Bell,
+  BrainCircuit,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Hammer,
+  KeyRound,
+  Palette,
+  Puzzle,
+  Search,
+  Send,
+  ShieldCheck,
+  SlidersHorizontal,
+  Smartphone,
+  Wrench,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ProviderSettings, Settings, SettingsView } from "../api/types";
 import { iconKey, renderAppIcon, syncAppIcon } from "../lib/app-icon";
 import { applyAppearance, type Appearance } from "../lib/appearance";
+import { normalize as fold } from "../lib/dates";
 import { isDesktop } from "../lib/desktop";
 import { AppearanceSection } from "./AppearanceSection";
 import { DesktopSection, ensureStartsWithSystem } from "./DesktopSection";
@@ -19,21 +38,23 @@ import { ProvidersSection } from "./ProvidersSection";
 import { RemoteSection } from "./RemoteSection";
 import { autoUpdate, setAutoUpdate, setUpdateChannel, updateChannel } from "./UpdateBanner";
 
+type Group = "Personal" | "Asistente" | "Sistema";
 const SECTIONS = [
-  { id: "general", label: "General" },
-  { id: "appearance", label: "Apariencia" },
-  { id: "models", label: "Modelos" },
-  { id: "keys", label: "Claves" },
-  { id: "permissions", label: "Permisos" },
-  { id: "notifications", label: "Notificaciones" },
-  { id: "extensions", label: "Extensiones" },
-  { id: "memory", label: "Memoria" },
-  { id: "forge", label: "Forja" },
-  { id: "proactive", label: "Proactivo y Telegram" },
-  { id: "mobile", label: "Móvil" },
-  { id: "advanced", label: "Avanzado" },
-] as const;
+  { id: "general", label: "General", group: "Personal", icon: SlidersHorizontal, keywords: "instrucciones carpeta trabajo pasos inicio actualizaciones" },
+  { id: "appearance", label: "Apariencia", group: "Personal", icon: Palette, keywords: "tema color acento fuente letra fondo imagen esquinas animaciones avatar nombre icono oscuro claro barra lateral" },
+  { id: "notifications", label: "Notificaciones", group: "Personal", icon: Bell, keywords: "avisos push silencio escritorio movil" },
+  { id: "models", label: "Modelos", group: "Asistente", icon: Cpu, keywords: "proveedor ollama puter modelo por defecto" },
+  { id: "keys", label: "Claves", group: "Asistente", icon: KeyRound, keywords: "api key token secreto" },
+  { id: "memory", label: "Memoria", group: "Asistente", icon: BrainCircuit, keywords: "recuerdos embeddings olvidar" },
+  { id: "permissions", label: "Permisos", group: "Asistente", icon: ShieldCheck, keywords: "reglas permitir denegar preguntar modo seguridad" },
+  { id: "proactive", label: "Proactivo y Telegram", group: "Asistente", icon: Send, keywords: "tareas programadas telegram bot" },
+  { id: "extensions", label: "Extensiones", group: "Sistema", icon: Puzzle, keywords: "mcp plugins skills servidores" },
+  { id: "forge", label: "Forja", group: "Sistema", icon: Hammer, keywords: "herramientas crear aprobar" },
+  { id: "mobile", label: "Móvil", group: "Sistema", icon: Smartphone, keywords: "emparejar qr telefono remoto" },
+  { id: "advanced", label: "Avanzado", group: "Sistema", icon: Wrench, keywords: "importar legado registro diagnostico" },
+] as const satisfies readonly { id: string; label: string; group: Group; icon: LucideIcon; keywords: string }[];
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
+const GROUPS: Group[] = ["Personal", "Asistente", "Sistema"];
 
 export function SettingsPanel({
   api,
@@ -56,6 +77,14 @@ export function SettingsPanel({
   const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<string | null>(null);
   const [section, setSection] = useState<SettingsSectionId>(initialSection);
+  // Movil: primero la lista de secciones; al elegir una, su pantalla con «‹ Ajustes».
+  const [browsing, setBrowsing] = useState(initialSection === "general");
+  const [search, setSearch] = useState("");
+  const visible = useMemo(() => {
+    const q = fold(search.trim());
+    return q ? SECTIONS.filter((s) => fold(`${s.label} ${s.keywords}`).includes(q)) : SECTIONS;
+  }, [search]);
+  const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0];
 
   useEffect(() => {
     // Ignorar respuestas tardias: si llegan despues de que el usuario edite,
@@ -143,30 +172,69 @@ export function SettingsPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center border-b border-border px-5 py-3">
-        <h1 className="font-medium">Ajustes</h1>
+      <header className="flex items-center gap-1 border-b border-border py-2.5 pl-12 pr-3 md:px-5 md:py-3">
+        {!browsing && (
+          <button type="button" className="btn -ml-1 flex items-center gap-0.5 border-0 px-1.5 md:hidden" onClick={() => setBrowsing(true)}>
+            <ChevronLeft className="size-4" /> Ajustes
+          </button>
+        )}
+        <h1 className={`font-medium ${browsing ? "" : "max-md:sr-only"}`}>Ajustes</h1>
+        {!browsing && <span className="font-medium md:hidden">· {current.label}</span>}
         <button type="button" aria-label="Cerrar ajustes" className="btn-icon ml-auto" onClick={onClose}>
           <X className="size-5" />
         </button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Secciones de ajustes" className="shrink-0 overflow-x-auto border-b border-border md:w-52 md:border-b-0 md:border-r">
-          <ul className="flex gap-1 p-2 md:flex-col">
-            {SECTIONS.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  aria-current={section === s.id ? "page" : undefined}
-                  className={`w-full whitespace-nowrap rounded-md px-3 py-1.5 text-left text-sm hover:bg-hover ${section === s.id ? "bg-hover font-medium" : "text-muted"}`}
-                  onClick={() => setSection(s.id)}
-                >
-                  {s.label}
-                </button>
-              </li>
-            ))}
-          </ul>
+        <nav
+          aria-label="Secciones de ajustes"
+          className={`min-h-0 shrink-0 overflow-y-auto border-border md:flex md:w-56 md:flex-col md:border-r ${browsing ? "flex flex-1 flex-col md:flex-none" : "hidden"}`}
+        >
+          <div className="p-2">
+            <label className="flex items-center gap-2 rounded-md border border-border bg-panel px-2.5 py-1.5 text-sm focus-within:border-accent">
+              <Search className="size-4 shrink-0 text-muted" />
+              <input
+                type="search"
+                aria-label="Buscar en ajustes"
+                placeholder="Buscar ajuste…"
+                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+          </div>
+          {GROUPS.map((group) => {
+            const items = visible.filter((s) => s.group === group);
+            if (!items.length) return null;
+            return (
+              <div key={group} className="px-2 pb-2">
+                <h2 className="px-3 pb-1 pt-2 text-xs font-medium text-muted">{group}</h2>
+                <ul className="space-y-0.5">
+                  {items.map((s) => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        aria-current={section === s.id ? "page" : undefined}
+                        className={`flex w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-sm hover:bg-hover pointer-coarse:py-3 ${
+                          section === s.id ? "md:bg-hover md:font-medium" : "md:text-muted"
+                        }`}
+                        onClick={() => {
+                          setSection(s.id);
+                          setBrowsing(false);
+                        }}
+                      >
+                        <s.icon aria-hidden className="size-4 shrink-0 text-accent" />
+                        {s.label}
+                        <ChevronRight aria-hidden className="ml-auto size-4 text-muted md:hidden" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          {visible.length === 0 && <p className="px-5 py-4 text-sm text-muted">Ningún ajuste coincide.</p>}
         </nav>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className={`min-h-0 flex-1 overflow-y-auto ${browsing ? "max-md:hidden" : ""}`}>
           <div className="mx-auto max-w-2xl space-y-8 px-5 py-6">
             {section === "general" && (
               <>
@@ -300,7 +368,7 @@ export function SettingsPanel({
           </div>
         </div>
       </div>
-      <footer className="flex items-center gap-3 border-t border-border px-5 py-3">
+      <footer className={`flex items-center gap-3 border-t border-border px-5 py-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] md:pb-3 ${browsing ? "max-md:hidden" : ""}`}>
         <button type="button" className="btn-primary" onClick={() => void save()}>
           Guardar
         </button>

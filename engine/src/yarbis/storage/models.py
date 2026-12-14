@@ -134,6 +134,8 @@ class ProjectRow(Base):
     name: Mapped[str] = mapped_column(String(200))
     instructions: Mapped[str] = mapped_column(Text, default="")
     workspace: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    color: Mapped[str] = mapped_column(String(7), default="", server_default="")
+    emoji: Mapped[str] = mapped_column(String(16), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 

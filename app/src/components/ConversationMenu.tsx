@@ -1,8 +1,9 @@
-import { Archive, ArchiveRestore, Folder, FolderMinus, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Folder, FolderMinus, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ConversationInfo, ProjectInfo } from "../api/types";
+import { ProjectMark } from "./ProjectMark";
 
-/** Menu «⋯» de una conversacion: renombrar, mover a un proyecto, archivar y borrar. */
+/** Menu «⋯» de una conversacion: fijar, renombrar, mover a un proyecto, archivar y borrar. */
 export function ConversationMenu({
   conversation,
   projects,
@@ -10,6 +11,9 @@ export function ConversationMenu({
   onMove,
   onArchive,
   onDelete,
+  onPin,
+  openSignal = 0,
+  className = "",
 }: {
   conversation: ConversationInfo;
   projects: ProjectInfo[];
@@ -17,6 +21,10 @@ export function ConversationMenu({
   onMove: (projectId: string | null) => void;
   onArchive: (archived: boolean) => void;
   onDelete: () => void;
+  onPin?: (pinned: boolean) => void;
+  /** Al cambiar, abre el menu (pulsacion larga sobre la fila en el movil). */
+  openSignal?: number;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -24,13 +32,23 @@ export function ConversationMenu({
   const box = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const current = (conversation.settings as { project_id?: string | null }).project_id ?? null;
+  const pinned = Boolean((conversation.settings as { pinned?: boolean }).pinned);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!openSignal) return;
+    const rect = trigger.current?.getBoundingClientRect();
+    setUp(Boolean(rect && rect.bottom > window.innerHeight - 300));
+    setMoving(false);
+    setOpen(true);
+  }, [openSignal]);
 
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
-    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    const close = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
   }, [open, moving]);
 
   const pick = (action: () => void) => {
@@ -39,17 +57,18 @@ export function ConversationMenu({
     action();
   };
 
-  const item = "flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-hover focus:bg-hover focus:outline-none";
+  const item = "flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-hover focus:bg-hover focus:outline-none pointer-coarse:py-3";
 
   return (
-    <div className="relative" ref={box}>
+    <div className={`relative ${className}`} ref={box}>
       <button
+        ref={trigger}
         type="button"
         aria-label={`Más acciones para ${conversation.title}`}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Más acciones"
-        className={`reveal mr-1 grid size-7 place-items-center rounded text-muted hover:bg-hover hover:text-fg ${open ? "!opacity-100" : ""}`}
+        className={`reveal mr-1 grid size-7 place-items-center rounded text-muted hover:bg-hover hover:text-fg pointer-coarse:size-9 ${open ? "!opacity-100" : ""}`}
         onClick={(e) => {
           setUp(e.currentTarget.getBoundingClientRect().bottom > window.innerHeight - 260);
           setMoving(false);
@@ -90,13 +109,19 @@ export function ConversationMenu({
                 .filter((p) => p.id !== current)
                 .map((p) => (
                   <button key={p.id} type="button" role="menuitem" className={item} onClick={() => pick(() => onMove(p.id))}>
-                    <Folder className="size-4 text-accent" /> <span className="truncate">{p.name}</span>
+                    <ProjectMark project={p} /> <span className="min-w-0 flex-1 break-words">{p.name}</span>
                   </button>
                 ))}
               {projects.length === 0 && <p className="px-3 py-2 text-xs text-muted">Aún no hay proyectos.</p>}
             </>
           ) : (
             <>
+              {onPin && (
+                <button type="button" role="menuitem" className={item} onClick={() => pick(() => onPin(!pinned))}>
+                  {pinned ? <PinOff className="size-4 text-muted" /> : <Pin className="size-4 text-muted" />}
+                  {pinned ? "Desfijar" : "Fijar arriba"}
+                </button>
+              )}
               <button type="button" role="menuitem" className={item} onClick={() => pick(onRename)}>
                 <Pencil className="size-4 text-muted" /> Renombrar
                 <kbd className="ml-auto text-[10px] text-muted">F2</kbd>

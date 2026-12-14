@@ -1,5 +1,8 @@
 import { FileText, Loader2, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ProjectMark } from "./ProjectMark";
+
+const PROJECT_COLORS = ["", "#e0533d", "#d97706", "#ca8a04", "#2f7d4f", "#0e7490", "#2563eb", "#7c4dcc", "#db2777", "#6b7280"];
 import type { ApiClient } from "../api/client";
 import type { ProjectInfo } from "../api/types";
 
@@ -24,7 +27,7 @@ export function ProjectPanel({
   onDeleted: () => void;
 }) {
   const [project, setProject] = useState<ProjectInfo | null>(null);
-  const [draft, setDraft] = useState({ name: "", instructions: "", workspace: "" });
+  const [draft, setDraft] = useState({ name: "", instructions: "", workspace: "", color: "", emoji: "" });
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -34,7 +37,7 @@ export function ProjectPanel({
       .getProject(projectId)
       .then((p) => {
         setProject(p);
-        setDraft({ name: p.name, instructions: p.instructions, workspace: p.workspace ?? "" });
+        setDraft({ name: p.name, instructions: p.instructions, workspace: p.workspace ?? "", color: p.color, emoji: p.emoji });
       })
       .catch((e: unknown) => setStatus(String(e)));
   }, [api, projectId]);
@@ -88,6 +91,35 @@ export function ProjectPanel({
             <span>Nombre</span>
             <input className="input" aria-label="Nombre del proyecto" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
+          <fieldset className="field">
+            <legend className="mb-1">Marca en la barra lateral</legend>
+            <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Color del proyecto">
+              {PROJECT_COLORS.map((color) => (
+                <button
+                  key={color || "acento"}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.color === color}
+                  aria-label={color ? `Color ${color}` : "Color del acento"}
+                  className={`grid size-8 place-items-center rounded-full border-2 ${draft.color === color ? "border-fg" : "border-transparent"}`}
+                  onClick={() => setDraft({ ...draft, color })}
+                >
+                  <span className="size-5 rounded-full" style={{ background: color || "var(--color-accent)" }} />
+                </button>
+              ))}
+              <input
+                className="input ml-2 w-20 text-center text-lg"
+                aria-label="Emoji del proyecto"
+                placeholder="😀"
+                maxLength={8}
+                value={draft.emoji}
+                onChange={(e) => setDraft({ ...draft, emoji: e.target.value.trim() })}
+              />
+              <span className="ml-1 flex items-center gap-1 text-sm text-muted">
+                Vista: <ProjectMark project={draft} /> {draft.name}
+              </span>
+            </div>
+          </fieldset>
           <label className="field">
             <span>Instrucciones (se añaden al prompt de cada conversación del proyecto)</span>
             <textarea

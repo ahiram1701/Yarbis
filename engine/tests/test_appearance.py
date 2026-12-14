@@ -49,6 +49,11 @@ def test_accepts_emoji_and_small_images():
         {"assistant_avatar": "esto no es un emoji ni una imagen"},
         {"font_scale": 3},
         {"assistant_name": ""},
+        {"chat_background_image": "data:image/svg+xml;base64,AAAA"},
+        {"chat_background_image": "data:image/webp;base64," + "A" * 800_000},
+        {"chat_background_dim": 95},
+        {"theme_dark_from": "25:00"},
+        {"preset": "inventado"},
     ],
 )
 def test_rejects_invalid(fields):
@@ -121,3 +126,22 @@ async def test_app_icon_rejects_invalid(icon_client, data, message):
         "/api/appearance/icon", files={"file": ("x.png", data, "image/png")}, headers=AUTH
     )
     assert response.status_code == 422 and message in response.json()["detail"]
+
+
+def test_new_looks_and_background():
+    look = AppearanceSettings(
+        preset="oled",
+        theme="schedule",
+        theme_dark_from="21:30",
+        chat_background="image",
+        chat_background_image="data:image/webp;base64," + "A" * 4000,
+        animations="subtle",
+    )
+    assert (look.preset, look.theme, look.chat_background, look.animations) == (
+        "oled",
+        "schedule",
+        "image",
+        "subtle",
+    )
+    # Sin imagen, el fondo "image" vuelve a liso en vez de quedar vacio.
+    assert AppearanceSettings(chat_background="image").chat_background == "plain"

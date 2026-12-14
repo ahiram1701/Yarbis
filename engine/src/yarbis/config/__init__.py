@@ -149,6 +149,9 @@ class RemoteSettings(BaseModel):
 
 HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
 MAX_AVATAR_CHARS = 140_000  # ~100 KB de imagen en base64
+MAX_BACKGROUND_CHARS = 700_000  # ~500 KB: la app la reduce a 1600 px WebP antes de guardarla
+HOUR_MINUTE = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+_IMAGE_DATA_URL = r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+"
 
 
 # Apariencia por defecto de Yarbis <= 2.3 (preset "yarbis", terracota). Sirve para pasar a
@@ -171,8 +174,23 @@ class AppearanceSettings(BaseModel):
     defaults_version: int = Field(
         default=APPEARANCE_DEFAULTS_VERSION, description="Version de los valores por defecto (migraciones)"
     )
-    theme: Literal["system", "light", "dark"] = "system"
-    preset: Literal["oceano", "yarbis", "medianoche", "bosque", "lavanda", "alto-contraste"] = "oceano"
+    theme: Literal["system", "light", "dark", "schedule"] = Field(
+        default="system", description="schedule = claro de dia y oscuro de noche segun las horas de abajo"
+    )
+    theme_light_from: str = Field(default="07:00", pattern=HOUR_MINUTE)
+    theme_dark_from: str = Field(default="20:00", pattern=HOUR_MINUTE)
+    preset: Literal[
+        "oceano",
+        "yarbis",
+        "medianoche",
+        "bosque",
+        "lavanda",
+        "alto-contraste",
+        "oled",
+        "sepia",
+        "nord",
+        "rosa",
+    ] = "oceano"
     accent: str | None = Field(default=None, pattern=HEX_COLOR, description="Color de acento (#rrggbb)")
     font: Literal["system", "serif", "mono", "rounded"] = "system"
     font_scale: float = Field(default=1.0, ge=0.85, le=1.3)
@@ -182,7 +200,19 @@ class AppearanceSettings(BaseModel):
     message_style: Literal["bubbles", "document"] = Field(
         default="bubbles", description="Mensajes en burbujas o como un documento"
     )
-    chat_background: Literal["plain", "gradient", "dots"] = "plain"
+    chat_background: Literal["plain", "gradient", "dots", "image"] = "plain"
+    chat_background_image: str = Field(
+        default="", max_length=MAX_BACKGROUND_CHARS, description="Imagen de fondo del chat (data:image/...)"
+    )
+    chat_background_blur: int = Field(default=0, ge=0, le=20, description="Desenfoque del fondo en px")
+    chat_background_dim: int = Field(default=55, ge=0, le=85, description="Velo sobre el fondo en %")
+    sidebar_width: Literal["narrow", "normal", "wide"] = "normal"
+    show_previews: bool = Field(default=True, description="Segunda linea con el ultimo mensaje en la lista")
+    avatar_shape: Literal["circle", "rounded", "square"] = "circle"
+    animations: Literal["full", "subtle", "off"] = Field(
+        default="full",
+        description="Orbe que respira y piensa, entradas suaves... (respeta reducir movimiento)",
+    )
     assistant_name: str = Field(default="Yarbis", min_length=1, max_length=40)
     app_icon: Literal["orb", "accent", "dark", "light", "avatar", "custom"] = Field(
         default="orb", description="Icono de la app (el PNG lo dibuja la interfaz y se guarda aparte)"
@@ -210,10 +240,15 @@ class AppearanceSettings(BaseModel):
     def _check_avatar(self) -> AppearanceSettings:
         avatar = self.assistant_avatar
         if avatar.startswith("data:"):
-            if not re.fullmatch(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+", avatar):
+            if not re.fullmatch(_IMAGE_DATA_URL, avatar):
                 raise ValueError("El avatar debe ser una imagen PNG, JPEG o WebP")
         elif len(avatar) > 16:
             raise ValueError("El avatar debe ser un emoji o una imagen")
+        background = self.chat_background_image
+        if background and not re.fullmatch(_IMAGE_DATA_URL, background):
+            raise ValueError("El fondo debe ser una imagen PNG, JPEG o WebP")
+        if self.chat_background == "image" and not background:
+            self.chat_background = "plain"
         self.assistant_name = self.assistant_name.strip() or "Yarbis"
         return self
 
