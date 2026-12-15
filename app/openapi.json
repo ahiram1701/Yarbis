@@ -2539,7 +2539,8 @@
               "oled",
               "sepia",
               "nord",
-              "rosa"
+              "rosa",
+              "holo"
             ],
             "title": "Preset",
             "default": "oceano"
@@ -2684,6 +2685,18 @@
             "title": "Animations",
             "description": "Orbe que respira y piensa, entradas suaves... (respeta reducir movimiento)",
             "default": "full"
+          },
+          "boot_animation": {
+            "type": "boolean",
+            "title": "Boot Animation",
+            "description": "Secuencia de arranque al abrir la app (tema Holograma)",
+            "default": true
+          },
+          "ui_sounds": {
+            "type": "boolean",
+            "title": "Ui Sounds",
+            "description": "Sonidos suaves al enviar y al recibir",
+            "default": false
           },
           "assistant_name": {
             "type": "string",
