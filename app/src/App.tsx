@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient } from "./api/client";
 import { forgetConnection, isPaired, NotPairedError, resolveConnection, type EngineConnection } from "./api/connection";
 import type { ConversationInfo, Mode, ProjectInfo } from "./api/types";
+import { BootSequence } from "./components/BootSequence";
 import { ChatView } from "./components/ChatView";
+import { HoloBackdrop } from "./components/HoloBackdrop";
 import { PairScreen } from "./components/PairScreen";
 import { ProjectPanel } from "./components/ProjectPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
@@ -15,6 +17,7 @@ import { applyAppearance } from "./lib/appearance";
 import { onTrayNewConversation } from "./lib/desktop";
 import { startDesktopNotifications } from "./lib/desktop-notify";
 import { startPresence, type PresenceHandle } from "./lib/presence";
+import { play, unlockAudioOnGesture } from "./lib/sounds";
 import { toast } from "./lib/toast";
 
 export function App({ connection }: { connection?: EngineConnection }) {
@@ -175,6 +178,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       if (id && event.type === "run.started") setRunning((set) => with_(set, id, true));
       if (id && event.type === "run.finished") {
         setRunning((set) => with_(set, id, false));
+        play("done");
         if (id !== selectedRef.current || document.visibilityState !== "visible") setUnread((set) => with_(set, id, true));
       }
       if (event.type === "conversation.deleted" && event.conversation_id === selectedRef.current) {
@@ -320,9 +324,12 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     setSelected(id);
   };
   useEffect(() => startDesktopNotifications(api, (id) => openFromNotification.current(id)), [api]);
+  useEffect(() => unlockAudioOnGesture(), []);
 
   return (
     <div className="flex h-full">
+      <HoloBackdrop />
+      <BootSequence />
       <button
         type="button"
         aria-label="Abrir menú"
@@ -339,7 +346,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         onClick={() => setMenu(false)}
       />
       <div
-        className={`fixed inset-y-0 left-0 z-40 pt-safe pb-safe bg-sidebar transition-[translate,visibility] duration-200 ease-out md:visible md:static md:z-auto md:translate-none md:bg-transparent md:p-0 md:transition-none ${
+        className={`holo-layer fixed inset-y-0 left-0 z-40 pt-safe pb-safe bg-sidebar transition-[translate,visibility] duration-200 ease-out md:visible md:static md:z-auto md:translate-none md:bg-transparent md:p-0 md:transition-none ${
           menu ? "visible translate-x-0 shadow-2xl" : "invisible -translate-x-full"
         }`}
         // Movil: deslizar hacia la izquierda cierra el cajon; Esc tambien.
@@ -413,7 +420,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         }}
       />
       </div>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="holo-layer flex min-w-0 flex-1 flex-col">
         <UpdateBanner api={api} />
         <div className="min-h-0 flex-1">
         {showSettings ? (

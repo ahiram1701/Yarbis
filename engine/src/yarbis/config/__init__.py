@@ -190,6 +190,7 @@ class AppearanceSettings(BaseModel):
         "sepia",
         "nord",
         "rosa",
+        "holo",
     ] = "oceano"
     accent: str | None = Field(default=None, pattern=HEX_COLOR, description="Color de acento (#rrggbb)")
     font: Literal["system", "serif", "mono", "rounded"] = "system"
@@ -213,6 +214,10 @@ class AppearanceSettings(BaseModel):
         default="full",
         description="Orbe que respira y piensa, entradas suaves... (respeta reducir movimiento)",
     )
+    boot_animation: bool = Field(
+        default=True, description="Secuencia de arranque al abrir la app (tema Holograma)"
+    )
+    ui_sounds: bool = Field(default=False, description="Sonidos suaves al enviar y al recibir")
     assistant_name: str = Field(default="Yarbis", min_length=1, max_length=40)
     app_icon: Literal["orb", "accent", "dark", "light", "avatar", "custom"] = Field(
         default="orb", description="Icono de la app (el PNG lo dibuja la interfaz y se guarda aparte)"

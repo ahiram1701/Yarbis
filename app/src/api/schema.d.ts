@@ -1083,7 +1083,7 @@ export interface components {
              * @default oceano
              * @enum {string}
              */
-            preset: "oceano" | "yarbis" | "medianoche" | "bosque" | "lavanda" | "alto-contraste" | "oled" | "sepia" | "nord" | "rosa";
+            preset: "oceano" | "yarbis" | "medianoche" | "bosque" | "lavanda" | "alto-contraste" | "oled" | "sepia" | "nord" | "rosa" | "holo";
             /**
              * Accent
              * @description Color de acento (#rrggbb)
@@ -1174,6 +1174,18 @@ export interface components {
              * @enum {string}
              */
             animations: "full" | "subtle" | "off";
+            /**
+             * Boot Animation
+             * @description Secuencia de arranque al abrir la app (tema Holograma)
+             * @default true
+             */
+            boot_animation: boolean;
+            /**
+             * Ui Sounds
+             * @description Sonidos suaves al enviar y al recibir
+             * @default false
+             */
+            ui_sounds: boolean;
             /**
              * Assistant Name
              * @default Yarbis

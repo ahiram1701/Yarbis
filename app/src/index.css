@@ -401,3 +401,361 @@ button {
 :root:not([data-animations="off"]) .send-btn:not(:disabled):active {
   transform: scale(0.88) translateY(-1px);
 }
+
+/* ───────────── Tema Holograma (HUD futurista) ─────────────
+   Se activa con el preset "holo" (appearance.ts pone data-fx="holo" en <html>).
+   Paneles de cristal, brillo cian, esquinas HUD, rejilla y lineas de escaneo.
+   El fondo de particulas lo dibuja HoloBackdrop.tsx. */
+:root[data-fx="holo"] {
+  --holo-glow: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  --holo-line: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  --holo-glass: color-mix(in srgb, var(--color-panel) 62%, transparent);
+}
+:root[data-fx="holo"] body {
+  background:
+    radial-gradient(90% 60% at 50% -10%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 70%),
+    var(--color-bg);
+  letter-spacing: 0.01em;
+}
+/* Barra lateral y cajon: cristal translucido sobre el fondo animado. */
+:root[data-fx="holo"] aside,
+:root[data-fx="holo"] aside h2.sticky {
+  background: color-mix(in srgb, var(--color-sidebar) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+:root[data-fx="holo"] aside {
+  border-color: var(--holo-line);
+  box-shadow: inset -1px 0 0 var(--holo-line), 8px 0 30px -20px var(--holo-glow);
+}
+/* Paneles: cristal con borde que brilla y esquinas recortadas tipo HUD. */
+:root[data-fx="holo"] .bg-panel,
+:root[data-fx="holo"] .bg-user {
+  background-color: var(--holo-glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-color: var(--holo-line);
+  box-shadow: 0 0 0 1px var(--holo-line), 0 0 18px -6px var(--holo-glow), inset 0 0 24px -14px var(--holo-glow);
+}
+:root[data-fx="holo"] .bg-user {
+  background-color: color-mix(in srgb, var(--color-user) 70%, transparent);
+  border-radius: 0.9rem 0.9rem 0.25rem 0.9rem;
+}
+:root[data-fx="holo"] .holo-corners {
+  position: relative;
+}
+:root[data-fx="holo"] .holo-corners::before,
+:root[data-fx="holo"] .holo-corners::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  border: 2px solid var(--color-accent);
+  filter: drop-shadow(0 0 4px var(--holo-glow));
+}
+:root[data-fx="holo"] .holo-corners::before {
+  top: -3px;
+  left: -3px;
+  border-right: 0;
+  border-bottom: 0;
+}
+:root[data-fx="holo"] .holo-corners::after {
+  right: -3px;
+  bottom: -3px;
+  border-left: 0;
+  border-top: 0;
+}
+/* Texto y acentos con resplandor leve. */
+:root[data-fx="holo"] h1,
+:root[data-fx="holo"] .text-accent {
+  text-shadow: 0 0 10px var(--holo-glow);
+}
+:root[data-fx="holo"] .bg-accent {
+  box-shadow: 0 0 14px -2px var(--holo-glow);
+}
+:root[data-fx="holo"] .prose-yarbis pre {
+  border: 1px solid var(--holo-line);
+  box-shadow: inset 0 0 30px -18px var(--holo-glow);
+}
+:root[data-fx="holo"] header.border-b {
+  border-color: var(--holo-line);
+}
+:root[data-fx="holo"] ::selection {
+  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+/* Fondo: rejilla en perspectiva que avanza y lineas de escaneo (HoloBackdrop). */
+.holo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.holo-backdrop canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.holo-grid {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  bottom: -10%;
+  height: 55%;
+  transform-origin: 50% 100%;
+  transform: perspective(420px) rotateX(62deg);
+  background-image:
+    linear-gradient(var(--holo-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--holo-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: linear-gradient(to top, black 10%, transparent 85%);
+  mask-image: linear-gradient(to top, black 10%, transparent 85%);
+  opacity: 0.55;
+}
+.holo-scan {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in srgb, var(--color-accent) 5%, transparent) 2px 3px);
+  opacity: 0.6;
+}
+.holo-scan::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18%;
+  top: -20%;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--color-accent) 9%, transparent), transparent);
+}
+:root[data-theme="light"] .holo-scan {
+  opacity: 0.25;
+}
+:root:not([data-animations="off"]) .holo-grid {
+  animation: holo-grid 3.5s linear infinite;
+}
+:root:not([data-animations="off"]) .holo-scan::after {
+  animation: holo-sweep 7s linear infinite;
+}
+:root[data-animations="subtle"] .holo-grid {
+  animation-duration: 12s;
+}
+:root[data-animations="subtle"] .holo-scan::after {
+  animation: none;
+}
+@keyframes holo-grid {
+  to {
+    background-position: 0 48px;
+  }
+}
+@keyframes holo-sweep {
+  to {
+    top: 110%;
+  }
+}
+/* El contenido va por encima del fondo animado. El cajon movil ya es fixed (z-40):
+   solo en escritorio, donde es estatico, se le da posicion. */
+:root[data-fx="holo"] main.holo-layer {
+  position: relative;
+  z-index: 1;
+}
+@media (min-width: 48rem) {
+  :root[data-fx="holo"] div.holo-layer {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* Orbe HUD: anillos alrededor del avatar. */
+.hud-rings {
+  position: absolute;
+  inset: -34%;
+  width: 168%;
+  height: 168%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--color-accent);
+  filter: drop-shadow(0 0 3px var(--holo-glow));
+}
+.hud-ring {
+  transform-origin: 0 0;
+}
+.hud-ring circle {
+  stroke-width: 1.6;
+  opacity: 0.85;
+}
+.hud-ring-b circle {
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.hud-ring-c line {
+  stroke-width: 0.8;
+  opacity: 0.5;
+}
+.hud-load {
+  stroke-width: 2.4;
+  opacity: 0;
+  transform-origin: 0 0;
+}
+.hud-flash {
+  fill: var(--color-accent);
+  stroke: none;
+  opacity: 0;
+  transform-origin: 0 0;
+}
+.hud-orb > .orb {
+  position: relative;
+  box-shadow: 0 0 16px -2px var(--holo-glow);
+}
+:root:not([data-animations="off"]) .hud-ring-a {
+  animation: hud-spin 14s linear infinite;
+}
+:root:not([data-animations="off"]) .hud-ring-b {
+  animation: hud-spin 22s linear infinite reverse;
+}
+:root:not([data-animations="off"]) .hud-ring-c {
+  animation: hud-spin 60s linear infinite;
+}
+:root:not([data-animations="off"]) .hud-orb[data-state="thinking"] .hud-ring-a {
+  animation-duration: 2.2s;
+}
+:root:not([data-animations="off"]) .hud-orb[data-state="thinking"] .hud-ring-b {
+  animation-duration: 3.4s;
+}
+:root:not([data-animations="off"]) .hud-orb[data-state="thinking"] .hud-load {
+  opacity: 1;
+  animation: hud-spin 0.9s linear infinite;
+}
+:root:not([data-animations="off"]) .hud-orb[data-state="done"] .hud-flash {
+  animation: hud-flash 0.8s ease-out 1;
+}
+:root[data-animations="subtle"] .hud-ring-a,
+:root[data-animations="subtle"] .hud-ring-b,
+:root[data-animations="subtle"] .hud-ring-c {
+  animation-duration: 90s;
+}
+@keyframes hud-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes hud-flash {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* Arranque cinematico (BootSequence.tsx). */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(60% 50% at 50% 45%, color-mix(in srgb, var(--color-accent) 14%, var(--color-bg)), var(--color-bg) 70%);
+  color: var(--color-accent);
+  animation: boot-out 0.45s ease-in forwards;
+  animation-delay: var(--boot-out, 1.6s);
+}
+.boot-core {
+  position: relative;
+  width: 140px;
+  height: 140px;
+}
+.boot-core svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  filter: drop-shadow(0 0 6px var(--holo-glow));
+}
+.boot-core circle {
+  transform-origin: 0 0;
+  stroke-dashoffset: 100;
+  animation:
+    boot-draw 0.9s ease-out forwards,
+    hud-spin 3s linear infinite;
+}
+.boot-core circle:nth-child(2) {
+  animation-delay: 0.15s, 0s;
+  animation-direction: normal, reverse;
+}
+.boot-core circle:nth-child(3) {
+  animation-delay: 0.3s, 0s;
+}
+.boot-core .boot-dot {
+  stroke: none;
+  fill: currentColor;
+  stroke-dashoffset: 0;
+  animation: boot-pulse 0.8s ease-in-out infinite alternate;
+}
+.boot-lines {
+  margin-top: 22px;
+  min-height: 4.5em;
+  font-family: "Cascadia Code", "SF Mono", Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: center;
+  text-shadow: 0 0 8px var(--holo-glow);
+}
+.boot-lines p {
+  margin: 0.25em 0;
+  opacity: 0;
+  animation: boot-line 0.25s ease-out forwards;
+}
+@keyframes boot-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes boot-pulse {
+  from {
+    opacity: 0.5;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes boot-line {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes boot-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Miniatura del tema Holograma en Ajustes: una linea de escaneo que baja. */
+.holo-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 40%, rgb(62 230 255 / 0.45) 50%, transparent 60%);
+  background-size: 100% 200%;
+}
+:root:not([data-animations="off"]) .holo-thumb::after {
+  animation: holo-thumb 2.4s linear infinite;
+}
+@keyframes holo-thumb {
+  from {
+    background-position: 0 100%;
+  }
+  to {
+    background-position: 0 -100%;
+  }
+}

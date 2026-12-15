@@ -7,7 +7,7 @@
  */
 
 export type Theme = "system" | "light" | "dark" | "schedule";
-export type PresetId = "oceano" | "yarbis" | "medianoche" | "bosque" | "lavanda" | "alto-contraste" | "oled" | "sepia" | "nord" | "rosa";
+export type PresetId = "oceano" | "yarbis" | "medianoche" | "bosque" | "lavanda" | "alto-contraste" | "oled" | "sepia" | "nord" | "rosa" | "holo";
 
 export interface Appearance {
   defaults_version?: number;
@@ -31,6 +31,10 @@ export interface Appearance {
   show_previews: boolean;
   avatar_shape: "circle" | "rounded" | "square";
   animations: "full" | "subtle" | "off";
+  /** Secuencia de arranque al abrir (solo con el tema Holograma). */
+  boot_animation: boolean;
+  /** Sonidos suaves de interfaz (Web Audio, sin archivos). */
+  ui_sounds: boolean;
   assistant_name: string;
   assistant_avatar: string;
   app_icon: "orb" | "accent" | "dark" | "light" | "avatar" | "custom";
@@ -57,6 +61,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   show_previews: true,
   avatar_shape: "circle",
   animations: "full",
+  boot_animation: true,
+  ui_sounds: false,
   assistant_name: "Yarbis",
   assistant_avatar: "",
   app_icon: "orb",
@@ -133,7 +139,20 @@ export const PRESETS: Preset[] = [
     light: { bg: "#fdf4f7", sidebar: "#f8e8ee", panel: "#ffffff", hover: "#f2d9e3", border: "#eccbd8", code: "#faedf2", user: "#f5dde7", fg: "#2d1621", muted: "#7f5a69", accent: "#d6336c" },
     dark: { bg: "#1d1217", sidebar: "#170e12", panel: "#26171e", hover: "#33202a", border: "#3e2733", code: "#211419", user: "#3a2330", fg: "#f6e5ec", muted: "#c19dac", accent: "#f06595" },
   },
+  {
+    // HUD holografico: cian sobre azul noche, paneles de cristal, rejilla y particulas
+    // (efectos en index.css con [data-fx="holo"] y HoloBackdrop.tsx).
+    id: "holo",
+    label: "Holograma",
+    light: { bg: "#e8f7fb", sidebar: "#d9f1f8", panel: "#f5fdff", hover: "#c6e9f3", border: "#9cd5e5", code: "#ddf3f9", user: "#cbecf6", fg: "#03212c", muted: "#3b6d7e", accent: "#00809b" },
+    dark: { bg: "#020a12", sidebar: "#03101b", panel: "#061826", hover: "#0b2638", border: "#134560", code: "#04111c", user: "#0a2b40", fg: "#d6f7ff", muted: "#72b9cd", accent: "#3ee6ff" },
+  },
 ];
+
+/** El tema Holograma activa los efectos HUD (fondo animado, orbe con anillos, arranque). */
+export function isHolo(value: Pick<Appearance, "preset">): boolean {
+  return value.preset === "holo";
+}
 
 export const ACCENT_SWATCHES = ["#22a3c4", "#c96442", "#e0533d", "#d97706", "#2f7d4f", "#0e7490", "#2563eb", "#4f5bd5", "#7c4dcc", "#db2777"];
 
@@ -255,6 +274,8 @@ function paint() {
   root.dataset.chatBg = image ? "image" : current.chat_background === "image" ? "plain" : current.chat_background;
   root.style.setProperty("--chat-bg-image", image ? `url("${current.chat_background_image}")` : "none");
   root.dataset.animations = current.animations;
+  if (isHolo(current)) root.dataset.fx = "holo";
+  else delete root.dataset.fx;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cssVariables(current, dark)["--color-accent"] ?? "#22a3c4");
 }
 

@@ -8,6 +8,7 @@ import { useChat } from "../hooks/useChat";
 import { ArtifactPanel } from "./ArtifactPanel";
 import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
+import { play } from "../lib/sounds";
 import { Avatar } from "./Avatar";
 import { ModelPicker } from "./ModelPicker";
 import { PermissionCard } from "./PermissionCard";
@@ -112,6 +113,7 @@ export function ChatView({
     const attachments = pending;
     setPending([]);
     stick.current = true;
+    play("send");
     void chat.send(text, attachments);
   };
 
@@ -273,7 +275,7 @@ export function ChatView({
             {uploading > 0 && <Loader2 className="size-4 animate-spin text-muted" aria-label="Subiendo" />}
           </div>
         )}
-        <div className="chat-column flex items-end gap-2 rounded-2xl border border-border bg-panel p-2">
+        <div className="holo-corners chat-column flex items-end gap-2 rounded-2xl border border-border bg-panel p-2">
           <input
             ref={fileInput}
             type="file"

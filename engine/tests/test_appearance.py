@@ -145,3 +145,11 @@ def test_new_looks_and_background():
     )
     # Sin imagen, el fondo "image" vuelve a liso en vez de quedar vacio.
     assert AppearanceSettings(chat_background="image").chat_background == "plain"
+
+
+def test_holo_look_with_boot_and_sounds():
+    look = AppearanceSettings(preset="holo", ui_sounds=True)
+    assert (look.preset, look.boot_animation, look.ui_sounds) == ("holo", True, True)
+    # Por defecto: arranque activado (solo se ve con Holograma), sonidos apagados.
+    defaults = AppearanceSettings()
+    assert defaults.boot_animation and not defaults.ui_sounds

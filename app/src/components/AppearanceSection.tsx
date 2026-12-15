@@ -6,6 +6,7 @@ import type { ChatItem } from "../lib/chat-state";
 import { MessageView } from "./MessageView";
 import { APP_ICON_CHOICES, ICON_PX, orbPreview, renderAppIcon } from "../lib/app-icon";
 import { fitImage, shrinkImage } from "../lib/images";
+import { play } from "../lib/sounds";
 import { Avatar } from "./Avatar";
 
 type AppearanceValue = Settings["appearance"];
@@ -167,7 +168,7 @@ export function AppearanceSection({
               className={`overflow-hidden rounded-lg border text-left ${value.preset === p.id ? "border-accent ring-2 ring-accent/40" : "border-border"}`}
               onClick={() => set({ preset: p.id, accent: null })}
             >
-              <div className="flex h-14" aria-hidden>
+              <div className={`relative flex h-14 ${p.id === "holo" ? "holo-thumb" : ""}`} aria-hidden>
                 {[p.light, p.dark].map((c, i) => (
                   <span key={i} className="flex w-1/2" style={{ background: c.bg }}>
                     <span className="w-1/4" style={{ background: c.sidebar }} />
@@ -186,6 +187,33 @@ export function AppearanceSection({
             </button>
           ))}
         </div>
+        {value.preset === "holo" && (
+          <div className="space-y-3 rounded-lg border border-border p-3" data-testid="holo-options">
+            <p className="text-xs text-muted">
+              Holograma: fondo con red de nodos, rejilla y escaneo; {value.assistant_name} con anillos que giran (más rápido al
+              pensar). Mejor en modo oscuro.
+            </p>
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span>
+                Animación de arranque
+                <span className="block text-xs text-muted">Una secuencia corta al abrir la app (una vez por sesión).</span>
+              </span>
+              <input type="checkbox" role="switch" className="switch" aria-label="Animación de arranque" checked={value.boot_animation} onChange={(e) => set({ boot_animation: e.target.checked })} />
+            </label>
+          </div>
+        )}
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>
+            Sonidos de interfaz
+            <span className="block text-xs text-muted">Un tono suave al enviar y al terminar la respuesta.</span>
+          </span>
+          <span className="flex items-center gap-2">
+            <button type="button" className="btn px-2 py-1 text-xs" onClick={() => play("done", { force: true })}>
+              Probar
+            </button>
+            <input type="checkbox" role="switch" className="switch" aria-label="Sonidos de interfaz" checked={value.ui_sounds} onChange={(e) => set({ ui_sounds: e.target.checked })} />
+          </span>
+        </label>
         <Choice
           label="Modo"
           value={value.theme}
