@@ -54,6 +54,14 @@ class ConversationDetail(BaseModel):
     conversation: ConversationInfo
     messages: list[Message]
     active_run_id: str | None = None
+    # Hora de cada mensaje (mismo orden que messages); vacio en motores antiguos.
+    message_times: list[datetime] = Field(default_factory=list[datetime])
+
+
+class EditMessage(BaseModel):
+    """Texto nuevo para tu ultimo mensaje (se descarta la respuesta y se vuelve a ejecutar)."""
+
+    text: str = Field(min_length=1)
 
 
 class SendMessage(BaseModel):
@@ -223,11 +231,3 @@ class ProjectPatch(BaseModel):
 
 class ProjectFileAdd(BaseModel):
     attachment_id: str
-
-
-class ClientDiagnostic(BaseModel):
-    """Medidas de la interfaz que envia un dispositivo (p. ej. el iPhone) para depurar
-    fallos de dibujo que solo ocurren alli. Se guardan en local, en el propio equipo."""
-
-    kind: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9_.-]+$")
-    data: dict[str, Any] = Field(default_factory=dict[str, Any])

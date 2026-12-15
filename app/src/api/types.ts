@@ -9,6 +9,7 @@ type S = components["schemas"];
 type Out<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
 
 export type ConversationInfo = S["ConversationInfo"];
+export type SearchHit = S["SearchHit"];
 export type ConversationDetail = Omit<S["ConversationDetail"], "messages"> & { messages: Message[] };
 export type ConversationCreate = Partial<S["ConversationCreate"]>;
 export type ConversationPatch = S["ConversationPatch"];

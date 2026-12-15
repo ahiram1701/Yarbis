@@ -6,11 +6,13 @@ import type { ChatItem } from "../lib/chat-state";
 import { MessageView } from "./MessageView";
 import { APP_ICON_CHOICES, ICON_PX, orbPreview, renderAppIcon } from "../lib/app-icon";
 import { fitImage, shrinkImage } from "../lib/images";
-import { play } from "../lib/sounds";
+import { feedback } from "../lib/sounds";
 import { Avatar } from "./Avatar";
+import { AvatarCropper } from "./AvatarCropper";
 
 type AppearanceValue = Settings["appearance"];
-const EMOJIS = ["🤖", "🦊", "🐙", "🦉", "🐱", "🌟", "🧠", "⚡", "🌿", "🚀"];
+const EMOJIS = ["🤖", "🦊", "🐙", "🦉", "🐱", "🐶", "🐼", "🦁", "🐸", "🐧", "🦄", "🐉", "👾", "👽", "🧙", "🥷", "🌟", "🧠", "⚡", "🔥", "🌿", "🌙", "🚀", "💎"];
+const AVATAR_BGS = ["#0e7490", "#4f46e5", "#7c3aed", "#be185d", "#b45309", "#15803d", "#334155", "#f1f5f9"];
 const AVATAR_PX = 128;
 
 function Choice<T extends string>({
@@ -138,14 +140,11 @@ export function AppearanceSection({
   const set = (patch: Partial<Appearance>) => onChange({ ...value, ...patch } as AppearanceValue);
   const accent = value.accent ?? PRESETS.find((p) => p.id === value.preset)?.light.accent ?? "#0891b2";
 
-  const upload = async (picked: File | undefined) => {
+  const [cropping, setCropping] = useState<File | null>(null);
+  const upload = (picked: File | undefined) => {
     if (!picked) return;
-    try {
-      set({ assistant_avatar: await shrinkImage(picked, AVATAR_PX) });
-      setError(null);
-    } catch (e) {
-      setError(String(e instanceof Error ? e.message : e));
-    }
+    setError(null);
+    setCropping(picked);
   };
 
   const lowContrast = accentContrast(value as Appearance) < 3;
@@ -202,18 +201,32 @@ export function AppearanceSection({
             </label>
           </div>
         )}
-        <label className="flex items-center justify-between gap-3 text-sm">
-          <span>
-            Sonidos de interfaz
-            <span className="block text-xs text-muted">Un tono suave al enviar y al terminar la respuesta.</span>
-          </span>
-          <span className="flex items-center gap-2">
-            <button type="button" className="btn px-2 py-1 text-xs" onClick={() => play("done", { force: true })}>
+        <div className="space-y-2">
+          <Choice
+            label="Respuesta al enviar y recibir"
+            value={value.ui_feedback}
+            options={[
+              { value: "off", label: "Nada" },
+              { value: "sound", label: "Sonido" },
+              { value: "sound_always", label: "Sonido siempre" },
+              { value: "haptic", label: "Vibración" },
+              { value: "both", label: "Sonido y vibración" },
+            ]}
+            onChange={(ui_feedback) => set({ ui_feedback })}
+          />
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs text-muted">
+              {value.ui_feedback === "sound_always"
+                ? "Suena aunque el iPhone esté en silencio o vibrar."
+                : value.ui_feedback === "haptic" || value.ui_feedback === "both"
+                  ? "En iPhone la vibración necesita iOS 18 o posterior."
+                  : "En iPhone, «Sonido» respeta el modo silencio; «Sonido siempre» no."}
+            </p>
+            <button type="button" className="btn shrink-0 px-2 py-1 text-xs" disabled={value.ui_feedback === "off"} onClick={() => feedback("done", { force: value.ui_feedback })}>
               Probar
             </button>
-            <input type="checkbox" role="switch" className="switch" aria-label="Sonidos de interfaz" checked={value.ui_sounds} onChange={(e) => set({ ui_sounds: e.target.checked })} />
-          </span>
-        </label>
+          </div>
+        </div>
         <Choice
           label="Modo"
           value={value.theme}
@@ -464,8 +477,49 @@ export function AppearanceSection({
             <button type="button" className="btn flex items-center gap-1 text-xs" onClick={() => file.current?.click()}>
               <Upload className="size-4" /> Subir imagen
             </button>
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Imagen de avatar" className="hidden" onChange={(e) => void upload(e.target.files?.[0])} />
+            <input
+              ref={file}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="Imagen de avatar"
+              className="hidden"
+              onChange={(e) => {
+                upload(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
           </div>
+          {value.assistant_avatar && !value.assistant_avatar.startsWith("data:") && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Fondo del emoji">
+              <span className="mr-1 text-xs text-muted">Fondo</span>
+              <button type="button" role="radio" aria-checked={!value.avatar_bg} className="btn px-2 py-0.5 text-xs" onClick={() => set({ avatar_bg: null })}>
+                Sin fondo
+              </button>
+              {AVATAR_BGS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={value.avatar_bg === c}
+                  aria-label={`Fondo ${c}`}
+                  className={`size-6 rounded-full border border-border ${value.avatar_bg === c ? "ring-2 ring-accent ring-offset-1 ring-offset-panel" : ""}`}
+                  style={{ background: c }}
+                  onClick={() => set({ avatar_bg: c })}
+                />
+              ))}
+            </div>
+          )}
+          {cropping && (
+            <AvatarCropper
+              file={cropping}
+              px={AVATAR_PX}
+              onCancel={() => setCropping(null)}
+              onDone={(url) => {
+                setCropping(null);
+                set({ assistant_avatar: url });
+              }}
+            />
+          )}
           {error && <span className="text-sm text-danger">{error}</span>}
         </div>
         <Choice

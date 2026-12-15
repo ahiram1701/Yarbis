@@ -148,8 +148,16 @@ def test_new_looks_and_background():
 
 
 def test_holo_look_with_boot_and_sounds():
-    look = AppearanceSettings(preset="holo", ui_sounds=True)
-    assert (look.preset, look.boot_animation, look.ui_sounds) == ("holo", True, True)
+    look = AppearanceSettings(preset="holo", ui_feedback="both")
+    assert (look.preset, look.boot_animation, look.ui_feedback) == ("holo", True, "both")
     # Por defecto: arranque activado (solo se ve con Holograma), sonidos apagados.
     defaults = AppearanceSettings()
-    assert defaults.boot_animation and not defaults.ui_sounds
+    assert defaults.boot_animation and defaults.ui_feedback == "off"
+
+
+def test_old_sound_switch_becomes_feedback_mode():
+    # 2.9 guardaba ui_sounds (si/no); 2.10 lo convierte en un modo.
+    assert AppearanceSettings.model_validate({"ui_sounds": True}).ui_feedback == "sound"
+    assert AppearanceSettings.model_validate({"ui_sounds": False}).ui_feedback == "off"
+    with pytest.raises(ValidationError):
+        AppearanceSettings(ui_feedback="fuerte")  # pyright: ignore[reportArgumentType]

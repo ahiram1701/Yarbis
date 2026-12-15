@@ -133,6 +133,23 @@ class TestConversationsAndRuns:
         assert after[3]["content"][0]["text"] == "otra vez"
         assert after[1]["content"][0]["text"] == "primera"
 
+    async def test_edit_last_message_reruns_with_new_text(self, client_for):
+        provider = FakeProvider([[PTextDelta(text="primera")], [PTextDelta(text="corregida")]])
+        client = await client_for(provider)
+        conv = (await client.post("/api/conversations", json={}, headers=AUTH)).json()
+        url = f"/api/conversations/{conv['id']}"
+        assert (await client.post(f"{url}/edit", json={"text": "x"}, headers=AUTH)).status_code == 422
+        run_id = (await client.post(f"{url}/messages", json={"text": "hola"}, headers=AUTH)).json()["run_id"]
+        await client.get(f"/api/runs/{run_id}/events", headers=AUTH)
+
+        edit = await client.post(f"{url}/edit", json={"text": "hola de nuevo"}, headers=AUTH)
+        assert edit.status_code == 202
+        await client.get(f"/api/runs/{edit.json()['run_id']}/events", headers=AUTH)
+        detail = (await client.get(url, headers=AUTH)).json()
+        assert [m["content"][0]["text"] for m in detail["messages"]] == ["hola de nuevo", "corregida"]
+        # Cada mensaje trae su hora.
+        assert len(detail["message_times"]) == 2
+
     async def test_permission_endpoint(self, client_for, workspace: Path):
         provider = FakeProvider(
             [

@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Folder, FolderMinus, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, FileDown, Folder, FolderMinus, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ConversationInfo, ProjectInfo } from "../api/types";
 import { ProjectMark } from "./ProjectMark";
@@ -14,7 +14,16 @@ export function ConversationMenu({
   onPin,
   openSignal = 0,
   className = "",
+  onExport,
+  confirmDelete = false,
+  visible = false,
 }: {
+  /** Copiar la conversacion como Markdown (solo en la cabecera del chat). */
+  onExport?: () => void;
+  /** Pedir confirmacion dentro del propio menu antes de borrar. */
+  confirmDelete?: boolean;
+  /** Boton siempre visible (en la cabecera; en la fila aparece al pasar el raton). */
+  visible?: boolean;
   conversation: ConversationInfo;
   projects: ProjectInfo[];
   onRename: () => void;
@@ -28,6 +37,7 @@ export function ConversationMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [up, setUp] = useState(false); // cerca del borde inferior: se abre hacia arriba
   const box = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -49,11 +59,12 @@ export function ConversationMenu({
     const close = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
-  }, [open, moving]);
+  }, [open, moving, deleting]);
 
   const pick = (action: () => void) => {
     setOpen(false);
     setMoving(false);
+    setDeleting(false);
     action();
   };
 
@@ -68,10 +79,11 @@ export function ConversationMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Más acciones"
-        className={`reveal mr-1 grid size-7 place-items-center rounded text-muted hover:bg-hover hover:text-fg pointer-coarse:size-9 ${open ? "!opacity-100" : ""}`}
+        className={`${visible ? "" : "reveal"} mr-1 grid size-7 place-items-center rounded text-muted hover:bg-hover hover:text-fg pointer-coarse:size-9 ${open ? "!opacity-100" : ""}`}
         onClick={(e) => {
           setUp(e.currentTarget.getBoundingClientRect().bottom > window.innerHeight - 260);
           setMoving(false);
+          setDeleting(false);
           setOpen(!open);
         }}
       >
@@ -97,7 +109,19 @@ export function ConversationMenu({
             }
           }}
         >
-          {moving ? (
+          {deleting ? (
+            <div className="px-3 py-2 text-sm">
+              <p className="mb-2">¿Borrar «{conversation.title}»? No se puede deshacer.</p>
+              <div className="flex justify-end gap-2">
+                <button type="button" role="menuitem" className="btn px-2 py-1 text-xs" onClick={() => setDeleting(false)}>
+                  Cancelar
+                </button>
+                <button type="button" role="menuitem" className="btn px-2 py-1 text-xs border-danger/50 text-danger" onClick={() => pick(onDelete)}>
+                  Borrar
+                </button>
+              </div>
+            </div>
+          ) : moving ? (
             <>
               <p className="px-3 pb-1 pt-1.5 text-xs font-medium text-muted">Mover a…</p>
               {current !== null && (
@@ -133,8 +157,13 @@ export function ConversationMenu({
                 {conversation.archived ? <ArchiveRestore className="size-4 text-muted" /> : <Archive className="size-4 text-muted" />}
                 {conversation.archived ? "Desarchivar" : "Archivar"}
               </button>
+              {onExport && (
+                <button type="button" role="menuitem" className={item} onClick={() => pick(onExport)}>
+                  <FileDown className="size-4 text-muted" /> Copiar como Markdown
+                </button>
+              )}
               <div className="my-1 border-t border-border" />
-              <button type="button" role="menuitem" className={`${item} text-danger`} onClick={() => pick(onDelete)}>
+              <button type="button" role="menuitem" className={`${item} text-danger`} onClick={() => (confirmDelete ? setDeleting(true) : pick(onDelete))}>
                 <Trash2 className="size-4" /> Borrar
               </button>
             </>

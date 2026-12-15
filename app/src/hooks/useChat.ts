@@ -2,14 +2,15 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
 import { toast } from "../lib/toast";
 import type { ConversationInfo, FileChange, Message, RunEvent } from "../api/types";
-import { addUserMessage, applyEvent, dropLastTurn, emptyChat, fromMessages, type ChatState, type UserAttachment } from "../lib/chat-state";
+import { addUserMessage, applyEvent, dropLastTurn, editLastTurn, emptyChat, fromMessages, type ChatState, type UserAttachment } from "../lib/chat-state";
 
 type Action =
   | { type: "reset"; state: ChatState }
   | { type: "event"; event: RunEvent }
   | { type: "user"; text: string; attachments?: UserAttachment[] }
   | { type: "running"; runId: string }
-  | { type: "drop-last-turn" };
+  | { type: "drop-last-turn" }
+  | { type: "edit-last-turn"; text: string };
 
 function reducer(state: ChatState, action: Action): ChatState {
   switch (action.type) {
@@ -23,6 +24,8 @@ function reducer(state: ChatState, action: Action): ChatState {
       return { ...state, runId: action.runId };
     case "drop-last-turn":
       return dropLastTurn(state);
+    case "edit-last-turn":
+      return editLastTurn(state, action.text);
   }
 }
 
@@ -95,7 +98,7 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
         // Con una ejecucion en curso, lo persistido tras su mensaje de usuario
         // lo reconstruye la reproduccion SSE (desde el evento 0).
         const messages = detail.active_run_id ? untilLastUserText(detail.messages) : detail.messages;
-        dispatch({ type: "reset", state: { ...emptyChat, items: fromMessages(messages) } });
+        dispatch({ type: "reset", state: { ...emptyChat, items: fromMessages(messages, detail.message_times ?? []) } });
         if (detail.active_run_id) followRun(detail.active_run_id);
       })
       .catch((e: unknown) => !cancelled && setError(String(e)));
@@ -163,6 +166,28 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     }
   }, [api, conversationId, followRun]);
 
+  /** Cambia el texto de tu ultimo mensaje y vuelve a pedir la respuesta. */
+  const edit = useCallback(
+    async (text: string) => {
+      if (!conversationId || sending.current || runIdRef.current || !text.trim()) return;
+      setError(null);
+      sending.current = true;
+      setStarting(true);
+      try {
+        const { run_id } = await api.editMessage(conversationId, text.trim());
+        dispatch({ type: "edit-last-turn", text: text.trim() });
+        followRun(run_id);
+        activity.current?.();
+      } catch (e) {
+        setError(String(e));
+      } finally {
+        sending.current = false;
+        setStarting(false);
+      }
+    },
+    [api, conversationId, followRun],
+  );
+
   const cancel = useCallback(async () => {
     if (state.runId) await api.cancelRun(state.runId).catch((e: unknown) => setError(String(e)));
   }, [api, state.runId]);
@@ -213,6 +238,7 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     changes,
     send,
     regenerate,
+    edit,
     cancel,
     decide,
     revert,

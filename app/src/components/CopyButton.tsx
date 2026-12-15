@@ -14,7 +14,7 @@ export function CopyButton({ text, label = "Copiar", className = "" }: { text: s
       type="button"
       aria-label={copied ? "Copiado" : label}
       title={copied ? "Copiado" : label}
-      className={`grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-fg ${className}`}
+      className={`grid size-7 place-items-center rounded-md pointer-coarse:size-9 text-muted hover:bg-hover hover:text-fg ${className}`}
       onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {})}
     >
       {copied ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}

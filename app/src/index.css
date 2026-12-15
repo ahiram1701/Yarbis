@@ -43,9 +43,19 @@
 }
 
 html,
-body,
-#root {
+body {
   height: 100%;
+}
+/* --app-height: alto visible con el teclado abierto en el movil (lib/viewport.ts). */
+#root {
+  height: var(--app-height, 100%);
+}
+/* Con el teclado abierto sobra el margen inferior de la zona segura. */
+:root[data-keyboard="open"] .pb-safe {
+  padding-bottom: 0;
+}
+:root[data-keyboard="open"] .composer-bar {
+  padding-bottom: 0.5rem;
 }
 
 /* Anillo de foco solo con teclado (no al hacer clic). Los .input ya marcan el borde. */
@@ -758,4 +768,10 @@ button {
   to {
     background-position: 0 -100%;
   }
+}
+
+/* Resultado de busqueda dentro de la conversacion: se resalta un momento. */
+.search-flash {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 70%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 }

@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import re
+import unicodedata
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -59,6 +60,44 @@ _MD_MARKS = re.compile(r"(\*\*|__|~~|`{1,3}|^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+)
 def _plain_markdown(text: str) -> str:
     """Markdown basico a texto plano (enlaces, negritas, codigo, titulos y listas)."""
     return _MD_MARKS.sub("", _MD_LINK.sub(r"\1", text))
+
+
+class SearchHit(BaseModel):
+    """Resultado de busqueda: una conversacion y, si coincide un mensaje, un fragmento."""
+
+    conversation_id: str
+    title: str
+    role: str | None = None
+    snippet: str = ""
+    archived: bool = False
+
+
+SNIPPET_CHARS = 120
+
+
+def _fold(text: str) -> str:
+    """Minusculas y sin tildes, para buscar sin importar acentos ni mayusculas."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def _snippet(text: str, query: str) -> str | None:
+    """Fragmento de `text` alrededor de la primera coincidencia de `query` (None si no hay)."""
+    flat = " ".join(_plain_markdown(text).split())
+    # Se pliega caracter a caracter (uno por uno) para que las posiciones coincidan con `flat`.
+    folded = "".join((_fold(c) or c)[:1] for c in flat)
+    at = folded.find(_fold(query))
+    if at < 0:
+        return None
+    start = max(0, at - SNIPPET_CHARS // 3)
+    # Empezar en una palabra entera (no a media palabra).
+    space = flat.rfind(" ", 0, start)
+    if start and space >= 0 and start - space < 20:
+        start = space + 1
+    elif start and space < 0:
+        start = 0
+    end = min(len(flat), start + SNIPPET_CHARS)
+    return ("…" if start else "") + flat[start:end].strip() + ("…" if end < len(flat) else "")
 
 
 def _preview(content_json: str) -> str:
@@ -308,6 +347,74 @@ class Store:
             Message(role=row.role, content=_BLOCKS.validate_json(row.content_json))  # type: ignore[arg-type]
             for row in rows
         ]
+
+    async def message_times(self, conversation_id: str) -> list[datetime]:
+        """Hora de cada mensaje, en el mismo orden que load_messages."""
+        query = (
+            select(MessageRow.created_at)
+            .where(MessageRow.conversation_id == conversation_id)
+            .order_by(MessageRow.seq)
+        )
+        async with self._session() as session:
+            return list((await session.scalars(query)).all())
+
+    async def search(self, query: str, *, limit: int = 30, per_conversation: int = 3) -> list[SearchHit]:
+        """Busca en titulos y en el texto de los mensajes (sin importar tildes ni mayusculas).
+
+        SQLite filtra primero con LIKE (rapido pero sensible a tildes), y aqui se confirma
+        la coincidencia y se recorta el fragmento. Primero las conversaciones mas recientes."""
+        needle = _fold(query.strip())
+        if len(needle) < 2:
+            return []
+        hits: list[SearchHit] = []
+        counts: dict[str, int] = {}
+        seen: set[tuple[str, str]] = set()
+        async with self._session() as session:
+            conversations = (
+                await session.execute(
+                    select(ConversationRow.id, ConversationRow.title, ConversationRow.archived).order_by(
+                        ConversationRow.updated_at.desc()
+                    )
+                )
+            ).all()
+            for cid, title, archived in conversations:
+                if needle in _fold(title):
+                    hits.append(SearchHit(conversation_id=cid, title=title, archived=bool(archived)))
+            titles = {cid: (title, bool(archived)) for cid, title, archived in conversations}
+            # Palabra mas larga de la consulta, sin tildes, para el filtro grueso de SQLite.
+            word = max(needle.split(), key=len)
+            ascii_word = "".join(c for c in word if c.isascii())
+            pattern = f"%{ascii_word}%" if len(ascii_word) >= 2 else "%"
+            rows = (
+                await session.execute(
+                    select(MessageRow.conversation_id, MessageRow.role, MessageRow.content_json)
+                    .join(ConversationRow, ConversationRow.id == MessageRow.conversation_id)
+                    .where(MessageRow.role.in_(["user", "assistant"]))
+                    .where(MessageRow.content_json.like('%"type":"text"%'))
+                    .where(MessageRow.content_json.like(pattern))
+                    .order_by(ConversationRow.updated_at.desc(), MessageRow.seq.desc())
+                    .limit(2000)
+                )
+            ).all()
+        for cid, role, content_json in rows:
+            if len(hits) >= limit:
+                break
+            if counts.get(cid, 0) >= per_conversation:
+                continue
+            try:
+                blocks = _BLOCKS.validate_json(content_json)
+            except ValueError:
+                continue
+            snippet = _snippet(" ".join(b.text for b in blocks if b.type == "text"), query.strip())
+            if snippet is None or (cid, snippet) in seen:
+                continue
+            seen.add((cid, snippet))
+            counts[cid] = counts.get(cid, 0) + 1
+            title, archived = titles[cid]
+            hits.append(
+                SearchHit(conversation_id=cid, title=title, role=role, snippet=snippet, archived=archived)
+            )
+        return hits[:limit]
 
     async def append_message(self, conversation_id: str, message: Message, run_id: str | None = None) -> None:
         content = _BLOCKS.dump_json(message.content).decode()

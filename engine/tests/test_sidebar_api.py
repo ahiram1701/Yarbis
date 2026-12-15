@@ -66,3 +66,33 @@ async def test_project_color_and_emoji(api):
     assert (patched.json()["color"], patched.json()["emoji"]) == ("", "🌱")
     bad = await client.post("/api/projects", json={"name": "X", "color": "rojo"})
     assert bad.status_code == 422
+
+
+async def test_search_titles_and_messages_ignoring_accents(api):
+    runtime, client = api
+    store = runtime.store
+    trip = await store.create_conversation("Viaje a Oaxaca")
+    food = await store.create_conversation("Cocina")
+    await store.append_message(
+        food.id, Message(role="user", content=[TextBlock(text="Receta de mole poblano")])
+    )
+    await store.append_message(
+        food.id,
+        Message(
+            role="assistant",
+            content=[TextBlock(text="El **mole** lleva chiles y cacao, y se sirve en Oaxaca.")],
+        ),
+    )
+    await store.append_message(
+        food.id, Message(role="user", content=[ToolResultBlock(tool_use_id="x", content="mole")])
+    )
+
+    hits = (await client.get("/api/search", params={"q": "oaxaca"})).json()
+    assert hits[0]["conversation_id"] == trip.id and hits[0]["snippet"] == ""
+    message_hit = next(h for h in hits if h["conversation_id"] == food.id)
+    assert message_hit["role"] == "assistant" and "mole lleva" in message_hit["snippet"]
+
+    accents = (await client.get("/api/search", params={"q": "COCINA"})).json()
+    assert [h["title"] for h in accents] == ["Cocina"]
+    assert (await client.get("/api/search", params={"q": "m"})).json() == []
+    assert (await client.get("/api/search", params={"q": "nada parecido"})).json() == []

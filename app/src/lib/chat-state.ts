@@ -26,7 +26,7 @@ export interface UserAttachment {
 }
 
 export type ChatItem =
-  | { kind: "user"; key: string; text: string; attachments?: UserAttachment[] }
+  | { kind: "user"; key: string; text: string; attachments?: UserAttachment[]; at?: string }
   | {
       kind: "assistant";
       key: string;
@@ -35,6 +35,8 @@ export type ChatItem =
       tools: ToolCallView[];
       agents?: SubagentView[];
       streaming: boolean;
+      /** Hora ISO del mensaje (si se conoce). */
+      at?: string;
     }
   | { kind: "notice"; key: string; tone: "error" | "info"; text: string };
 
@@ -55,10 +57,11 @@ let keySeq = 0;
 const nextKey = (prefix: string) => `${prefix}-${++keySeq}`;
 
 /** Convierte el historial persistido en items de chat. */
-export function fromMessages(messages: Message[]): ChatItem[] {
+export function fromMessages(messages: Message[], times: string[] = []): ChatItem[] {
   const items: ChatItem[] = [];
   const tools = new Map<string, ToolCallView>();
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
+    const at = times[index];
     if (message.role === "user") {
       const text = message.content
         .filter((b) => b.type === "text")
@@ -80,10 +83,10 @@ export function fromMessages(messages: Message[]): ChatItem[] {
         else if (block.type === "image")
           attachments.push({ name: block.name ?? "imagen", mediaType: block.media_type, image: `data:${block.media_type};base64,${block.data}` });
       }
-      if (text) items.push({ kind: "user", key: nextKey("u"), text, ...(attachments.length ? { attachments } : {}) });
+      if (text) items.push({ kind: "user", key: nextKey("u"), text, ...(attachments.length ? { attachments } : {}), ...(at ? { at } : {}) });
       continue;
     }
-    const item: ChatItem = { kind: "assistant", key: nextKey("a"), text: "", thinking: "", tools: [], streaming: false };
+    const item: ChatItem = { kind: "assistant", key: nextKey("a"), text: "", thinking: "", tools: [], streaming: false, ...(at ? { at } : {}) };
     for (const block of message.content) {
       if (block.type === "text") item.text += block.text;
       else if (block.type === "thinking") item.thinking += block.text;
@@ -102,7 +105,7 @@ function updateDraft(state: ChatState, update: (item: Extract<ChatItem, { kind: 
   const items = [...state.items];
   let draft = state.draft;
   if (draft === null || items[draft]?.kind !== "assistant") {
-    items.push({ kind: "assistant", key: nextKey("a"), text: "", thinking: "", tools: [], streaming: true });
+    items.push({ kind: "assistant", key: nextKey("a"), text: "", thinking: "", tools: [], streaming: true, at: new Date().toISOString() });
     draft = items.length - 1;
   }
   const current = items[draft] as Extract<ChatItem, { kind: "assistant" }>;
@@ -201,7 +204,7 @@ export function applyEvent(state: ChatState, event: RunEvent): ChatState {
 }
 
 export function addUserMessage(state: ChatState, text: string, attachments?: UserAttachment[]): ChatState {
-  const item: ChatItem = { kind: "user", key: nextKey("u"), text, ...(attachments?.length ? { attachments } : {}) };
+  const item: ChatItem = { kind: "user", key: nextKey("u"), text, ...(attachments?.length ? { attachments } : {}), at: new Date().toISOString() };
   return { ...state, items: [...state.items, item] };
 }
 
@@ -210,4 +213,39 @@ export function dropLastTurn(state: ChatState): ChatState {
   const last = state.items.findLastIndex((item) => item.kind === "user");
   if (last < 0) return state;
   return { ...state, items: state.items.slice(0, last + 1) };
+}
+
+/** Cambia el texto de tu ultimo mensaje y quita lo que vino despues (se vuelve a ejecutar). */
+export function editLastTurn(state: ChatState, text: string): ChatState {
+  const last = state.items.findLastIndex((item) => item.kind === "user");
+  if (last < 0) return state;
+  const item = state.items[last] as Extract<ChatItem, { kind: "user" }>;
+  return { ...state, items: [...state.items.slice(0, last), { ...item, text, at: new Date().toISOString() }] };
+}
+
+const DAY_MS = 86_400_000;
+
+/** Etiqueta del dia de un mensaje: Hoy, Ayer, nombre del dia (esta semana) o fecha. */
+export function dayLabel(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(date)) / DAY_MS);
+  if (days === 0) return "Hoy";
+  if (days === 1) return "Ayer";
+  if (days > 1 && days < 7) {
+    const name = date.toLocaleDateString("es", { weekday: "long" });
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  return date.toLocaleDateString("es", { day: "numeric", month: "short", ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
+
+/** Hora corta de un mensaje (13:05). */
+export function timeLabel(iso: string): string {
+  return new Date(iso).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Clave del dia (AAAA-MM-DD local) para poner separadores entre dias. */
+export function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }

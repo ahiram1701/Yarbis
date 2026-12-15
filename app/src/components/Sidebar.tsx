@@ -1,7 +1,8 @@
-import { Archive, Check, Folder, FolderPlus, MessageSquarePlus, Pencil, Pin, Search, Settings, X } from "lucide-react";
-import { forwardRef, useMemo, useRef, useState } from "react";
+import { Archive, Check, Folder, FolderPlus, MessageSquarePlus, MessageSquareText, Pencil, Pin, Search, Settings, X } from "lucide-react";
+import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
-import type { ConversationInfo, ProjectInfo } from "../api/types";
+import type { ConversationInfo, ProjectInfo, SearchHit } from "../api/types";
+import { fold } from "./ChatSearch";
 import { groupByDate, normalize } from "../lib/dates";
 import { NotificationsButton } from "./NotificationsButton";
 import { useAppearance } from "../hooks/useAppearance";
@@ -43,6 +44,8 @@ export const Sidebar = forwardRef<
     loading?: boolean;
     onSettings: () => void;
     settingsOpen: boolean;
+    /** Resultado «en mensajes»: abrir la conversacion buscando ese texto. */
+    onOpenHit?: (id: string, query: string) => void;
   }
 >(function Sidebar(
   {
@@ -70,6 +73,7 @@ export const Sidebar = forwardRef<
     onProject,
     onCreateProject,
     onEditProject,
+    onOpenHit,
   },
   searchRef,
 ) {
@@ -77,6 +81,24 @@ export const Sidebar = forwardRef<
   const [query, setQuery] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   const [newProject, setNewProject] = useState<string | null>(null);
+  const [hits, setHits] = useState<SearchHit[]>([]);
+
+  // Buscar tambien dentro de los mensajes (en el motor), con una pausa al teclear.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return setHits([]);
+    let stale = false;
+    const t = setTimeout(() => {
+      api
+        .search(q)
+        .then((list) => !stale && setHits(list.filter((h) => h.snippet)))
+        .catch(() => !stale && setHits([]));
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [api, query]);
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const groups = useMemo(() => {
@@ -277,6 +299,8 @@ export const Sidebar = forwardRef<
                     showPreview={appearance.show_previews && appearance.density !== "compact"}
                     onSelect={() => onSelect(c.id)}
                     onRenaming={() => onRenaming(c.id)}
+                    onPin={(pinned) => onPin(c.id, pinned)}
+                    onArchive={(archived) => onArchive(c.id, archived)}
                   >
                     {(openSignal) => (
                       <ConversationMenu
@@ -297,6 +321,28 @@ export const Sidebar = forwardRef<
             </div>
           </section>
         ))}
+        {query.trim().length >= 2 && hits.length > 0 && (
+          <section aria-label="En mensajes" data-testid="message-hits">
+            <h2 className="sticky top-0 z-[1] flex items-center gap-1 bg-sidebar px-3 pb-1 pt-3 text-xs font-medium text-muted">
+              <MessageSquareText aria-hidden className="size-3" /> En mensajes
+            </h2>
+            <div className="space-y-0.5">
+              {hits.map((h, i) => (
+                <button
+                  key={`${h.conversation_id}-${i}`}
+                  type="button"
+                  className="block w-full rounded-md px-3 py-1.5 text-left text-sm hover:bg-hover pointer-coarse:py-2.5"
+                  onClick={() => (onOpenHit ? onOpenHit(h.conversation_id, query.trim()) : onSelect(h.conversation_id))}
+                >
+                  <span className="row-title text-xs text-muted">{h.title}</span>
+                  <span className="mt-0.5 line-clamp-2 break-words text-[13px]">
+                    <Highlight text={h.snippet} query={query.trim()} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         <label className="mt-3 flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs text-muted hover:text-fg">
           Mostrar archivadas
           <input type="checkbox" role="switch" className="switch" checked={showArchived} onChange={(e) => onShowArchived(e.target.checked)} />
@@ -335,8 +381,12 @@ function ConversationRow({
   showPreview,
   onSelect,
   onRenaming,
+  onPin,
+  onArchive,
   children,
 }: {
+  onPin: (pinned: boolean) => void;
+  onArchive: (archived: boolean) => void;
   conversation: ConversationInfo;
   project: ProjectInfo | undefined;
   selected: boolean;
@@ -355,14 +405,45 @@ function ConversationRow({
     press.current = null;
   };
   const preview = showPreview && c.preview ? c.preview : "";
+  // Movil: deslizar la fila a la izquierda descubre «Fijar» y «Archivar».
+  const SWIPE_OPEN = -136;
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ x: number; y: number; base: number; horizontal: boolean | null } | null>(null);
+  const pinned = Boolean((c.settings as { pinned?: boolean }).pinned);
+  const swipeAction = (action: () => void) => {
+    setOffset(0);
+    action();
+  };
 
   return (
+    <div className="relative overflow-hidden rounded-md">
+    {offset < 0 && (
+      <div className="absolute inset-y-0 right-0 flex" data-testid="row-swipe-actions">
+        <button
+          type="button"
+          className="flex w-[68px] flex-col items-center justify-center gap-0.5 bg-accent/80 text-[11px] font-medium text-white"
+          onClick={() => swipeAction(() => onPin(!pinned))}
+        >
+          <Pin className="size-4" /> {pinned ? "Desfijar" : "Fijar"}
+        </button>
+        <button
+          type="button"
+          className="flex w-[68px] flex-col items-center justify-center gap-0.5 bg-warn/80 text-[11px] font-medium text-white"
+          onClick={() => swipeAction(() => onArchive(!c.archived))}
+        >
+          <Archive className="size-4" /> {c.archived ? "Recuperar" : "Archivar"}
+        </button>
+      </div>
+    )}
     <div
-      className={`group relative flex items-stretch rounded-md ${selected ? "bg-hover" : "hover:bg-hover"}`}
+      className={`group relative flex items-stretch rounded-md ${offset ? "bg-sidebar" : ""} ${selected ? "bg-hover" : "hover:bg-hover"} ${dragging ? "" : "transition-transform duration-200"}`}
+      style={offset ? { transform: `translateX(${offset}px)` } : undefined}
       data-testid="conversation-row"
       // Movil: mantener pulsado abre el menu de acciones.
       onTouchStart={(e) => {
         const t = e.touches[0]!;
+        drag.current = { x: t.clientX, y: t.clientY, base: offset, horizontal: null };
         longPressed.current = false;
         cancel();
         press.current = {
@@ -378,8 +459,24 @@ function ConversationRow({
       onTouchMove={(e) => {
         const t = e.touches[0]!;
         if (press.current && Math.hypot(t.clientX - press.current.x, t.clientY - press.current.y) > 10) cancel();
+        const d = drag.current;
+        if (!d) return;
+        const dx = t.clientX - d.x;
+        if (d.horizontal === null && Math.hypot(dx, t.clientY - d.y) > 8) d.horizontal = Math.abs(dx) > Math.abs(t.clientY - d.y) * 1.3;
+        if (!d.horizontal) return;
+        setDragging(true);
+        setOffset(Math.max(SWIPE_OPEN - 24, Math.min(0, d.base + dx)));
       }}
-      onTouchEnd={cancel}
+      onTouchEnd={(e) => {
+        cancel();
+        const d = drag.current;
+        drag.current = null;
+        if (!d?.horizontal) return;
+        // El gesto es de la fila: que el cajon no lo tome como «cerrar».
+        e.stopPropagation();
+        setDragging(false);
+        setOffset((o) => (o < SWIPE_OPEN / 2 ? SWIPE_OPEN : 0));
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         setOpenSignal((n) => n + 1);
@@ -400,6 +497,7 @@ function ConversationRow({
             longPressed.current = false;
             return;
           }
+          if (offset) return setOffset(0);
           onSelect();
         }}
         onKeyDown={(e) => {
@@ -433,5 +531,22 @@ function ConversationRow({
       </div>
       {children(openSignal)}
     </div>
+    </div>
+  );
+}
+
+/** Resalta la primera aparicion de `query` en `text` (sin importar tildes ni mayusculas). */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const folded = [...text].map((c) => fold(c).charAt(0) || c).join("");
+  const at = folded.indexOf(fold(query));
+  if (at < 0) return <>{text}</>;
+  const chars = [...text];
+  const end = at + [...query].length;
+  return (
+    <>
+      {chars.slice(0, at).join("")}
+      <mark className="rounded bg-accent/25 px-0.5 text-fg">{chars.slice(at, end).join("")}</mark>
+      {chars.slice(end).join("")}
+    </>
   );
 }

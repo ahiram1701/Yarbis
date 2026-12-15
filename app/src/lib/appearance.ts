@@ -30,11 +30,13 @@ export interface Appearance {
   sidebar_width: "narrow" | "normal" | "wide";
   show_previews: boolean;
   avatar_shape: "circle" | "rounded" | "square";
+  /** Fondo del avatar emoji (#rrggbb) o null. */
+  avatar_bg: string | null;
   animations: "full" | "subtle" | "off";
   /** Secuencia de arranque al abrir (solo con el tema Holograma). */
   boot_animation: boolean;
-  /** Sonidos suaves de interfaz (Web Audio, sin archivos). */
-  ui_sounds: boolean;
+  /** Respuesta al enviar y recibir: sonido, sonido aunque este en silencio, vibracion o ambos. */
+  ui_feedback: "off" | "sound" | "sound_always" | "haptic" | "both";
   assistant_name: string;
   assistant_avatar: string;
   app_icon: "orb" | "accent" | "dark" | "light" | "avatar" | "custom";
@@ -60,9 +62,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   sidebar_width: "normal",
   show_previews: true,
   avatar_shape: "circle",
+  avatar_bg: null,
   animations: "full",
   boot_animation: true,
-  ui_sounds: false,
+  ui_feedback: "off",
   assistant_name: "Yarbis",
   assistant_avatar: "",
   app_icon: "orb",
@@ -217,7 +220,13 @@ export function isDark(theme: Theme, prefersDark: boolean, value?: Pick<Appearan
 }
 
 export function normalize(value: Partial<Appearance> | null | undefined): Appearance {
-  return { ...DEFAULT_APPEARANCE, ...(value ?? {}) };
+  const merged = { ...DEFAULT_APPEARANCE, ...(value ?? {}) } as Appearance & { ui_sounds?: boolean };
+  // Copia guardada por 2.9 (ui_sounds si/no): pasa al modo nuevo.
+  if (merged.ui_sounds !== undefined) {
+    if (!value || !("ui_feedback" in value)) merged.ui_feedback = merged.ui_sounds ? "sound" : "off";
+    delete merged.ui_sounds;
+  }
+  return merged;
 }
 
 /**
