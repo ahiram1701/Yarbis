@@ -54,15 +54,24 @@ shot() {
 shot "c=$LAST" "0-calentamiento" 20
 shot "c=$LAST" "2-chat"
 shot "menu=1" "1-barra-lateral"
-# Tema Holograma (si existe en esta version): se elige por la API de ajustes.
-api "$ENGINE/api/settings" | python3 -c '
-import json, sys
+# Apariencias a revisar: se eligen por la API de ajustes (la de un usuario real incluida).
+look() {
+  api "$ENGINE/api/settings" | LOOK="$1" python3 -c '
+import json, os, sys
 s = json.load(sys.stdin)["settings"]
-s["appearance"].update(preset="holo", theme="dark")
-json.dump(s, sys.stdout)' >"$TMP/holo.json"
-if api -X PUT "$ENGINE/api/settings" --data @"$TMP/holo.json" >/dev/null; then
-  shot "menu=1" "3-holograma-barra" 8
-  shot "c=$LAST" "4-holograma-chat" 8
+s["appearance"].update(json.loads(os.environ["LOOK"]))
+json.dump(s, sys.stdout)' >"$TMP/look.json"
+  api -X PUT "$ENGINE/api/settings" --data @"$TMP/look.json" >/dev/null
+}
+look '{"preset": "oled", "corners": "round", "theme": "system"}'
+shot "menu=1" "3-oled-oscuro" 8
+xcrun simctl ui "$UDID" appearance light || true
+shot "menu=1" "4-oled-claro" 8
+shot "c=$LAST" "5-oled-claro-chat" 8
+xcrun simctl ui "$UDID" appearance dark || true
+if look '{"preset": "holo", "theme": "dark"}'; then
+  shot "menu=1" "6-holograma-barra" 8
+  shot "c=$LAST" "7-holograma-chat" 8
 fi
 xcrun simctl list devices | grep "$UDID" >"$OUT/device.txt" || true
 echo "Capturas en $OUT"
