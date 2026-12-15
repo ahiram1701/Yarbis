@@ -547,6 +547,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diagnostics/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Client Diagnostic
+         * @description Guarda (en local) un diagnostico de la interfaz enviado por un dispositivo.
+         */
+        post: operations["client_diagnostic_api_diagnostics_client_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/push/subscriptions": {
         parameters: {
             query?: never;
@@ -1356,6 +1376,19 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /**
+         * ClientDiagnostic
+         * @description Medidas de la interfaz que envia un dispositivo (p. ej. el iPhone) para depurar
+         *     fallos de dibujo que solo ocurren alli. Se guardan en local, en el propio equipo.
+         */
+        ClientDiagnostic: {
+            /** Kind */
+            kind: string;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            };
         };
         /** ConversationCreate */
         ConversationCreate: {
@@ -3626,6 +3659,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushInfo"];
+                };
+            };
+        };
+    };
+    client_diagnostic_api_diagnostics_client_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientDiagnostic"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

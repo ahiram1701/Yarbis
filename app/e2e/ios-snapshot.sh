@@ -78,4 +78,5 @@ if look '{"preset": "holo", "theme": "dark"}'; then
   shot "c=$LAST" "7-holograma-chat" 8
 fi
 xcrun simctl list devices | grep "$UDID" >"$OUT/device.txt" || true
+cp "$TMP/home/client-diagnostics.jsonl" "$OUT/" 2>/dev/null || true
 echo "Capturas en $OUT"

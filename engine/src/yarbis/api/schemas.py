@@ -223,3 +223,11 @@ class ProjectPatch(BaseModel):
 
 class ProjectFileAdd(BaseModel):
     attachment_id: str
+
+
+class ClientDiagnostic(BaseModel):
+    """Medidas de la interfaz que envia un dispositivo (p. ej. el iPhone) para depurar
+    fallos de dibujo que solo ocurren alli. Se guardan en local, en el propio equipo."""
+
+    kind: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9_.-]+$")
+    data: dict[str, Any] = Field(default_factory=dict[str, Any])

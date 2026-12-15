@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { ENGINE_TOKEN, ENGINE_URL } from "./env";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { E2E_TMP, ENGINE_TOKEN, ENGINE_URL } from "./env";
 
 // Se ejecuta en WebKit con perfil de iPhone (proyecto "mobile-webkit"): Safari dibuja
 // distinto que Chromium y aqui han aparecido fallos que en escritorio no se veian.
@@ -33,6 +35,9 @@ test("iPhone: la barra lateral muestra el titulo de las conversaciones", async (
   expect(ink.fill).not.toMatch(/rgba\(.*, 0\)$|transparent/);
   expect(ink.opacity).toBe("1");
   await page.screenshot({ path: test.info().outputPath("barra-lateral-iphone.png") });
+  // Al abrir el cajon en tactil, la app manda al motor las medidas de la fila.
+  const report = join(E2E_TMP, "home", "client-diagnostics.jsonl");
+  await expect.poll(() => existsSync(report) && readFileSync(report, "utf-8").includes('"sidebar-row"')).toBe(true);
 
   // La cabecera del chat tambien muestra el titulo.
   await title.click();

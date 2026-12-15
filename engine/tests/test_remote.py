@@ -367,3 +367,24 @@ async def test_ui_page_is_always_revalidated(make_runtime, ui: Path):
             assert (await client.get(path)).headers["cache-control"] == "no-cache"
         asset = await client.get("/assets/index-abc123.js")
         assert "immutable" in asset.headers["cache-control"]
+
+
+async def test_client_diagnostics_are_kept_locally(make_runtime):
+    runtime = await make_runtime()
+    app = create_app(runtime, token="local")
+    headers = {"Authorization": "Bearer local"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+    ) as client:
+        assert (
+            await client.post("/api/diagnostics/client", json={"kind": "row", "data": {}})
+        ).status_code == 401
+        for i in range(55):
+            response = await client.post(
+                "/api/diagnostics/client", json={"kind": "sidebar-row", "data": {"n": i}}, headers=headers
+            )
+            assert response.status_code == 204
+        big = {"kind": "x", "data": {"blob": "a" * 70_000}}
+        assert (await client.post("/api/diagnostics/client", json=big, headers=headers)).status_code == 413
+    lines = (runtime.home / "client-diagnostics.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 50 and json.loads(lines[-1])["data"] == {"n": 54}
