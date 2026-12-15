@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.1](https://github.com/ahiram1701/Yarbis/compare/v2.9.0...v2.9.1) (2026-12-15)
+
+
+### Correcciones
+
+* **movil:** diagnóstico del dibujo de la barra lateral en iPhone ([#71](https://github.com/ahiram1701/Yarbis/issues/71)) ([1e687cf](https://github.com/ahiram1701/Yarbis/commit/1e687cf57eabbf069b8c468e897add0039b42fb9))
+
 ## [2.9.0](https://github.com/ahiram1701/Yarbis/compare/v2.8.1...v2.9.0) (2026-12-15)
 
 
