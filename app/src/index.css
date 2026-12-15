@@ -814,7 +814,8 @@ button {
 /* Respuestas: entran «impresas» de arriba abajo con una linea de escaneo. */
 :root[data-fx="holo"]:not([data-animations="off"]) [data-testid="assistant-message"].msg-in {
   position: relative;
-  animation: holo-print 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  /* backwards: al terminar no queda clip-path, que recortaba los anillos del avatar. */
+  animation: holo-print 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 :root[data-fx="holo"]:not([data-animations="off"]) [data-testid="assistant-message"].msg-in::after {
   content: "";
@@ -830,12 +831,13 @@ button {
   animation: holo-print-line 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 @keyframes holo-print {
+  /* Margen negativo: tampoco durante la animacion se cortan los anillos del avatar. */
   from {
-    clip-path: inset(0 0 100% 0);
+    clip-path: inset(-40px -40px 100% -40px);
     opacity: 0.4;
   }
   to {
-    clip-path: inset(0 0 0 0);
+    clip-path: inset(-40px -40px -40px -40px);
     opacity: 1;
   }
 }

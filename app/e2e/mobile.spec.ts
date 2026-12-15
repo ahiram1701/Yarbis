@@ -57,6 +57,14 @@ test("iPhone: fijar, vista previa del ultimo mensaje y ajustes en pantallas", as
   await expect(row.getByTestId("conversation-preview")).toContainText(`eco: ${name}`);
 
   await row.getByRole("button", { name: `Más acciones para ${name}` }).click();
+  // El menu no queda recortado dentro de la fila ni la desplaza (pasaba en 2.12.0).
+  await expect(page.getByRole("menuitem", { name: "Fijar arriba" })).toBeVisible();
+  expect(
+    await row.evaluate((el) => {
+      const box = el.parentElement!;
+      return [box.scrollTop, getComputedStyle(box).overflow];
+    }),
+  ).toEqual([0, "visible"]);
   await page.getByRole("menuitem", { name: "Fijar arriba" }).click();
   await expect(nav.getByRole("region", { name: "Fijadas" })).toContainText(name);
 
