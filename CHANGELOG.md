@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.12.1](https://github.com/ahiram1701/Yarbis/compare/v2.12.0...v2.12.1) (2026-12-15)
+
+
+### Correcciones
+
+* **movil:** el menu de una fila ya no la recorta y el avatar no se corta en las respuestas ([#79](https://github.com/ahiram1701/Yarbis/issues/79)) ([eed80f1](https://github.com/ahiram1701/Yarbis/commit/eed80f15936140b57e06bf407562eeb10cbdbb55))
+
 ## [2.12.0](https://github.com/ahiram1701/Yarbis/compare/v2.11.0...v2.12.0) (2026-12-15)
 
 
