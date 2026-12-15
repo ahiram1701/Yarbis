@@ -884,9 +884,24 @@ def create_app(
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     if ui_dir is not None:
-        app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")
+        app.mount("/", UiFiles(directory=ui_dir, html=True), name="ui")
 
     return app
+
+
+class UiFiles(StaticFiles):
+    """Interfaz web del movil. La pagina, el service worker y el manifiesto se revalidan
+    siempre: si Safari los guardara (sin Cache-Control lo hace a ojo), seguiria cargando
+    la version anterior de la app aunque el escritorio ya se haya actualizado. Los
+    archivos de assets/ llevan un hash en el nombre y si pueden guardarse para siempre."""
+
+    async def get_response(self, path: str, scope: Any) -> Response:
+        response = await super().get_response(path, scope)
+        if path.replace("\\", "/").startswith("assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def openapi_json(app: FastAPI) -> str:

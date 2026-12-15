@@ -351,3 +351,19 @@ def test_pairing_code_expires_and_locks_after_failures():
     assert not pairing.redeem(code)  # anulado tras los fallos
     code = pairing.new_code()
     assert pairing.redeem(f" {code[:3]} {code[3:]} ")  # espacios permitidos
+
+
+async def test_ui_page_is_always_revalidated(make_runtime, ui: Path):
+    # Sin Cache-Control, Safari guardaba index.html y el iPhone seguia en la version vieja.
+    (ui / "assets").mkdir()
+    (ui / "assets" / "index-abc123.js").write_text("console.log(1)", encoding="utf-8")
+    (ui / "sw.js").write_text("// sw", encoding="utf-8")
+    runtime = await make_runtime()
+    app = create_app(runtime, token="local", ui_dir=ui)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+    ) as client:
+        for path in ("/", "/index.html", "/sw.js"):
+            assert (await client.get(path)).headers["cache-control"] == "no-cache"
+        asset = await client.get("/assets/index-abc123.js")
+        assert "immutable" in asset.headers["cache-control"]

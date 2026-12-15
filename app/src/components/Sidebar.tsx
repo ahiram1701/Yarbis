@@ -167,7 +167,7 @@ export const Sidebar = forwardRef<
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <ProjectMark project={p} />
-                  <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{p.name}</span>
+                  <span className="row-title min-w-0 flex-1">{p.name}</span>
                 </span>
               </button>
               <button
@@ -232,7 +232,7 @@ export const Sidebar = forwardRef<
               {items.map((c) =>
                 confirming === c.id ? (
                   <div key={c.id} role="group" aria-label={`Confirmar borrado de ${c.title}`} className="flex items-center gap-1 rounded-md bg-danger/10 px-2 py-1.5 text-sm">
-                    <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-danger">¿Borrar «{c.title}»?</span>
+                    <span className="row-title min-w-0 flex-1 text-danger">¿Borrar «{c.title}»?</span>
                     <button
                       type="button"
                       aria-label="Sí, borrar"
@@ -386,10 +386,13 @@ function ConversationRow({
       }}
     >
       {selected && <span aria-hidden className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent" />}
-      <button
-        type="button"
+      {/* Un div con rol de boton (no <button>): Safari de iOS aplica a los botones su
+          apariencia nativa y en algunos iPhone el titulo quedaba sin dibujar. */}
+      <div
+        role="button"
+        tabIndex={0}
         aria-current={selected ? "page" : undefined}
-        className={`block min-w-0 flex-1 select-none px-3 py-2 text-left text-sm [-webkit-touch-callout:none] pointer-coarse:py-2.5 ${c.archived ? "text-muted" : ""}`}
+        className={`min-w-0 flex-1 cursor-pointer select-none px-3 py-2 text-left text-sm outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-accent/60 pointer-coarse:py-2.5 ${c.archived ? "text-muted" : "text-fg"}`}
         title={`${c.title} (doble clic para renombrar)`}
         onClick={(e) => {
           if (longPressed.current) {
@@ -399,24 +402,35 @@ function ConversationRow({
           }
           onSelect();
         }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect();
+          } else if (e.key === "F2") {
+            e.preventDefault();
+            onRenaming();
+          }
+        }}
         onDoubleClick={onRenaming}
       >
-        <span className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           {c.archived && <Archive className="size-3.5 shrink-0" aria-label="Archivada" />}
           {project && <ProjectMark project={project} className="size-3.5" />}
-          <span className={`block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap ${unread ? "font-semibold" : ""}`}>{c.title}</span>
+          <span className={`row-title min-w-0 flex-1 ${unread ? "font-semibold" : ""}`} data-testid="conversation-title">
+            {c.title || "Sin título"}
+          </span>
           {running ? (
             <span className="live-dot shrink-0" role="status" aria-label="Respondiendo" title="Respondiendo…" />
           ) : unread ? (
             <span className="size-2 shrink-0 rounded-full bg-accent" role="status" aria-label="Respuesta nueva" title="Respuesta nueva" />
           ) : null}
-        </span>
+        </div>
         {preview && (
-          <span className="mt-0.5 block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted" data-testid="conversation-preview">
+          <span className="row-title mt-0.5 text-xs text-muted" data-testid="conversation-preview">
             {preview}
           </span>
         )}
-      </button>
+      </div>
       {children(openSignal)}
     </div>
   );

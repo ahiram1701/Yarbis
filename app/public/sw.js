@@ -1,7 +1,7 @@
 // Service worker minimo de la PWA de Yarbis: permite instalarla y abrirla sin red
 // (muestra la interfaz; los datos siempre vienen en vivo del motor).
 // Nunca guarda nada de /api/: conversaciones y tokens no se cachean.
-const CACHE = "yarbis-shell-v2";
+const CACHE = "yarbis-shell-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/", "/manifest.json"])));
@@ -20,7 +20,9 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   // Red primero (siempre la version actual); la cache solo si no hay conexion.
   event.respondWith(
-    fetch(event.request)
+    // "no-cache": revalida con el motor y no usa la cache HTTP de Safari (que podia
+    // devolver un index.html viejo, con la version anterior de la app).
+    fetch(event.request, event.request.mode === "navigate" ? { cache: "no-cache" } : undefined)
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();
