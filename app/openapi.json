@@ -1214,6 +1214,38 @@
         }
       }
     },
+    "/api/diagnostics/client": {
+      "post": {
+        "summary": "Client Diagnostic",
+        "description": "Guarda (en local) un diagnostico de la interfaz enviado por un dispositivo.",
+        "operationId": "client_diagnostic_api_diagnostics_client_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientDiagnostic"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/push/subscriptions": {
       "post": {
         "summary": "Push Subscribe",
@@ -3042,6 +3074,28 @@
           "label"
         ],
         "title": "CatalogInput"
+      },
+      "ClientDiagnostic": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_.-]+$",
+            "title": "Kind"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ClientDiagnostic",
+        "description": "Medidas de la interfaz que envia un dispositivo (p. ej. el iPhone) para depurar\nfallos de dibujo que solo ocurren alli. Se guardan en local, en el propio equipo."
       },
       "ConversationCreate": {
         "properties": {

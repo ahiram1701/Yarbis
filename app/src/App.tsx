@@ -13,6 +13,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Toaster } from "./components/Toaster";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { syncAppIcon } from "./lib/app-icon";
+import { reportSidebarRow } from "./lib/diagnostics";
 import { applyAppearance } from "./lib/appearance";
 import { onTrayNewConversation } from "./lib/desktop";
 import { startDesktopNotifications } from "./lib/desktop-notify";
@@ -325,6 +326,12 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   };
   useEffect(() => startDesktopNotifications(api, (id) => openFromNotification.current(id)), [api]);
   useEffect(() => unlockAudioOnGesture(), []);
+  // Movil: al abrir el cajon, medir como se dibuja la fila (diagnostico del titulo en iPhone).
+  useEffect(() => {
+    if (!menu || loading) return;
+    const timer = setTimeout(() => reportSidebarRow(api), 800);
+    return () => clearTimeout(timer);
+  }, [menu, loading, api]);
 
   return (
     <div className="flex h-full">

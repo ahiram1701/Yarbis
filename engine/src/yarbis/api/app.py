@@ -7,6 +7,7 @@ import contextlib
 import json
 import subprocess
 from collections.abc import AsyncIterator, Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -20,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from yarbis import __version__, app_icon
 from yarbis.api.schemas import (
     AppIconStatus,
+    ClientDiagnostic,
     ConversationCreate,
     ConversationDetail,
     ConversationPatch,
@@ -588,6 +590,15 @@ def create_app(
     async def push_info() -> PushInfo:
         return PushInfo(public_key=runtime.push.vapid().public_key)
 
+    @app.post("/api/diagnostics/client", status_code=204)
+    async def client_diagnostic(body: ClientDiagnostic) -> Response:
+        """Guarda (en local) un diagnostico de la interfaz enviado por un dispositivo."""
+        line = json.dumps({"at": utc_now_iso(), "kind": body.kind, "data": body.data}, ensure_ascii=False)
+        if len(line) > DIAGNOSTIC_MAX_BYTES:
+            raise HTTPException(413, "Diagnostico demasiado grande")
+        await asyncio.to_thread(_append_diagnostic, runtime.home / "client-diagnostics.jsonl", line)
+        return Response(status_code=204)
+
     @app.post("/api/push/subscriptions", status_code=204)
     async def push_subscribe(body: PushSubscription) -> Response:
         try:
@@ -887,6 +898,21 @@ def create_app(
         app.mount("/", UiFiles(directory=ui_dir, html=True), name="ui")
 
     return app
+
+
+DIAGNOSTIC_MAX_BYTES = 64_000
+DIAGNOSTIC_KEEP_LINES = 50
+
+
+def _append_diagnostic(path: Path, line: str) -> None:
+    """Anade una linea y conserva solo las ultimas DIAGNOSTIC_KEEP_LINES."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    lines = [*lines[-(DIAGNOSTIC_KEEP_LINES - 1) :], line]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def utc_now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class UiFiles(StaticFiles):

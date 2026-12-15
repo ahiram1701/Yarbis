@@ -133,6 +133,9 @@ export class ApiClient {
   }
 
   health = () => this.request<Health>("GET", "/api/health");
+  /** Diagnostico de la interfaz (se guarda en local, en el motor de este equipo). */
+  clientDiagnostic = (kind: string, data: Record<string, unknown>) =>
+    this.request<void>("POST", "/api/diagnostics/client", { kind, data });
   listConversations = (projectId?: string, includeArchived = false) => {
     const params = new URLSearchParams();
     if (projectId) params.set("project_id", projectId);
