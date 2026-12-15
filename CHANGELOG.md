@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.0](https://github.com/ahiram1701/Yarbis/compare/v2.9.1...v2.10.0) (2026-12-15)
+
+
+### Novedades
+
+* **ux:** sonidos en modo vibrar, editar y buscar mensajes, gestos y avatar ([#73](https://github.com/ahiram1701/Yarbis/issues/73)) ([56f4cd0](https://github.com/ahiram1701/Yarbis/commit/56f4cd07fa2ca95f5275f4b8af4af5e9f785f81c))
+
 ## [2.9.1](https://github.com/ahiram1701/Yarbis/compare/v2.9.0...v2.9.1) (2026-12-15)
 
 
