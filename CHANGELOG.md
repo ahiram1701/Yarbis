@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.12.2](https://github.com/ahiram1701/Yarbis/compare/v2.12.1...v2.12.2) (2026-12-15)
+
+
+### Correcciones
+
+* **barra:** el menu de una conversacion se abre entero y por encima de la lista ([#81](https://github.com/ahiram1701/Yarbis/issues/81)) ([161f97c](https://github.com/ahiram1701/Yarbis/commit/161f97c49556cad0dac1014d916e0ff222b1fe80))
+
 ## [2.12.1](https://github.com/ahiram1701/Yarbis/compare/v2.12.0...v2.12.1) (2026-12-15)
 
 
