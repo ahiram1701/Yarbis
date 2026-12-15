@@ -77,5 +77,8 @@ if look '{"preset": "holo", "theme": "dark"}'; then
   shot "menu=1" "6-holograma-barra" 8
   shot "c=$LAST" "7-holograma-chat" 8
 fi
+if look '{"preset": "holo", "theme": "dark", "holo_hue": "ambar", "holo_intensity": "alta"}'; then
+  shot "c=$LAST" "8-holograma-ambar" 8
+fi
 xcrun simctl list devices | grep "$UDID" >"$OUT/device.txt" || true
 echo "Capturas en $OUT"

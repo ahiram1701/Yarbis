@@ -1226,6 +1226,26 @@ export interface components {
              */
             boot_animation: boolean;
             /**
+             * Holo Hue
+             * @description Tono del tema Holograma
+             * @default cian
+             * @enum {string}
+             */
+            holo_hue: "cian" | "ambar" | "verde" | "rojo";
+            /**
+             * Holo Intensity
+             * @description Cuanto se mueve y brilla el fondo del tema Holograma
+             * @default media
+             * @enum {string}
+             */
+            holo_intensity: "baja" | "media" | "alta";
+            /**
+             * Holo Motion
+             * @description Holograma: el fondo se mueve un poco al inclinar el celular
+             * @default true
+             */
+            holo_motion: boolean;
+            /**
              * Ui Feedback
              * @description Respuesta al enviar y al recibir: sonido (respeta el modo silencio del iPhone), sonido siempre, vibracion o ambos
              * @default off

@@ -222,6 +222,15 @@ class AppearanceSettings(BaseModel):
     boot_animation: bool = Field(
         default=True, description="Secuencia de arranque al abrir la app (tema Holograma)"
     )
+    holo_hue: Literal["cian", "ambar", "verde", "rojo"] = Field(
+        default="cian", description="Tono del tema Holograma"
+    )
+    holo_intensity: Literal["baja", "media", "alta"] = Field(
+        default="media", description="Cuanto se mueve y brilla el fondo del tema Holograma"
+    )
+    holo_motion: bool = Field(
+        default=True, description="Holograma: el fondo se mueve un poco al inclinar el celular"
+    )
     ui_feedback: Literal["off", "sound", "sound_always", "haptic", "both"] = Field(
         default="off",
         description=(

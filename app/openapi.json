@@ -2801,6 +2801,35 @@
             "description": "Secuencia de arranque al abrir la app (tema Holograma)",
             "default": true
           },
+          "holo_hue": {
+            "type": "string",
+            "enum": [
+              "cian",
+              "ambar",
+              "verde",
+              "rojo"
+            ],
+            "title": "Holo Hue",
+            "description": "Tono del tema Holograma",
+            "default": "cian"
+          },
+          "holo_intensity": {
+            "type": "string",
+            "enum": [
+              "baja",
+              "media",
+              "alta"
+            ],
+            "title": "Holo Intensity",
+            "description": "Cuanto se mueve y brilla el fondo del tema Holograma",
+            "default": "media"
+          },
+          "holo_motion": {
+            "type": "boolean",
+            "title": "Holo Motion",
+            "description": "Holograma: el fondo se mueve un poco al inclinar el celular",
+            "default": true
+          },
           "ui_feedback": {
             "type": "string",
             "enum": [
