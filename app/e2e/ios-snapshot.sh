@@ -14,7 +14,8 @@ ENGINE="http://127.0.0.1:$PORT"
 
 uv run --project ../engine yarbis serve --fake-provider --port "$PORT" --token "$TOKEN" \
   --home "$TMP/home" --workspace "$TMP/ws" >"$OUT/engine.log" 2>&1 &
-pnpm exec vite --port 1420 --strictPort --host 127.0.0.1 >"$OUT/vite.log" 2>&1 &
+pnpm exec vite build >"$OUT/build.log" 2>&1
+pnpm exec vite preview --port 1420 --strictPort --host 127.0.0.1 >"$OUT/vite.log" 2>&1 &
 
 for _ in $(seq 120); do
   curl -sf "$ENGINE/api/health" >/dev/null && curl -sf http://127.0.0.1:1420 >/dev/null && break
@@ -49,7 +50,19 @@ shot() {
   sleep "${3:-12}"
   xcrun simctl io "$UDID" screenshot "$OUT/$2.png"
 }
-shot "menu=1" "1-barra-lateral" 25
+# Primera carga (Safari arranca en frio), luego las capturas.
+shot "c=$LAST" "0-calentamiento" 20
 shot "c=$LAST" "2-chat"
+shot "menu=1" "1-barra-lateral"
+# Tema Holograma (si existe en esta version): se elige por la API de ajustes.
+api "$ENGINE/api/settings" | python3 -c '
+import json, sys
+s = json.load(sys.stdin)["settings"]
+s["appearance"].update(preset="holo", theme="dark")
+json.dump(s, sys.stdout)' >"$TMP/holo.json"
+if api -X PUT "$ENGINE/api/settings" --data @"$TMP/holo.json" >/dev/null; then
+  shot "menu=1" "3-holograma-barra" 8
+  shot "c=$LAST" "4-holograma-chat" 8
+fi
 xcrun simctl list devices | grep "$UDID" >"$OUT/device.txt" || true
 echo "Capturas en $OUT"
