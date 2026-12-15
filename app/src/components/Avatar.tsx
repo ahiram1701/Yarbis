@@ -1,8 +1,9 @@
-import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import { useAppearance } from "../hooks/useAppearance";
 import { isHolo } from "../lib/appearance";
 import { orbColors } from "../lib/app-icon";
 import { orbDataUrl } from "../lib/orb";
+import { LiveAvatar, liveStyleOf } from "./LiveAvatar";
 
 /**
  * Avatar del asistente: imagen, emoji o el logo de Yarbis.
@@ -16,36 +17,51 @@ export function Avatar({
   className = "",
   live = false,
   thinking = false,
+  speaking = false,
 }: {
   size?: number;
   className?: string;
   live?: boolean;
   thinking?: boolean;
+  /** Escribiendo la respuesta (el avatar vivo «habla»). */
+  speaking?: boolean;
 }) {
   const look = useAppearance();
   const { assistant_avatar: avatar, assistant_name: name } = look;
-  const state = useOrbState(live, thinking);
-  // El logo (orbe) toma tu color de acento.
-  const logo = useMemo(() => orbDataUrl(Math.max(size, 16), orbColors("accent", look)), [size, look]);
+  const state = useOrbState(live, thinking, speaking);
+  const holo = isHolo(look);
+  const liveStyle = liveStyleOf(avatar);
+  // El logo (orbe) toma tu color de acento y llena toda la cara (sin su cuadro del icono).
+  const logo = useMemo(() => orbDataUrl(Math.max(size, 16), orbColors("accent", look), { full: true }), [size, look]);
   const box = { width: size, height: size };
-  const common = { "aria-hidden": true, "data-state": state, style: box } as const;
-  let face: ReactElement;
-  if (avatar.startsWith("data:image/")) {
-    face = <img src={avatar} alt="" {...common} className={`orb shrink-0 object-cover ${isHolo(look) ? "" : className}`} />;
+  let inner: ReactElement;
+  let extra: CSSProperties = {};
+  let kind = "logo";
+  if (liveStyle) {
+    kind = "live";
+    inner = <LiveAvatar style={liveStyle} size={size} state={state ?? "idle"} />;
+  } else if (avatar.startsWith("data:image/")) {
+    kind = "image";
+    inner = <img src={avatar} alt="" />;
   } else if (avatar) {
-    face = (
-      <span
-        {...common}
-        style={{ ...box, fontSize: size * (look.avatar_bg ? 0.58 : 0.7), ...(look.avatar_bg ? { background: look.avatar_bg, borderRadius: "var(--avatar-radius)" } : {}) }}
-        className={`orb grid shrink-0 place-items-center leading-none ${isHolo(look) ? "" : className}`}
-        title={name}
-      >
-        {avatar}
-      </span>
-    );
+    kind = "emoji";
+    extra = { fontSize: size * (look.avatar_bg ? 0.58 : 0.7), ...(look.avatar_bg ? { background: look.avatar_bg } : {}) };
+    inner = <span>{avatar}</span>;
   } else {
-    face = <img src={logo} alt="" {...common} className={`orb shrink-0 ${isHolo(look) ? "" : className}`} data-testid="orb-logo" />;
+    inner = <img src={logo} alt="" data-testid="orb-logo" />;
   }
+  const face = (
+    <span
+      aria-hidden
+      data-state={state}
+      data-avatar={kind}
+      title={kind === "emoji" ? name : undefined}
+      style={{ ...box, ...extra }}
+      className={`orb avatar-face ${kind === "live" ? "avatar-live" : ""} ${holo ? "" : className}`}
+    >
+      {inner}
+    </span>
+  );
   if (!isHolo(look)) return face;
   // Tema Holograma: anillos HUD que giran alrededor (por fuera de la caja, sin moverla).
   return (
@@ -82,7 +98,7 @@ function HudRings({ detailed }: { detailed: boolean }) {
   );
 }
 
-function useOrbState(live: boolean, thinking: boolean): "idle" | "thinking" | "done" | undefined {
+function useOrbState(live: boolean, thinking: boolean, speaking = false): "idle" | "thinking" | "speaking" | "done" | undefined {
   const [done, setDone] = useState(false);
   const was = useRef(thinking);
   useEffect(() => {
@@ -94,6 +110,7 @@ function useOrbState(live: boolean, thinking: boolean): "idle" | "thinking" | "d
     }
     was.current = thinking;
   }, [thinking]);
+  if (thinking && speaking) return "speaking";
   if (thinking) return "thinking";
   if (done) return "done";
   return live ? "idle" : undefined;

@@ -29,12 +29,15 @@ function coilDash(size: number): [number, number] {
 }
 
 /** SVG del orbe (para la interfaz: barra lateral, chat vacio, vista previa). */
-export function orbSvg(size: number, { background, ink }: OrbColors): string {
+export function orbSvg(size: number, { background, ink }: OrbColors, { full = false } = {}): string {
   const c = size / 2;
   const small = size < SMALL_ORB_PX;
-  const inset = background && !small ? ORB.inset * size : 0;
+  // `full`: fondo a sangre, sin su propio cuadro redondeado (la forma la recorta quien lo
+  // muestra, p. ej. el avatar con --avatar-radius). Sin `full`: como el icono de la app.
+  const inset = background && !small && !full ? ORB.inset * size : 0;
+  const rx = full ? 0 : ORB.radius * size;
   const bg = background
-    ? `<rect x="${inset}" y="${inset}" width="${size - 2 * inset}" height="${size - 2 * inset}" rx="${ORB.radius * size}" fill="${background}"/>`
+    ? `<rect x="${inset}" y="${inset}" width="${size - 2 * inset}" height="${size - 2 * inset}" rx="${rx}" fill="${background}"/>`
     : "";
   if (small) {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${bg}<circle cx="${c}" cy="${c}" r="${SMALL.ring.r * size}" fill="none" stroke="${ink}" stroke-width="${SMALL.ring.width * size}"/><circle cx="${c}" cy="${c}" r="${SMALL.core.r * size}" fill="${ink}"/></svg>`;
@@ -49,8 +52,8 @@ export function orbSvg(size: number, { background, ink }: OrbColors): string {
   );
 }
 
-export function orbDataUrl(size: number, colors: OrbColors): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(orbSvg(size, colors))}`;
+export function orbDataUrl(size: number, colors: OrbColors, options: { full?: boolean } = {}): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(orbSvg(size, colors, options))}`;
 }
 
 /** Dibuja el orbe en un canvas (para generar el PNG del icono de la app). */

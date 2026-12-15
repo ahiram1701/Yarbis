@@ -69,12 +69,13 @@ async function drawAvatar(ctx: CanvasRenderingContext2D, size: number, look: App
     ctx.clip();
     drawCover(ctx, image, at, at, inner);
     ctx.restore();
-  } else if (avatar) {
+  } else if (avatar && !avatar.startsWith("live:")) {
     ctx.font = `${Math.round(size * 0.56)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(avatar, size / 2, size * 0.54);
   } else {
+    // Logo o avatar vivo (el icono no se anima): el orbe.
     drawOrb(ctx, size, { background: null, ink: onAccent(accent) });
   }
 }

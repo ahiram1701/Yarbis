@@ -245,7 +245,10 @@ class AppearanceSettings(BaseModel):
     assistant_avatar: str = Field(
         default="",
         max_length=MAX_AVATAR_CHARS,
-        description="Emoji o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)",
+        description=(
+            "Emoji, avatar vivo (live:nucleo|ondas|particulas|anillos) o imagen "
+            "data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)"
+        ),
     )
 
     @model_validator(mode="before")
@@ -277,6 +280,9 @@ class AppearanceSettings(BaseModel):
         if avatar.startswith("data:"):
             if not re.fullmatch(_IMAGE_DATA_URL, avatar):
                 raise ValueError("El avatar debe ser una imagen PNG, JPEG o WebP")
+        elif avatar.startswith("live:"):
+            if not re.fullmatch(r"live:(nucleo|ondas|particulas|anillos)", avatar):
+                raise ValueError("Avatar vivo desconocido")
         elif len(avatar) > 16:
             raise ValueError("El avatar debe ser un emoji o una imagen")
         background = self.chat_background_image

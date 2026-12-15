@@ -2868,7 +2868,7 @@
             "type": "string",
             "maxLength": 140000,
             "title": "Assistant Avatar",
-            "description": "Emoji o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)",
+            "description": "Emoji, avatar vivo (live:nucleo|ondas|particulas|anillos) o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)",
             "default": ""
           }
         },

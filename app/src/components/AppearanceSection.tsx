@@ -5,10 +5,12 @@ import { ACCENT_SWATCHES, accentContrast, DEFAULT_APPEARANCE, HOLO_PALETTES, PRE
 import { motionNeedsPermission, requestMotionPermission } from "../lib/motion";
 import type { ChatItem } from "../lib/chat-state";
 import { MessageView } from "./MessageView";
-import { APP_ICON_CHOICES, ICON_PX, orbPreview, renderAppIcon } from "../lib/app-icon";
+import { APP_ICON_CHOICES, ICON_PX, orbColors, orbPreview, renderAppIcon } from "../lib/app-icon";
+import { orbDataUrl } from "../lib/orb";
 import { fitImage, shrinkImage } from "../lib/images";
 import { feedback } from "../lib/sounds";
 import { Avatar } from "./Avatar";
+import { LIVE_LABELS, LIVE_STYLES, LiveAvatar } from "./LiveAvatar";
 import { AvatarCropper } from "./AvatarCropper";
 
 type AppearanceValue = Settings["appearance"];
@@ -512,12 +514,42 @@ export function AppearanceSection({
         <div className="field">
           <span>Avatar</span>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="grid size-12 place-items-center rounded-[var(--avatar-radius)] border border-border">
-              <Avatar size={40} live />
+            <span className="grid min-h-16 min-w-16 place-items-center" data-testid="avatar-preview">
+              <Avatar size={56} live />
             </span>
             <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Avatar">
-              <button type="button" role="radio" aria-checked={!value.assistant_avatar} className="btn px-2 py-1 text-xs" onClick={() => set({ assistant_avatar: "" })}>
-                Logo
+              <span className="w-full text-xs text-muted">Vivos (animados)</span>
+              {LIVE_STYLES.map((style) => {
+                const id = `live:${style}`;
+                const on = value.assistant_avatar === id;
+                return (
+                  <button
+                    key={style}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={`Avatar vivo ${LIVE_LABELS[style]}`}
+                    title={LIVE_LABELS[style]}
+                    className={`flex flex-col items-center gap-1 rounded-lg p-1.5 text-[11px] hover:bg-hover ${on ? "bg-hover ring-2 ring-accent/60" : ""}`}
+                    onClick={() => set({ assistant_avatar: id })}
+                  >
+                    <span className="avatar-face size-10 rounded-[var(--avatar-radius)]">
+                      <LiveAvatar style={style} size={40} state={on ? "speaking" : "idle"} />
+                    </span>
+                    {LIVE_LABELS[style]}
+                  </button>
+                );
+              })}
+              <span className="mt-1 w-full text-xs text-muted">Logo y emojis</span>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!value.assistant_avatar}
+                aria-label="Avatar logo"
+                className={`grid size-8 place-items-center rounded-md hover:bg-hover ${!value.assistant_avatar ? "bg-hover ring-2 ring-accent/50" : ""}`}
+                onClick={() => set({ assistant_avatar: "" })}
+              >
+                <img src={orbDataUrl(24, orbColors("accent", value as Appearance), { full: true })} alt="" className="size-6 rounded-[var(--avatar-radius)]" />
               </button>
               {EMOJIS.map((e) => (
                 <button
@@ -548,7 +580,7 @@ export function AppearanceSection({
               }}
             />
           </div>
-          {value.assistant_avatar && !value.assistant_avatar.startsWith("data:") && (
+          {value.assistant_avatar && !value.assistant_avatar.startsWith("data:") && !value.assistant_avatar.startsWith("live:") && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Fondo del emoji">
               <span className="mr-1 text-xs text-muted">Fondo</span>
               <button type="button" role="radio" aria-checked={!value.avatar_bg} className="btn px-2 py-0.5 text-xs" onClick={() => set({ avatar_bg: null })}>

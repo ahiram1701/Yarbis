@@ -172,3 +172,10 @@ def test_holo_hue_intensity_and_motion():
         AppearanceSettings(holo_hue="morado")  # pyright: ignore[reportArgumentType]
     with pytest.raises(ValidationError):
         AppearanceSettings(holo_intensity="maxima")  # pyright: ignore[reportArgumentType]
+
+
+def test_live_avatars():
+    for style in ("nucleo", "ondas", "particulas", "anillos"):
+        assert AppearanceSettings(assistant_avatar=f"live:{style}").assistant_avatar == f"live:{style}"
+    with pytest.raises(ValidationError):
+        AppearanceSettings(assistant_avatar="live:otro")

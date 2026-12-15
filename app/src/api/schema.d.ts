@@ -1266,7 +1266,7 @@ export interface components {
             app_icon: "orb" | "accent" | "dark" | "light" | "avatar" | "custom";
             /**
              * Assistant Avatar
-             * @description Emoji o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)
+             * @description Emoji, avatar vivo (live:nucleo|ondas|particulas|anillos) o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)
              * @default
              */
             assistant_avatar: string;
