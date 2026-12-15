@@ -587,6 +587,102 @@
         }
       }
     },
+    "/api/conversations/{conversation_id}/edit": {
+      "post": {
+        "summary": "Edit Last Message",
+        "description": "Cambia el texto de tu ultimo mensaje y vuelve a ejecutarlo (conserva los adjuntos).",
+        "operationId": "edit_last_message_api_conversations__conversation_id__edit_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditMessage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRef"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search": {
+      "get": {
+        "summary": "Search",
+        "description": "Busca en los titulos y en el texto de los mensajes de todas las conversaciones.",
+        "operationId": "search_api_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchHit"
+                  },
+                  "title": "Response Search Api Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{run_id}/events": {
       "get": {
         "summary": "Run Events",
@@ -1207,38 +1303,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PushInfo"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/diagnostics/client": {
-      "post": {
-        "summary": "Client Diagnostic",
-        "description": "Guarda (en local) un diagnostico de la interfaz enviado por un dispositivo.",
-        "operationId": "client_diagnostic_api_diagnostics_client_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ClientDiagnostic"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2707,6 +2771,19 @@
             "title": "Avatar Shape",
             "default": "circle"
           },
+          "avatar_bg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Bg",
+            "description": "Color de fondo del avatar emoji (#rrggbb; vacio = sin fondo)"
+          },
           "animations": {
             "type": "string",
             "enum": [
@@ -2724,11 +2801,18 @@
             "description": "Secuencia de arranque al abrir la app (tema Holograma)",
             "default": true
           },
-          "ui_sounds": {
-            "type": "boolean",
-            "title": "Ui Sounds",
-            "description": "Sonidos suaves al enviar y al recibir",
-            "default": false
+          "ui_feedback": {
+            "type": "string",
+            "enum": [
+              "off",
+              "sound",
+              "sound_always",
+              "haptic",
+              "both"
+            ],
+            "title": "Ui Feedback",
+            "description": "Respuesta al enviar y al recibir: sonido (respeta el modo silencio del iPhone), sonido siempre, vibracion o ambos",
+            "default": "off"
           },
           "assistant_name": {
             "type": "string",
@@ -3075,28 +3159,6 @@
         ],
         "title": "CatalogInput"
       },
-      "ClientDiagnostic": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "maxLength": 40,
-            "minLength": 1,
-            "pattern": "^[a-z0-9_.-]+$",
-            "title": "Kind"
-          },
-          "data": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Data"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind"
-        ],
-        "title": "ClientDiagnostic",
-        "description": "Medidas de la interfaz que envia un dispositivo (p. ej. el iPhone) para depurar\nfallos de dibujo que solo ocurren alli. Se guardan en local, en el propio equipo."
-      },
       "ConversationCreate": {
         "properties": {
           "title": {
@@ -3184,6 +3246,14 @@
               }
             ],
             "title": "Active Run Id"
+          },
+          "message_times": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Message Times"
           }
         },
         "type": "object",
@@ -3406,6 +3476,21 @@
         ],
         "title": "DocumentBlock",
         "description": "Adjunto con texto extraido (PDF, DOCX, texto...). El proveedor lo recibe como texto."
+      },
+      "EditMessage": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "EditMessage",
+        "description": "Texto nuevo para tu ultimo mensaje (se descarta la respuesta y se vuelve a ejecutar)."
       },
       "FileChange": {
         "properties": {
@@ -5190,6 +5275,46 @@
           "valid"
         ],
         "title": "ScheduledTaskStatus"
+      },
+      "SearchHit": {
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "snippet": {
+            "type": "string",
+            "title": "Snippet",
+            "default": ""
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "title"
+        ],
+        "title": "SearchHit",
+        "description": "Resultado de busqueda: una conversacion y, si coincide un mensaje, un fragmento."
       },
       "SecretStatus": {
         "properties": {

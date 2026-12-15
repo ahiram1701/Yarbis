@@ -210,6 +210,11 @@ class AppearanceSettings(BaseModel):
     sidebar_width: Literal["narrow", "normal", "wide"] = "normal"
     show_previews: bool = Field(default=True, description="Segunda linea con el ultimo mensaje en la lista")
     avatar_shape: Literal["circle", "rounded", "square"] = "circle"
+    avatar_bg: str | None = Field(
+        default=None,
+        pattern=HEX_COLOR,
+        description="Color de fondo del avatar emoji (#rrggbb; vacio = sin fondo)",
+    )
     animations: Literal["full", "subtle", "off"] = Field(
         default="full",
         description="Orbe que respira y piensa, entradas suaves... (respeta reducir movimiento)",
@@ -217,7 +222,13 @@ class AppearanceSettings(BaseModel):
     boot_animation: bool = Field(
         default=True, description="Secuencia de arranque al abrir la app (tema Holograma)"
     )
-    ui_sounds: bool = Field(default=False, description="Sonidos suaves al enviar y al recibir")
+    ui_feedback: Literal["off", "sound", "sound_always", "haptic", "both"] = Field(
+        default="off",
+        description=(
+            "Respuesta al enviar y al recibir: sonido (respeta el modo silencio del iPhone), "
+            "sonido siempre, vibracion o ambos"
+        ),
+    )
     assistant_name: str = Field(default="Yarbis", min_length=1, max_length=40)
     app_icon: Literal["orb", "accent", "dark", "light", "avatar", "custom"] = Field(
         default="orb", description="Icono de la app (el PNG lo dibuja la interfaz y se guarda aparte)"
@@ -227,6 +238,16 @@ class AppearanceSettings(BaseModel):
         max_length=MAX_AVATAR_CHARS,
         description="Emoji o imagen data:image/(png|jpeg|webp);base64,... (vacio = logo de Yarbis)",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sounds_to_feedback(cls, data: Any) -> Any:
+        """2.10: `ui_sounds` (si/no) pasa a `ui_feedback` (sonido, vibracion...)."""
+        if isinstance(data, dict) and "ui_sounds" in data:
+            data = dict(data)  # pyright: ignore[reportUnknownArgumentType]
+            sounds = data.pop("ui_sounds")
+            data.setdefault("ui_feedback", "sound" if sounds else "off")
+        return data
 
     @model_validator(mode="before")
     @classmethod

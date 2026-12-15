@@ -1,27 +1,60 @@
 /**
- * Sonidos de interfaz sintetizados con Web Audio (sin archivos): suaves y cortos.
- * Solo suenan con Ajustes → Apariencia → «Sonidos de interfaz». iOS exige que el audio
- * empiece tras un gesto: el contexto se crea (o se reanuda) en el primer toque o tecla.
+ * Respuesta de la interfaz al enviar y al recibir: sonidos sintetizados con Web Audio
+ * (sin archivos) y/o un toque de vibracion.
+ *
+ * Ajustes → Apariencia → «Respuesta al enviar y recibir» (`ui_feedback`):
+ * - "sound": sonido que respeta el modo silencio/vibrar del iPhone (regla de iOS).
+ * - "sound_always": suena aunque el iPhone este en vibrar (sesion de audio "playback").
+ * - "haptic": solo vibracion. En iPhone (Safari 18+) se consigue alternando un
+ *   <input type="checkbox" switch> oculto, que hace vibrar al sistema; en Android, vibrate().
+ * - "both": sonido (que respeta el silencio) + vibracion.
+ * iOS exige que el audio empiece tras un gesto: el contexto se crea en el primer toque.
  */
-import { currentAppearance } from "./appearance";
+import { currentAppearance, type Appearance } from "./appearance";
 
 export type Sound = "send" | "done" | "boot";
+export type Feedback = Appearance["ui_feedback"];
 
 let ctx: AudioContext | null = null;
 
-function context(): AudioContext | null {
+interface AudioSessionNavigator {
+  audioSession?: { type: string };
+}
+
+function setSessionType(mode: Feedback) {
+  const session = (navigator as unknown as AudioSessionNavigator).audioSession;
+  if (!session) return;
+  try {
+    // "playback" ignora el interruptor de silencio; "ambient" lo respeta (y no corta la musica).
+    session.type = mode === "sound_always" ? "playback" : "ambient";
+  } catch {
+    // Navegadores sin soporte completo: se queda como este.
+  }
+}
+
+function context(mode: Feedback): AudioContext | null {
   if (typeof window === "undefined") return null;
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
+  setSessionType(mode);
   ctx ??= new Ctor();
   if (ctx.state === "suspended") void ctx.resume().catch(() => {});
   return ctx;
 }
 
+export function wantsSound(mode: Feedback): boolean {
+  return mode === "sound" || mode === "sound_always" || mode === "both";
+}
+
+export function wantsHaptic(mode: Feedback): boolean {
+  return mode === "haptic" || mode === "both";
+}
+
 /** Desbloquea el audio en el primer gesto (necesario en Safari de iPhone). */
 export function unlockAudioOnGesture(): () => void {
   const unlock = () => {
-    if (currentAppearance().ui_sounds) context();
+    const mode = currentAppearance().ui_feedback;
+    if (wantsSound(mode)) context(mode);
   };
   window.addEventListener("pointerdown", unlock, { passive: true });
   window.addEventListener("keydown", unlock);
@@ -48,9 +81,8 @@ const NOTES: Record<Sound, [number, number, number][]> = {
   ],
 };
 
-export function play(sound: Sound, { force = false } = {}) {
-  if (!force && !currentAppearance().ui_sounds) return;
-  const audio = context();
+function playSound(sound: Sound, mode: Feedback) {
+  const audio = context(mode);
   if (!audio || audio.state !== "running") return;
   const now = audio.currentTime;
   const master = audio.createGain();
@@ -69,4 +101,37 @@ export function play(sound: Sound, { force = false } = {}) {
     osc.start(now + start);
     osc.stop(now + start + length + 0.02);
   }
+}
+
+let hapticLabel: HTMLLabelElement | null = null;
+
+/** Toque de vibracion: Android con vibrate(); iPhone con el interruptor nativo oculto. */
+export function haptic(pattern: number | number[] = 12) {
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    navigator.vibrate(pattern);
+    return;
+  }
+  if (typeof document === "undefined") return;
+  if (!hapticLabel) {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.setAttribute("switch", "");
+    input.id = "yarbis-haptic";
+    hapticLabel = document.createElement("label");
+    hapticLabel.htmlFor = input.id;
+    hapticLabel.setAttribute("aria-hidden", "true");
+    for (const el of [input, hapticLabel]) {
+      el.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
+      el.tabIndex = -1;
+    }
+    document.body.append(input, hapticLabel);
+  }
+  hapticLabel.click();
+}
+
+/** Respuesta de la interfaz segun el ajuste (`force` la reproduce aunque este apagada). */
+export function feedback(sound: Sound, { force, mode = currentAppearance().ui_feedback }: { force?: Feedback; mode?: Feedback } = {}) {
+  const effective = force ?? mode;
+  if (wantsSound(effective)) playSound(sound, effective);
+  if (wantsHaptic(effective) && sound !== "boot") haptic(sound === "done" ? [10, 60, 10] : 12);
 }

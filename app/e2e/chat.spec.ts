@@ -486,3 +486,49 @@ test("permitir siempre guarda la regla y la siguiente vez no pregunta", async ({
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Guardado.")).toBeVisible();
 });
+
+test("editar tu ultimo mensaje, buscar en mensajes y el menu de la cabecera", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("hola ornitorrinco");
+  await box.press("Enter");
+  await expect(page.getByTestId("assistant-message").last()).toContainText("eco: hola ornitorrinco");
+  // Separador del dia y hora del mensaje.
+  await expect(page.getByRole("separator", { name: "Hoy" })).toBeVisible();
+
+  // Editar: cambia el texto y la respuesta se vuelve a pedir (un solo turno).
+  await page.getByTestId("user-message").hover();
+  await page.getByRole("button", { name: "Editar mensaje" }).click();
+  await page.getByRole("textbox", { name: "Editar mensaje" }).fill("hola equidna");
+  await page.getByRole("button", { name: "Enviar de nuevo" }).click();
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  await expect(page.getByTestId("assistant-message")).toContainText("eco: hola equidna");
+  await expect(page.getByTestId("user-message")).toContainText("hola equidna");
+
+  // Buscar dentro de la conversacion (Ctrl+F).
+  await page.keyboard.press("Control+f");
+  await page.getByRole("searchbox", { name: "Buscar en esta conversación" }).fill("equidna");
+  await expect(page.getByTestId("chat-search")).toContainText("1 de 2");
+  await page.getByRole("button", { name: "Cerrar búsqueda" }).click();
+
+  // Buscar en mensajes desde la barra lateral (sin tildes ni mayusculas).
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await page.getByRole("searchbox", { name: "Buscar conversaciones" }).fill("EQUIDNA");
+  const hits = page.getByTestId("message-hits");
+  await expect(hits).toContainText("equidna");
+  await hits.getByRole("button").first().click();
+  await expect(page.getByTestId("chat-search")).toBeVisible();
+  await expect(page.getByTestId("user-message")).toContainText("hola equidna");
+
+  // Menu «⋯» de la cabecera: fijar y borrar con confirmacion.
+  const header = page.locator("header");
+  await header.getByRole("button", { name: /Más acciones/ }).click();
+  await page.getByRole("menuitem", { name: "Fijar arriba" }).click();
+  await expect(page.getByRole("region", { name: "Fijadas" }).or(page.locator("section[aria-label=Fijadas]"))).toBeVisible();
+  await header.getByRole("button", { name: /Más acciones/ }).click();
+  await page.getByRole("menuitem", { name: "Borrar" }).click();
+  await expect(page.getByRole("menu")).toContainText("No se puede deshacer");
+  await page.getByRole("menuitem", { name: "Cancelar" }).click();
+});

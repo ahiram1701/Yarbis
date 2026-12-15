@@ -1,8 +1,8 @@
-import { Brain, FileText, RotateCcw } from "lucide-react";
-import { isValidElement, type ReactNode } from "react";
+import { Brain, FileText, Pencil, RotateCcw, Share } from "lucide-react";
+import { isValidElement, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { ChatItem } from "../lib/chat-state";
+import { timeLabel, type ChatItem } from "../lib/chat-state";
 import { useAppearance } from "../hooks/useAppearance";
 import { Avatar } from "./Avatar";
 import { CopyButton } from "./CopyButton";
@@ -14,8 +14,11 @@ export function MessageView({
   onOpenArtifact,
   showIdentity = false,
   onRegenerate,
+  onEdit,
 }: {
   item: ChatItem;
+  /** Solo en tu ultimo mensaje, sin nada ejecutandose: cambiar el texto y volver a pedir. */
+  onEdit?: (text: string) => void;
   /** Solo en la ultima respuesta, cuando no hay nada ejecutandose. */
   onRegenerate?: () => void;
   onOpenArtifact?: (id: string) => void;
@@ -23,6 +26,10 @@ export function MessageView({
   showIdentity?: boolean;
 }) {
   const { assistant_name: name, message_style } = useAppearance();
+  const [editing, setEditing] = useState(false);
+  if (item.kind === "user" && editing && onEdit) {
+    return <EditBox initial={item.text} onCancel={() => setEditing(false)} onSave={(text) => (setEditing(false), onEdit(text))} />;
+  }
   if (item.kind === "user") {
     // Estilo documento: sin burbuja, a todo el ancho y con una linea del acento.
     const doc = message_style === "document";
@@ -42,24 +49,31 @@ export function MessageView({
           </div>
         )}
         {doc ? (
-          <div className="flex max-w-full items-start gap-1">
-            <div className="min-w-0 flex-1 whitespace-pre-wrap break-words border-l-2 border-accent/70 py-0.5 pl-3 font-medium">{item.text}</div>
-            <CopyButton text={item.text} label="Copiar mensaje" className="reveal shrink-0" />
-          </div>
+          <div className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-accent/70 py-0.5 pl-3 font-medium">{item.text}</div>
         ) : (
-          <div className="flex max-w-full items-center justify-end gap-1">
-            <CopyButton text={item.text} label="Copiar mensaje" className="reveal shrink-0" />
-            <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl bg-user px-4 py-2">{item.text}</div>
-          </div>
+          <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl bg-user px-4 py-2">{item.text}</div>
         )}
+        <div className={`flex items-center gap-0.5 ${doc ? "" : "justify-end"}`}>
+          {item.at && <time className="reveal px-1 text-[11px] text-muted" dateTime={item.at}>{timeLabel(item.at)}</time>}
+          <CopyButton text={item.text} label="Copiar mensaje" className="reveal shrink-0" />
+          {onEdit && <ActionButton label="Editar mensaje" icon={Pencil} onClick={() => setEditing(true)} />}
+        </div>
       </div>
     );
   }
   if (item.kind === "notice") {
     return (
-      <div className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${item.tone === "error" ? "bg-danger/10 text-danger" : "text-muted"}`}>
-        <span className="min-w-0 flex-1">{item.text}</span>
-        {onRegenerate && <RegenerateButton onClick={onRegenerate} label="Reintentar" />}
+      <div
+        role={item.tone === "error" ? "alert" : undefined}
+        className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${item.tone === "error" ? "border border-danger/30 bg-danger/10 text-danger" : "text-muted"}`}
+      >
+        <span className="min-w-0 flex-1 break-words">{item.tone === "error" ? `No se pudo completar la respuesta: ${item.text}` : item.text}</span>
+        {onRegenerate && (
+          <button type="button" className="btn shrink-0 border-danger/40 px-2 py-1 text-xs text-fg" onClick={onRegenerate}>
+            <RotateCcw className="mr-1 inline size-3.5" />
+            Reintentar
+          </button>
+        )}
       </div>
     );
   }
@@ -100,11 +114,68 @@ export function MessageView({
         </span>
       )}
       {!item.streaming && (item.text || onRegenerate) && (
-        <div className="mt-1 flex gap-0.5">
+        <div className="mt-1 flex items-center gap-0.5">
           {item.text && <CopyButton text={item.text} label="Copiar respuesta" className="reveal" />}
+          {item.text && canShare() && <ActionButton label="Compartir respuesta" icon={Share} onClick={() => void share(item.text)} />}
           {onRegenerate && <RegenerateButton onClick={onRegenerate} className="reveal" />}
+          {item.at && <time className="reveal px-1 text-[11px] text-muted" dateTime={item.at}>{timeLabel(item.at)}</time>}
         </div>
       )}
+    </div>
+  );
+}
+
+function canShare(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function" && window.matchMedia?.("(pointer: coarse)").matches;
+}
+
+async function share(text: string) {
+  try {
+    await navigator.share({ text });
+  } catch {
+    // Cancelado por el usuario.
+  }
+}
+
+function ActionButton({ label, icon: Icon, onClick }: { label: string; icon: typeof Pencil; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className="reveal grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-fg pointer-coarse:size-9"
+      onClick={onClick}
+    >
+      <Icon className="size-3.5" />
+    </button>
+  );
+}
+
+/** Editor en linea de tu ultimo mensaje. */
+function EditBox({ initial, onSave, onCancel }: { initial: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(initial);
+  const save = () => text.trim() && text.trim() !== initial.trim() ? onSave(text) : onCancel();
+  return (
+    <div className="flex flex-col items-end gap-2" data-testid="edit-message">
+      <textarea
+        aria-label="Editar mensaje"
+        className="input min-h-20 w-full max-w-[min(100%,40rem)] resize-y"
+        value={text}
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onCancel();
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
+        }}
+      />
+      <div className="flex gap-2">
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button type="button" className="btn-primary" disabled={!text.trim()} onClick={save}>
+          Enviar de nuevo
+        </button>
+      </div>
     </div>
   );
 }
@@ -115,7 +186,7 @@ function RegenerateButton({ onClick, label = "Regenerar respuesta", className = 
       type="button"
       aria-label={label}
       title={label}
-      className={`grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-fg ${className}`}
+      className={`grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-fg pointer-coarse:size-9 ${className}`}
       onClick={onClick}
     >
       <RotateCcw className="size-3.5" />

@@ -1,14 +1,15 @@
-import { ArrowDown, ArrowUp, Code2, FileText, Lightbulb, ListChecks, Loader2, Paperclip, Pencil, PenLine, Square, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiClient } from "../api/client";
-import { MODES, type AttachmentInfo, type Mode } from "../api/types";
-import type { UserAttachment } from "../lib/chat-state";
+import { MODES, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
+import { dayKey, dayLabel, type UserAttachment } from "../lib/chat-state";
+import { ChatSearch } from "./ChatSearch";
 import { useAppearance } from "../hooks/useAppearance";
 import { useChat } from "../hooks/useChat";
 import { ArtifactPanel } from "./ArtifactPanel";
 import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
-import { play } from "../lib/sounds";
+import { feedback } from "../lib/sounds";
 import { Avatar } from "./Avatar";
 import { ModelPicker } from "./ModelPicker";
 import { PermissionCard } from "./PermissionCard";
@@ -21,7 +22,13 @@ export function ChatView({
   defaultMode,
   defaultModel,
   onActivity,
+  headerMenu,
+  initialSearch,
 }: {
+  /** Menu «⋯» de la conversacion (lo pone App, que tiene proyectos y acciones). */
+  headerMenu?: (conversation: ConversationInfo, actions: { rename: () => void; copyMarkdown: () => void }) => ReactNode;
+  /** Abrir con la busqueda dentro de la conversacion ya escrita (desde la barra lateral). */
+  initialSearch?: string;
   api: ApiClient;
   conversationId: string;
   defaultMode: Mode;
@@ -44,6 +51,46 @@ export function ChatView({
   const stick = useRef(true);
   const [artifact, setArtifact] = useState<{ id: string; refresh: number } | null>(null);
   const latest = chat.state.artifact;
+  const [searching, setSearching] = useState(Boolean(initialSearch));
+  const [flash, setFlash] = useState<string | null>(null);
+  const suggestions = useMemo(() => pickSuggestions(), []);
+
+  // Ctrl/⌘+F: buscar dentro de la conversacion.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const jumpTo = (key: string) => {
+    stick.current = false;
+    document.querySelector(`[data-item="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setFlash(key);
+  };
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 1600);
+    return () => clearTimeout(t);
+  }, [flash]);
+
+  const copyMarkdown = () => {
+    const name = appearance.assistant_name;
+    const text = chat.state.items
+      .filter((i) => i.kind !== "notice" && i.text)
+      .map((i) => `**${i.kind === "user" ? "Tú" : name}:**\n\n${i.kind === "notice" ? "" : i.text}`)
+      .join("\n\n---\n\n");
+    const doc = `# ${chat.conversation?.title ?? "Conversación"}\n\n${text}\n`;
+    void navigator.clipboard?.writeText(doc).then(
+      () => toast("Conversación copiada como Markdown."),
+      () => toast.error("No se pudo copiar."),
+    );
+  };
+  const lastUser = chat.state.items.findLastIndex((i) => i.kind === "user");
 
   useEffect(() => {
     if (latest) setArtifact({ id: latest.id, refresh: latest.version });
@@ -113,7 +160,7 @@ export function ChatView({
     const attachments = pending;
     setPending([]);
     stick.current = true;
-    play("send");
+    feedback("send");
     void chat.send(text, attachments);
   };
 
@@ -141,7 +188,9 @@ export function ChatView({
             }}
           />
         ) : (
-          <h1 className="group/title flex min-w-0 flex-1 basis-full items-center gap-1 font-medium md:basis-auto">
+          <div className="flex min-w-0 flex-1 basis-full items-center gap-1.5 md:basis-auto">
+          <Avatar size={22} live thinking={chat.busy} className="shrink-0" />
+          <h1 className="group/title flex min-w-0 flex-1 items-center gap-1 font-medium">
             <button
               type="button"
               className="block min-w-0 rounded px-1 -mx-1 text-left hover:bg-hover"
@@ -153,6 +202,17 @@ export function ChatView({
             </button>
             <Pencil aria-hidden className="size-3.5 shrink-0 text-muted opacity-0 transition-opacity group-hover/title:opacity-100" />
           </h1>
+          <button
+            type="button"
+            aria-label="Buscar en esta conversación"
+            title={`Buscar en esta conversación (${navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+"}F)`}
+            className="btn-icon shrink-0 text-muted pointer-coarse:size-10"
+            onClick={() => setSearching((v) => !v)}
+          >
+            <Search className="size-4" />
+          </button>
+          {chat.conversation && headerMenu?.(chat.conversation, { rename: () => setEditingTitle(true), copyMarkdown })}
+          </div>
         )}
         <div className="-ml-9 flex w-[calc(100%+2.25rem)] min-w-0 items-center gap-2 md:ml-auto md:w-auto">
         <div className="min-w-0 flex-1 md:flex-none">
@@ -181,6 +241,14 @@ export function ChatView({
         </select>
         </div>
       </header>
+      {searching && (
+        <ChatSearch
+          items={chat.state.items}
+          initial={initialSearch}
+          onJump={jumpTo}
+          onClose={() => setSearching(false)}
+        />
+      )}
 
       <div className="relative min-h-0 flex-1">
       <div className="chat-backdrop" aria-hidden />
@@ -189,9 +257,11 @@ export function ChatView({
           {chat.state.items.length === 0 && (
             <div className="flex flex-col items-center gap-3 pt-16 text-center md:pt-24">
               <Avatar size={56} live thinking={chat.busy} />
-              <p className="text-2xl text-muted">¿En qué te ayudo?</p>
+              <p className="text-2xl text-muted">
+                {greeting()}. <span className="text-fg">¿En qué te ayudo?</span>
+              </p>
               <div className="mt-4 grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Sugerencias">
-                {SUGGESTIONS.map(({ icon: Icon, label, prompt }) => (
+                {suggestions.map(({ icon: Icon, label, prompt }) => (
                   <button
                     key={label}
                     type="button"
@@ -205,10 +275,31 @@ export function ChatView({
               </div>
             </div>
           )}
-          {chat.state.items.map((item, i, items) => (
+          {chat.state.items.map((item, i, items) => {
+            const at = item.kind !== "notice" ? item.at : undefined;
+            const prev = items.slice(0, i).findLast((p) => p.kind !== "notice" && p.at);
+            const prevAt = prev && prev.kind !== "notice" ? prev.at : undefined;
+            const newDay = Boolean(at && (!prevAt || dayKey(prevAt) !== dayKey(at)));
+            return (
+            <Fragment key={item.key}>
+            {newDay && at && (
+              <div className="flex items-center gap-3 py-1 text-xs text-muted" role="separator" aria-label={dayLabel(at)}>
+                <span className="h-px flex-1 bg-border" />
+                {dayLabel(at)}
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            )}
+            <div data-item={item.key} className={`rounded-xl transition-shadow ${flash === item.key ? "search-flash" : ""}`}>
             <MessageView
-              key={item.key}
               item={item}
+              onEdit={
+                i === lastUser && !chat.busy && chat.state.permissions.length === 0
+                  ? (text) => {
+                      stick.current = true;
+                      void chat.edit(text);
+                    }
+                  : undefined
+              }
               onRegenerate={
                 i === items.length - 1 && item.kind !== "user" && !chat.busy && chat.state.permissions.length === 0
                   ? () => {
@@ -219,7 +310,10 @@ export function ChatView({
               }
               showIdentity={item.kind === "assistant" && (i === 0 || chat.state.items[i - 1]?.kind === "user")}
               onOpenArtifact={(id) => setArtifact((a) => ({ id, refresh: (a?.refresh ?? 0) + 1 }))} />
-          ))}
+            </div>
+            </Fragment>
+            );
+          })}
           {chat.state.permissions.map((request) => (
             <PermissionCard
               key={request.request_id}
@@ -254,7 +348,7 @@ export function ChatView({
       </div>
 
       <div
-        className="border-t border-border p-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] md:p-4"
+        className="composer-bar border-t border-border p-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] md:p-4"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -292,6 +386,8 @@ export function ChatView({
           </button>
           <textarea
             ref={textarea}
+            // Movil: al abrir el teclado, seguir viendo el ultimo mensaje si ya estabas abajo.
+            onFocus={() => stick.current && setTimeout(() => bottom.current?.scrollIntoView({ block: "end" }), 300)}
             aria-label="Mensaje"
             className="max-h-[40dvh] min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 outline-none"
             enterKeyHint={touch ? "enter" : "send"}
@@ -344,4 +440,22 @@ const SUGGESTIONS = [
   { icon: Code2, label: "Ayúdame con código", prompt: "Revisa este código y dime cómo mejorarlo:\n\n" },
   { icon: PenLine, label: "Redacta un texto", prompt: "Redacta un correo breve y cordial para " },
   { icon: ListChecks, label: "Planifica una tarea", prompt: "Hazme un plan paso a paso para " },
+  { icon: Languages, label: "Traduce algo", prompt: "Traduce al inglés, con tono natural:\n\n" },
+  { icon: BookOpen, label: "Resume un texto", prompt: "Resume en 5 puntos clave:\n\n" },
+  { icon: CalendarDays, label: "Organiza mi semana", prompt: "Ayúdame a organizar mi semana. Estas son mis tareas: " },
+  { icon: Sparkles, label: "Dame ideas", prompt: "Dame 10 ideas creativas para " },
 ];
+
+/** Cuatro sugerencias al azar (cambian cada vez que abres una conversacion vacia). */
+function pickSuggestions() {
+  return [...SUGGESTIONS].sort(() => Math.random() - 0.5).slice(0, 4);
+}
+
+/** Saludo segun la hora del dia. */
+export function greeting(now = new Date()): string {
+  const h = now.getHours();
+  if (h < 6) return "Buenas noches";
+  if (h < 12) return "Buenos días";
+  if (h < 20) return "Buenas tardes";
+  return "Buenas noches";
+}

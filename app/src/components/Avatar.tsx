@@ -34,7 +34,12 @@ export function Avatar({
     face = <img src={avatar} alt="" {...common} className={`orb shrink-0 object-cover ${isHolo(look) ? "" : className}`} />;
   } else if (avatar) {
     face = (
-      <span {...common} style={{ ...box, fontSize: size * 0.7 }} className={`orb grid shrink-0 place-items-center leading-none ${isHolo(look) ? "" : className}`} title={name}>
+      <span
+        {...common}
+        style={{ ...box, fontSize: size * (look.avatar_bg ? 0.58 : 0.7), ...(look.avatar_bg ? { background: look.avatar_bg, borderRadius: "var(--avatar-radius)" } : {}) }}
+        className={`orb grid shrink-0 place-items-center leading-none ${isHolo(look) ? "" : className}`}
+        title={name}
+      >
         {avatar}
       </span>
     );

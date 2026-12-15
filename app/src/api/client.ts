@@ -10,6 +10,7 @@ import {
   type EngineEvent,
   type ModelInfo,
   type ProviderModels,
+  type SearchHit,
   type FileChange,
   type Health,
   type ArtifactDetail,
@@ -50,6 +51,21 @@ export class ApiClient {
 
   private readonly listeners = new Set<(event: EngineEvent) => void>();
   private eventsAbort: AbortController | null = null;
+  private readonly connectionListeners = new Set<(connected: boolean) => void>();
+  /** Estado del canal de eventos: null hasta el primer intento. */
+  connected: boolean | null = null;
+
+  /** Avisa cuando el canal de eventos con el motor se cae o vuelve. */
+  onConnection(listener: (connected: boolean) => void): () => void {
+    this.connectionListeners.add(listener);
+    return () => this.connectionListeners.delete(listener);
+  }
+
+  private setConnected(connected: boolean) {
+    if (this.connected === connected) return;
+    this.connected = connected;
+    for (const listener of [...this.connectionListeners]) listener(connected);
+  }
 
   /**
    * Avisos en vivo del motor (lo que haga el movil u otra ventana). Una sola conexion
@@ -92,6 +108,7 @@ export class ApiClient {
         if (!response.ok || !response.body) throw new ApiError(response.status, "Sin canal de eventos");
         for await (const message of parseSse(response.body)) {
           if (message.event === "ready") {
+            this.setConnected(true);
             if (connectedBefore) this.emit({ type: "resync" });
             connectedBefore = true;
             attempt = 0;
@@ -103,6 +120,7 @@ export class ApiClient {
         if (signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) this.emit({ type: "unauthorized" });
       }
+      this.setConnected(false);
       await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** attempt, 10_000)));
       attempt++;
     }
@@ -133,9 +151,6 @@ export class ApiClient {
   }
 
   health = () => this.request<Health>("GET", "/api/health");
-  /** Diagnostico de la interfaz (se guarda en local, en el motor de este equipo). */
-  clientDiagnostic = (kind: string, data: Record<string, unknown>) =>
-    this.request<void>("POST", "/api/diagnostics/client", { kind, data });
   listConversations = (projectId?: string, includeArchived = false) => {
     const params = new URLSearchParams();
     if (projectId) params.set("project_id", projectId);
@@ -149,6 +164,9 @@ export class ApiClient {
   renameConversation = (id: string, title: string) => this.patchConversation(id, { title });
   patchConversation = (id: string, body: ConversationPatch) =>
     this.request<ConversationInfo>("PATCH", `/api/conversations/${id}`, body);
+  editMessage = (id: string, text: string) =>
+    this.request<{ run_id: string }>("POST", `/api/conversations/${id}/edit`, { text });
+  search = (q: string) => this.request<SearchHit[]>("GET", `/api/search?q=${encodeURIComponent(q)}`);
   deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
   sendMessage = (id: string, text: string, attachmentIds: string[] = []) =>
     this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, { text, attachment_ids: attachmentIds });

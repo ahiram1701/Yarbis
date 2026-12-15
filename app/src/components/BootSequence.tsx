@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAppearance } from "../hooks/useAppearance";
 import { isHolo } from "../lib/appearance";
-import { play } from "../lib/sounds";
+import { feedback } from "../lib/sounds";
 
 const SEEN_KEY = "yarbis.boot-seen";
 const DURATION_MS = 2100;
@@ -19,7 +19,7 @@ export function BootSequence() {
   useEffect(() => {
     if (!show) return;
     sessionStorage.setItem(SEEN_KEY, "1");
-    play("boot");
+    feedback("boot");
     const done = setTimeout(() => setShow(false), DURATION_MS);
     const skip = () => setShow(false);
     window.addEventListener("keydown", skip);

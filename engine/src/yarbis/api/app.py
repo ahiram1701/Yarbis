@@ -7,7 +7,6 @@ import contextlib
 import json
 import subprocess
 from collections.abc import AsyncIterator, Iterable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -21,12 +20,12 @@ from fastapi.staticfiles import StaticFiles
 from yarbis import __version__, app_icon
 from yarbis.api.schemas import (
     AppIconStatus,
-    ClientDiagnostic,
     ConversationCreate,
     ConversationDetail,
     ConversationPatch,
     DevicePairRequest,
     DevicePairResult,
+    EditMessage,
     Health,
     LegacyImportRequest,
     MemoryCreate,
@@ -62,6 +61,7 @@ from yarbis.checkpoints import CheckpointError, FileChange
 from yarbis.config import Settings
 from yarbis.core.bus import BusEvent
 from yarbis.core.events import Event
+from yarbis.core.messages import Message, TextBlock
 from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
 from yarbis.forge import ForgedVersion, ForgeError, describe_backend
 from yarbis.legacy_import import ImportReport, import_legacy
@@ -80,6 +80,7 @@ from yarbis.storage import (
     MemoryEntry,
     NotificationInfo,
     ProjectInfo,
+    SearchHit,
 )
 from yarbis.webpush import PushError
 
@@ -275,6 +276,7 @@ def create_app(
             conversation=info,
             messages=await runtime.store.load_messages(conversation_id),
             active_run_id=runtime.runs.active_run(conversation_id),
+            message_times=await runtime.store.message_times(conversation_id),
         )
 
     @app.patch("/api/conversations/{conversation_id}")
@@ -331,6 +333,29 @@ def create_app(
             await runtime.store.append_message(conversation_id, message)
             raise HTTPException(409, str(exc)) from exc
         return RunRef(run_id=run_id)
+
+    @app.post("/api/conversations/{conversation_id}/edit", status_code=202)
+    async def edit_last_message(conversation_id: str, body: EditMessage) -> RunRef:
+        """Cambia el texto de tu ultimo mensaje y vuelve a ejecutarlo (conserva los adjuntos)."""
+        await require_conversation(conversation_id)
+        if runtime.runs.active_run(conversation_id):
+            raise HTTPException(409, "La conversación tiene una ejecución en curso")
+        message = await runtime.store.pop_last_turn(conversation_id)
+        if message is None:
+            raise HTTPException(422, "No hay ningún mensaje que editar")
+        others = [block for block in message.content if block.type != "text"]
+        edited = Message(role="user", content=[*others, TextBlock(text=body.text)])
+        try:
+            run_id = await runtime.runs.start(conversation_id, edited)
+        except ConversationBusyError as exc:
+            await runtime.store.append_message(conversation_id, message)
+            raise HTTPException(409, str(exc)) from exc
+        return RunRef(run_id=run_id)
+
+    @app.get("/api/search")
+    async def search(q: Annotated[str, Query(min_length=1, max_length=200)]) -> list[SearchHit]:
+        """Busca en los titulos y en el texto de los mensajes de todas las conversaciones."""
+        return await runtime.store.search(q)
 
     # --------------------------------------------------------------- ejecuciones
 
@@ -589,15 +614,6 @@ def create_app(
     @app.get("/api/push")
     async def push_info() -> PushInfo:
         return PushInfo(public_key=runtime.push.vapid().public_key)
-
-    @app.post("/api/diagnostics/client", status_code=204)
-    async def client_diagnostic(body: ClientDiagnostic) -> Response:
-        """Guarda (en local) un diagnostico de la interfaz enviado por un dispositivo."""
-        line = json.dumps({"at": utc_now_iso(), "kind": body.kind, "data": body.data}, ensure_ascii=False)
-        if len(line) > DIAGNOSTIC_MAX_BYTES:
-            raise HTTPException(413, "Diagnostico demasiado grande")
-        await asyncio.to_thread(_append_diagnostic, runtime.home / "client-diagnostics.jsonl", line)
-        return Response(status_code=204)
 
     @app.post("/api/push/subscriptions", status_code=204)
     async def push_subscribe(body: PushSubscription) -> Response:
@@ -894,25 +910,14 @@ def create_app(
             raise HTTPException(404)
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
+    # 2.9.1 guardaba un diagnostico del movil; ya no se usa.
+    with contextlib.suppress(OSError):
+        (runtime.home / "client-diagnostics.jsonl").unlink(missing_ok=True)
+
     if ui_dir is not None:
         app.mount("/", UiFiles(directory=ui_dir, html=True), name="ui")
 
     return app
-
-
-DIAGNOSTIC_MAX_BYTES = 64_000
-DIAGNOSTIC_KEEP_LINES = 50
-
-
-def _append_diagnostic(path: Path, line: str) -> None:
-    """Anade una linea y conserva solo las ultimas DIAGNOSTIC_KEEP_LINES."""
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    lines = [*lines[-(DIAGNOSTIC_KEEP_LINES - 1) :], line]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def utc_now_iso() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class UiFiles(StaticFiles):

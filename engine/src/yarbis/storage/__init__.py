@@ -9,6 +9,7 @@ from yarbis.storage.store import (
     MemoryEntry,
     NotificationInfo,
     ProjectInfo,
+    SearchHit,
     Store,
 )
 
@@ -22,6 +23,7 @@ __all__ = [
     "MemoryEntry",
     "NotificationInfo",
     "ProjectInfo",
+    "SearchHit",
     "Store",
     "create_engine_for",
     "migrate",

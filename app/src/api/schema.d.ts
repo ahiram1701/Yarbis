@@ -205,6 +205,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{conversation_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit Last Message
+         * @description Cambia el texto de tu ultimo mensaje y vuelve a ejecutarlo (conserva los adjuntos).
+         */
+        post: operations["edit_last_message_api_conversations__conversation_id__edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search
+         * @description Busca en los titulos y en el texto de los mensajes de todas las conversaciones.
+         */
+        get: operations["search_api_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -541,26 +581,6 @@ export interface paths {
         get: operations["push_info_api_push_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/diagnostics/client": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Client Diagnostic
-         * @description Guarda (en local) un diagnostico de la interfaz enviado por un dispositivo.
-         */
-        post: operations["client_diagnostic_api_diagnostics_client_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1188,6 +1208,11 @@ export interface components {
              */
             avatar_shape: "circle" | "rounded" | "square";
             /**
+             * Avatar Bg
+             * @description Color de fondo del avatar emoji (#rrggbb; vacio = sin fondo)
+             */
+            avatar_bg?: string | null;
+            /**
              * Animations
              * @description Orbe que respira y piensa, entradas suaves... (respeta reducir movimiento)
              * @default full
@@ -1201,11 +1226,12 @@ export interface components {
              */
             boot_animation: boolean;
             /**
-             * Ui Sounds
-             * @description Sonidos suaves al enviar y al recibir
-             * @default false
+             * Ui Feedback
+             * @description Respuesta al enviar y al recibir: sonido (respeta el modo silencio del iPhone), sonido siempre, vibracion o ambos
+             * @default off
+             * @enum {string}
              */
-            ui_sounds: boolean;
+            ui_feedback: "off" | "sound" | "sound_always" | "haptic" | "both";
             /**
              * Assistant Name
              * @default Yarbis
@@ -1377,19 +1403,6 @@ export interface components {
             /** Label */
             label: string;
         };
-        /**
-         * ClientDiagnostic
-         * @description Medidas de la interfaz que envia un dispositivo (p. ej. el iPhone) para depurar
-         *     fallos de dibujo que solo ocurren alli. Se guardan en local, en el propio equipo.
-         */
-        ClientDiagnostic: {
-            /** Kind */
-            kind: string;
-            /** Data */
-            data?: {
-                [key: string]: unknown;
-            };
-        };
         /** ConversationCreate */
         ConversationCreate: {
             /**
@@ -1414,6 +1427,8 @@ export interface components {
             messages: components["schemas"]["Message"][];
             /** Active Run Id */
             active_run_id?: string | null;
+            /** Message Times */
+            message_times?: string[];
         };
         /** ConversationInfo */
         ConversationInfo: {
@@ -1505,6 +1520,14 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+        };
+        /**
+         * EditMessage
+         * @description Texto nuevo para tu ultimo mensaje (se descarta la respuesta y se vuelve a ejecutar).
+         */
+        EditMessage: {
+            /** Text */
+            text: string;
         };
         /** FileChange */
         FileChange: {
@@ -2326,6 +2349,28 @@ export interface components {
             /** Conversation Id */
             conversation_id?: string | null;
         };
+        /**
+         * SearchHit
+         * @description Resultado de busqueda: una conversacion y, si coincide un mensaje, un fragmento.
+         */
+        SearchHit: {
+            /** Conversation Id */
+            conversation_id: string;
+            /** Title */
+            title: string;
+            /** Role */
+            role?: string | null;
+            /**
+             * Snippet
+             * @default
+             */
+            snippet: string;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+        };
         /** SecretStatus */
         SecretStatus: {
             /** Name */
@@ -3094,6 +3139,72 @@ export interface operations {
             };
         };
     };
+    edit_last_message_api_conversations__conversation_id__edit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditMessage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchHit"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_events_api_runs__run_id__events_get: {
         parameters: {
             query?: {
@@ -3659,37 +3770,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushInfo"];
-                };
-            };
-        };
-    };
-    client_diagnostic_api_diagnostics_client_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClientDiagnostic"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

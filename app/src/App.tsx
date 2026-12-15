@@ -5,6 +5,8 @@ import { forgetConnection, isPaired, NotPairedError, resolveConnection, type Eng
 import type { ConversationInfo, Mode, ProjectInfo } from "./api/types";
 import { BootSequence } from "./components/BootSequence";
 import { ChatView } from "./components/ChatView";
+import { ConnectionBanner } from "./components/ConnectionBanner";
+import { ConversationMenu } from "./components/ConversationMenu";
 import { HoloBackdrop } from "./components/HoloBackdrop";
 import { PairScreen } from "./components/PairScreen";
 import { ProjectPanel } from "./components/ProjectPanel";
@@ -13,13 +15,13 @@ import { Sidebar } from "./components/Sidebar";
 import { Toaster } from "./components/Toaster";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { syncAppIcon } from "./lib/app-icon";
-import { reportSidebarRow } from "./lib/diagnostics";
 import { applyAppearance } from "./lib/appearance";
 import { onTrayNewConversation } from "./lib/desktop";
 import { startDesktopNotifications } from "./lib/desktop-notify";
 import { startPresence, type PresenceHandle } from "./lib/presence";
-import { play, unlockAudioOnGesture } from "./lib/sounds";
+import { feedback, unlockAudioOnGesture } from "./lib/sounds";
 import { toast } from "./lib/toast";
+import { followVisualViewport } from "./lib/viewport";
 
 export function App({ connection }: { connection?: EngineConnection }) {
   const [conn, setConn] = useState<EngineConnection | null>(connection ?? null);
@@ -96,6 +98,8 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const api = useMemo(() => initialApi, [initialApi]);
   const [conversations, setConversations] = useState<ConversationInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  // Resultado de busqueda «en mensajes»: abrir la conversacion con la busqueda ya escrita.
+  const [jumpSearch, setJumpSearch] = useState<{ id: string; query: string; n: number } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [projects, setProjects] = useState<ProjectInfo[]>([]);
   const [project, setProject] = useState<string | null>(null);
@@ -103,6 +107,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   // ?menu=1 abre el cajon al cargar (lo usan las capturas del simulador de iPhone en CI).
   const [menu, setMenu] = useState(() => new URLSearchParams(window.location.search).get("menu") === "1");
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  const edge = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (selected) setUnread((set) => with_(set, selected, false));
   }, [selected]);
@@ -179,7 +184,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       if (id && event.type === "run.started") setRunning((set) => with_(set, id, true));
       if (id && event.type === "run.finished") {
         setRunning((set) => with_(set, id, false));
-        play("done");
+        feedback("done");
         if (id !== selectedRef.current || document.visibilityState !== "visible") setUnread((set) => with_(set, id, true));
       }
       if (event.type === "conversation.deleted" && event.conversation_id === selectedRef.current) {
@@ -326,17 +331,28 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   };
   useEffect(() => startDesktopNotifications(api, (id) => openFromNotification.current(id)), [api]);
   useEffect(() => unlockAudioOnGesture(), []);
-  // Movil: al abrir el cajon, medir como se dibuja la fila (diagnostico del titulo en iPhone).
-  useEffect(() => {
-    if (!menu || loading) return;
-    const timer = setTimeout(() => reportSidebarRow(api), 800);
-    return () => clearTimeout(timer);
-  }, [menu, loading, api]);
+  useEffect(() => followVisualViewport(), []);
 
   return (
-    <div className="flex h-full">
+    <div
+      className="flex h-full"
+      // Movil: deslizar desde el borde izquierdo abre el cajon.
+      onTouchStart={(e) => {
+        const t = e.touches[0]!;
+        edge.current = !menu && t.clientX < 24 && window.innerWidth < 768 ? { x: t.clientX, y: t.clientY } : null;
+      }}
+      onTouchEnd={(e) => {
+        const start = edge.current;
+        edge.current = null;
+        const t = e.changedTouches[0];
+        if (!start || !t) return;
+        const dx = t.clientX - start.x;
+        if (dx > 50 && dx > Math.abs(t.clientY - start.y) * 1.5) setMenu(true);
+      }}
+    >
       <HoloBackdrop />
       <BootSequence />
+      <ConnectionBanner api={api} />
       <button
         type="button"
         aria-label="Abrir menú"
@@ -379,6 +395,13 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
           setShowSettings(false);
           setEditingProject(null);
           setMenu(false);
+          setSelected(id);
+        }}
+        onOpenHit={(id, query) => {
+          setShowSettings(false);
+          setEditingProject(null);
+          setMenu(false);
+          setJumpSearch((j) => ({ id, query, n: (j?.n ?? 0) + 1 }));
           setSelected(id);
         }}
         onNew={() => void newConversation()}
@@ -446,7 +469,30 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
             }}
           />
         ) : selected ? (
-          <ChatView key={selected} api={api} conversationId={selected} defaultMode={defaultMode} defaultModel={defaultModel} onActivity={() => void refresh()} />
+          <ChatView
+            key={jumpSearch?.id === selected ? `${selected}:${jumpSearch.n}` : selected}
+            api={api}
+            conversationId={selected}
+            defaultMode={defaultMode}
+            defaultModel={defaultModel}
+            onActivity={() => void refresh()}
+            initialSearch={jumpSearch?.id === selected ? jumpSearch.query : undefined}
+            headerMenu={(c, actions) => (
+              <ConversationMenu
+                conversation={c}
+                projects={projects}
+                visible
+                confirmDelete
+                className="shrink-0"
+                onPin={(pinned) => pin(c.id, pinned)}
+                onRename={actions.rename}
+                onMove={(projectId) => move(c.id, projectId)}
+                onArchive={(archived) => archive(c.id, archived)}
+                onDelete={() => void remove(c.id)}
+                onExport={actions.copyMarkdown}
+              />
+            )}
+          />
         ) : (
           <div className="grid h-full place-items-center p-6">
             <div className="flex flex-col items-center gap-3 text-center">
