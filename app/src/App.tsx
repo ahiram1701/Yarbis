@@ -96,7 +96,8 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const [projects, setProjects] = useState<ProjectInfo[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [editingProject, setEditingProject] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
+  // ?menu=1 abre el cajon al cargar (lo usan las capturas del simulador de iPhone en CI).
+  const [menu, setMenu] = useState(() => new URLSearchParams(window.location.search).get("menu") === "1");
   const swipe = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (selected) setUnread((set) => with_(set, selected, false));

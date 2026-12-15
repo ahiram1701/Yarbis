@@ -147,7 +147,7 @@ export function ChatView({
               disabled={!chat.conversation}
               onClick={() => setEditingTitle(true)}
             >
-              <span className="block overflow-hidden text-ellipsis whitespace-nowrap">{chat.conversation?.title ?? "…"}</span>
+              <span className="row-title">{chat.conversation?.title || "…"}</span>
             </button>
             <Pencil aria-hidden className="size-3.5 shrink-0 text-muted opacity-0 transition-opacity group-hover/title:opacity-100" />
           </h1>

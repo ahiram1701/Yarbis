@@ -23,6 +23,15 @@ test("iPhone: la barra lateral muestra el titulo de las conversaciones", async (
   const rect = await title.boundingBox();
   expect(rect?.width ?? 0).toBeGreaterThan(40);
   expect(rect?.height ?? 0).toBeGreaterThan(8);
+  // Y se lee: color de texto opaco y distinto del fondo de la barra.
+  const ink = await title.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const aside = getComputedStyle(el.closest("aside")!);
+    return { color: style.color, fill: style.webkitTextFillColor, background: aside.backgroundColor, opacity: style.opacity };
+  });
+  expect(ink.color).not.toBe(ink.background);
+  expect(ink.fill).not.toMatch(/rgba\(.*, 0\)$|transparent/);
+  expect(ink.opacity).toBe("1");
   await page.screenshot({ path: test.info().outputPath("barra-lateral-iphone.png") });
 
   // La cabecera del chat tambien muestra el titulo.

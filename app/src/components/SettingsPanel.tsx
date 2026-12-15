@@ -233,6 +233,9 @@ export function SettingsPanel({
             );
           })}
           {visible.length === 0 && <p className="px-5 py-4 text-sm text-muted">Ningún ajuste coincide.</p>}
+          <p className="mt-auto px-5 py-3 text-xs text-muted" data-testid="app-version">
+            Yarbis {__APP_VERSION__}
+          </p>
         </nav>
         <div className={`min-h-0 flex-1 overflow-y-auto ${browsing ? "max-md:hidden" : ""}`}>
           <div className="mx-auto max-w-2xl space-y-8 px-5 py-6">

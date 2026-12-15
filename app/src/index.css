@@ -69,6 +69,26 @@ body {
   overscroll-behavior: none;
 }
 
+/* Titulos de una linea (barra lateral, cabecera del chat). Recorte con line-clamp y no
+   con text-overflow dentro de un hijo flex: en Safari de algunos iPhone ese texto quedaba
+   con ancho 0 (fila vacia). -webkit-box es lo que mejor soporta WebKit. */
+.row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+}
+
+/* Botones sin apariencia nativa de iOS (padding, color y fondo propios del sistema). */
+button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 /* iOS amplia la pagina al enfocar campos con letra de menos de 16 px: en tactil, nunca menos. */
 @media (pointer: coarse) {
   input,
