@@ -4,6 +4,8 @@ import type { ApiClient } from "../api/client";
 import { MODES, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
 import { dayKey, dayLabel, type UserAttachment } from "../lib/chat-state";
 import { ChatSearch } from "./ChatSearch";
+import { HudStatus } from "./HudStatus";
+import { isHolo } from "../lib/appearance";
 import { useAppearance } from "../hooks/useAppearance";
 import { useChat } from "../hooks/useChat";
 import { ArtifactPanel } from "./ArtifactPanel";
@@ -52,6 +54,7 @@ export function ChatView({
   const [artifact, setArtifact] = useState<{ id: string; refresh: number } | null>(null);
   const latest = chat.state.artifact;
   const [searching, setSearching] = useState(Boolean(initialSearch));
+  const [energy, setEnergy] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
   const suggestions = useMemo(() => pickSuggestions(), []);
 
@@ -161,6 +164,7 @@ export function ChatView({
     setPending([]);
     stick.current = true;
     feedback("send");
+    setEnergy((n) => n + 1);
     void chat.send(text, attachments);
   };
 
@@ -189,7 +193,7 @@ export function ChatView({
           />
         ) : (
           <div className="flex min-w-0 flex-1 basis-full items-center gap-1.5 md:basis-auto">
-          <Avatar size={22} live thinking={chat.busy} className="shrink-0" />
+          <Avatar size={22} live thinking={chat.busy} className="mr-1 shrink-0" />
           <h1 className="group/title flex min-w-0 flex-1 items-center gap-1 font-medium">
             <button
               type="button"
@@ -241,6 +245,9 @@ export function ChatView({
         </select>
         </div>
       </header>
+      {isHolo(appearance) && (
+        <HudStatus api={api} model={ownModel ?? defaultModel} usage={chat.state.usage} busy={chat.busy} />
+      )}
       {searching && (
         <ChatSearch
           items={chat.state.items}
@@ -413,6 +420,8 @@ export function ChatView({
               }
             }}
           />
+          <div className="relative shrink-0 rounded-full">
+          {energy > 0 && <span key={energy} className="energy-ring" aria-hidden />}
           {chat.running ? (
             <button type="button" aria-label="Detener" title="Detener (Esc)" className="btn-icon pointer-coarse:size-10 border border-border" onClick={() => void chat.cancel()}>
               <Square className="size-3.5 fill-current" />
@@ -422,6 +431,7 @@ export function ChatView({
               <ArrowUp className="size-4" />
             </button>
           )}
+          </div>
         </div>
       </div>
     </div>

@@ -775,3 +775,181 @@ button {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 70%, transparent);
   background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 }
+
+/* ───────────── Holograma 2.11: paralaje, intensidad y mensajes HUD ───────────── */
+/* Paralaje con el giroscopio (HoloBackdrop pone --tilt-x/--tilt-y en -1..1). Cada capa
+   se mueve distinto para dar profundidad. */
+.holo-backdrop canvas,
+.holo-backdrop .holo-scan {
+  transition: translate 0.25s ease-out;
+}
+.holo-backdrop canvas {
+  inset: -24px;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  translate: calc(var(--tilt-x, 0) * -18px) calc(var(--tilt-y, 0) * -18px);
+}
+.holo-backdrop .holo-grid {
+  translate: calc(var(--tilt-x, 0) * 30px) 0;
+}
+
+/* Intensidad. */
+:root[data-holo-intensity="baja"] .holo-grid {
+  opacity: 0.3;
+}
+:root[data-holo-intensity="baja"] .holo-scan {
+  opacity: 0.3;
+}
+:root[data-holo-intensity="baja"] .holo-scan::after {
+  animation: none;
+}
+:root[data-holo-intensity="alta"] .holo-grid {
+  opacity: 0.8;
+}
+:root[data-holo-intensity="alta"] {
+  --holo-glow: color-mix(in srgb, var(--color-accent) 75%, transparent);
+  --holo-line: color-mix(in srgb, var(--color-accent) 42%, transparent);
+}
+
+/* Respuestas: entran «impresas» de arriba abajo con una linea de escaneo. */
+:root[data-fx="holo"]:not([data-animations="off"]) [data-testid="assistant-message"].msg-in {
+  position: relative;
+  animation: holo-print 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+:root[data-fx="holo"]:not([data-animations="off"]) [data-testid="assistant-message"].msg-in::after {
+  content: "";
+  position: absolute;
+  left: -0.5rem;
+  right: -0.5rem;
+  height: 2px;
+  top: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+  box-shadow: 0 0 12px var(--holo-glow);
+  opacity: 0;
+  animation: holo-print-line 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes holo-print {
+  from {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+@keyframes holo-print-line {
+  0% {
+    top: 0;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+/* Marco HUD: linea que brilla a la izquierda de cada respuesta. */
+:root[data-fx="holo"] [data-testid="assistant-message"] {
+  border-left: 1px solid var(--holo-line);
+  padding-left: 0.75rem;
+  box-shadow: -6px 0 14px -12px var(--holo-glow);
+}
+/* Esquinas HUD en tus mensajes. */
+:root[data-fx="holo"] [data-testid="user-message"] .bg-user {
+  position: relative;
+}
+:root[data-fx="holo"] [data-testid="user-message"] .bg-user::before,
+:root[data-fx="holo"] [data-testid="user-message"] .bg-user::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  border: 1.5px solid var(--color-accent);
+  filter: drop-shadow(0 0 3px var(--holo-glow));
+}
+:root[data-fx="holo"] [data-testid="user-message"] .bg-user::before {
+  top: -2px;
+  right: -2px;
+  border-left: 0;
+  border-bottom: 0;
+}
+:root[data-fx="holo"] [data-testid="user-message"] .bg-user::after {
+  bottom: -2px;
+  left: -2px;
+  border-right: 0;
+  border-top: 0;
+}
+/* Parpadeo holografico ocasional en el titulo. */
+:root[data-fx="holo"]:not([data-animations="off"]) header h1 {
+  animation: holo-flicker 9s steps(1) infinite;
+}
+@keyframes holo-flicker {
+  0%,
+  91%,
+  93%,
+  95%,
+  100% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 0.55;
+  }
+  94% {
+    opacity: 0.8;
+  }
+}
+/* Onda de energia al enviar (ChatView pinta .energy-ring en el boton). */
+.energy-ring {
+  display: none;
+}
+:root[data-fx="holo"]:not([data-animations="off"]) .energy-ring {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 2px solid var(--color-accent);
+  box-shadow: 0 0 16px var(--holo-glow);
+  animation: energy-ring 0.75s ease-out forwards;
+}
+@keyframes energy-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+/* Franja de estado HUD bajo la cabecera del chat. */
+.hud-status {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--holo-line);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 7%, transparent), transparent 70%);
+}
+.hud-status b {
+  color: var(--color-accent);
+  font-weight: 500;
+  text-shadow: 0 0 8px var(--holo-glow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .holo-backdrop canvas,
+  .holo-backdrop .holo-grid {
+    translate: none;
+  }
+  :root[data-fx="holo"] [data-testid="assistant-message"].msg-in,
+  :root[data-fx="holo"] [data-testid="assistant-message"].msg-in::after,
+  :root[data-fx="holo"] header h1,
+  :root[data-fx="holo"] .energy-ring {
+    animation: none;
+  }
+}

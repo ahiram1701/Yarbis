@@ -1,7 +1,8 @@
 import { Check, ImagePlus, TriangleAlert, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Settings } from "../api/types";
-import { ACCENT_SWATCHES, accentContrast, DEFAULT_APPEARANCE, PRESETS, type Appearance } from "../lib/appearance";
+import { ACCENT_SWATCHES, accentContrast, DEFAULT_APPEARANCE, HOLO_PALETTES, PRESETS, resolvedAccent, type Appearance, type HoloHue } from "../lib/appearance";
+import { motionNeedsPermission, requestMotionPermission } from "../lib/motion";
 import type { ChatItem } from "../lib/chat-state";
 import { MessageView } from "./MessageView";
 import { APP_ICON_CHOICES, ICON_PX, orbPreview, renderAppIcon } from "../lib/app-icon";
@@ -14,6 +15,13 @@ type AppearanceValue = Settings["appearance"];
 const EMOJIS = ["🤖", "🦊", "🐙", "🦉", "🐱", "🐶", "🐼", "🦁", "🐸", "🐧", "🦄", "🐉", "👾", "👽", "🧙", "🥷", "🌟", "🧠", "⚡", "🔥", "🌿", "🌙", "🚀", "💎"];
 const AVATAR_BGS = ["#0e7490", "#4f46e5", "#7c3aed", "#be185d", "#b45309", "#15803d", "#334155", "#f1f5f9"];
 const AVATAR_PX = 128;
+
+const HOLO_HUES: { value: HoloHue; label: string; color: string }[] = [
+  { value: "cian", label: "Cian", color: "#3ee6ff" },
+  { value: "ambar", label: "Ámbar", color: HOLO_PALETTES.ambar.dark.accent },
+  { value: "verde", label: "Verde", color: HOLO_PALETTES.verde.dark.accent },
+  { value: "rojo", label: "Rojo", color: HOLO_PALETTES.rojo.dark.accent },
+];
 
 function Choice<T extends string>({
   label,
@@ -138,7 +146,7 @@ export function AppearanceSection({
   const background = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Appearance>) => onChange({ ...value, ...patch } as AppearanceValue);
-  const accent = value.accent ?? PRESETS.find((p) => p.id === value.preset)?.light.accent ?? "#0891b2";
+  const accent = resolvedAccent(value);
 
   const [cropping, setCropping] = useState<File | null>(null);
   const upload = (picked: File | undefined) => {
@@ -199,6 +207,57 @@ export function AppearanceSection({
               </span>
               <input type="checkbox" role="switch" className="switch" aria-label="Animación de arranque" checked={value.boot_animation} onChange={(e) => set({ boot_animation: e.target.checked })} />
             </label>
+            <div className="field">
+              <span>Tono</span>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tono del holograma">
+                {HOLO_HUES.map((h) => (
+                  <button
+                    key={h.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={value.holo_hue === h.value}
+                    className={`flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm pointer-coarse:py-2 ${value.holo_hue === h.value ? "border-accent bg-hover" : "border-border hover:bg-hover"}`}
+                    onClick={() => set({ holo_hue: h.value, accent: null })}
+                  >
+                    <span className="size-3.5 rounded-full" style={{ background: h.color, boxShadow: `0 0 8px ${h.color}` }} />
+                    {h.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Choice
+              label="Intensidad"
+              value={value.holo_intensity}
+              options={[
+                { value: "baja", label: "Baja" },
+                { value: "media", label: "Media" },
+                { value: "alta", label: "Alta" },
+              ]}
+              onChange={(holo_intensity) => set({ holo_intensity })}
+            />
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span>
+                Movimiento al inclinar el celular
+                <span className="block text-xs text-muted">El fondo se desplaza un poco, como un holograma de verdad.</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="switch"
+                aria-label="Movimiento al inclinar el celular"
+                checked={value.holo_motion}
+                onChange={(e) => {
+                  set({ holo_motion: e.target.checked });
+                  // iPhone pide permiso para leer el giroscopio, y solo desde un toque.
+                  if (e.target.checked && motionNeedsPermission()) void requestMotionPermission();
+                }}
+              />
+            </label>
+            {value.holo_motion && motionNeedsPermission() && (
+              <button type="button" className="btn text-xs" onClick={() => void requestMotionPermission()}>
+                Permitir el movimiento en este iPhone
+              </button>
+            )}
           </div>
         )}
         <div className="space-y-2">

@@ -161,3 +161,14 @@ def test_old_sound_switch_becomes_feedback_mode():
     assert AppearanceSettings.model_validate({"ui_sounds": False}).ui_feedback == "off"
     with pytest.raises(ValidationError):
         AppearanceSettings(ui_feedback="fuerte")  # pyright: ignore[reportArgumentType]
+
+
+def test_holo_hue_intensity_and_motion():
+    defaults = AppearanceSettings()
+    assert (defaults.holo_hue, defaults.holo_intensity, defaults.holo_motion) == ("cian", "media", True)
+    look = AppearanceSettings(preset="holo", holo_hue="ambar", holo_intensity="alta", holo_motion=False)
+    assert (look.holo_hue, look.holo_intensity, look.holo_motion) == ("ambar", "alta", False)
+    with pytest.raises(ValidationError):
+        AppearanceSettings(holo_hue="morado")  # pyright: ignore[reportArgumentType]
+    with pytest.raises(ValidationError):
+        AppearanceSettings(holo_intensity="maxima")  # pyright: ignore[reportArgumentType]

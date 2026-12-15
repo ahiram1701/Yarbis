@@ -37,6 +37,12 @@ export interface Appearance {
   boot_animation: boolean;
   /** Respuesta al enviar y recibir: sonido, sonido aunque este en silencio, vibracion o ambos. */
   ui_feedback: "off" | "sound" | "sound_always" | "haptic" | "both";
+  /** Tono del tema Holograma. */
+  holo_hue: HoloHue;
+  /** Cuanto se mueve y brilla el fondo Holograma. */
+  holo_intensity: "baja" | "media" | "alta";
+  /** Holograma: paralaje al inclinar el celular. */
+  holo_motion: boolean;
   assistant_name: string;
   assistant_avatar: string;
   app_icon: "orb" | "accent" | "dark" | "light" | "avatar" | "custom";
@@ -66,6 +72,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
   animations: "full",
   boot_animation: true,
   ui_feedback: "off",
+  holo_hue: "cian",
+  holo_intensity: "media",
+  holo_motion: true,
   assistant_name: "Yarbis",
   assistant_avatar: "",
   app_icon: "orb",
@@ -152,6 +161,31 @@ export const PRESETS: Preset[] = [
   },
 ];
 
+export type HoloHue = "cian" | "ambar" | "verde" | "rojo";
+
+/** Paletas del Holograma por tono (cian es la del preset). */
+export const HOLO_PALETTES: Record<Exclude<HoloHue, "cian">, { light: Palette; dark: Palette }> = {
+  ambar: {
+    light: { bg: "#fbf4e8", sidebar: "#f6ead6", panel: "#fffbf3", hover: "#f0dcbc", border: "#e3c48f", code: "#f8ecd8", user: "#f3e0c0", fg: "#2a1a03", muted: "#7a5320", accent: "#9a5600" },
+    dark: { bg: "#0d0802", sidebar: "#120b03", panel: "#1c1206", hover: "#2b1c0a", border: "#5a3a12", code: "#140c04", user: "#3a260c", fg: "#fff1dc", muted: "#d1a970", accent: "#ffb340" },
+  },
+  verde: {
+    light: { bg: "#e9f8ef", sidebar: "#daf2e4", panel: "#f6fff9", hover: "#c4ead4", border: "#98d6b2", code: "#def5e7", user: "#ccefda", fg: "#032a14", muted: "#33684b", accent: "#00753f" },
+    dark: { bg: "#020d07", sidebar: "#03120a", panel: "#061c10", hover: "#0b2b1a", border: "#135c36", code: "#04140b", user: "#0a3a22", fg: "#dcffe9", muted: "#7cc79c", accent: "#3dff8f" },
+  },
+  rojo: {
+    light: { bg: "#fbecee", sidebar: "#f6dde1", panel: "#fff7f8", hover: "#f0c8ce", border: "#e3a1ab", code: "#f9e3e6", user: "#f4d2d7", fg: "#2e0509", muted: "#7f3943", accent: "#b8122a" },
+    dark: { bg: "#120304", sidebar: "#170406", panel: "#22070a", hover: "#350c11", border: "#6b1a22", code: "#190508", user: "#45121a", fg: "#ffe0e3", muted: "#e0939b", accent: "#ff5a69" },
+  },
+};
+
+/** Paleta del preset, con el tono elegido si es el Holograma. */
+export function presetPalettes(value: Pick<Appearance, "preset" | "holo_hue">): { light: Palette; dark: Palette } {
+  const preset = PRESETS.find((p) => p.id === value.preset) ?? PRESETS[0]!;
+  if (preset.id === "holo" && value.holo_hue && value.holo_hue !== "cian") return HOLO_PALETTES[value.holo_hue] ?? preset;
+  return preset;
+}
+
 /** El tema Holograma activa los efectos HUD (fondo animado, orbe con anillos, arranque). */
 export function isHolo(value: Pick<Appearance, "preset">): boolean {
   return value.preset === "holo";
@@ -234,7 +268,7 @@ export function normalize(value: Partial<Appearance> | null | undefined): Appear
  * 3 (WCAG para componentes) los enlaces, iconos y bordes de foco se leen mal.
  */
 export function accentContrast(value: Appearance): number {
-  const preset = PRESETS.find((p) => p.id === value.preset) ?? PRESETS[0]!;
+  const preset = presetPalettes(value);
   const accent = resolvedAccent(value);
   const backgrounds = value.theme === "light" ? [preset.light.bg] : value.theme === "dark" ? [preset.dark.bg] : [preset.light.bg, preset.dark.bg];
   return Math.min(...backgrounds.map((bg) => contrast(accent, bg)));
@@ -242,14 +276,13 @@ export function accentContrast(value: Appearance): number {
 
 /** Acento efectivo (el propio o el del tema, en claro). */
 export function resolvedAccent(value: Appearance): string {
-  const preset = PRESETS.find((p) => p.id === value.preset) ?? PRESETS[0]!;
-  return value.accent && value.preset !== "alto-contraste" ? value.accent : preset.light.accent;
+  return value.accent && value.preset !== "alto-contraste" ? value.accent : presetPalettes(value).light.accent;
 }
 
 /** Variables CSS que resultan de una apariencia (puro: se puede probar sin navegador). */
 export function cssVariables(value: Appearance, dark: boolean): Record<string, string> {
-  const preset = PRESETS.find((p) => p.id === value.preset) ?? PRESETS[0]!;
-  const palette = { ...(dark ? preset.dark : preset.light) };
+  const palettes = presetPalettes(value);
+  const palette = { ...(dark ? palettes.dark : palettes.light) };
   if (value.accent && value.preset !== "alto-contraste") palette.accent = value.accent;
   const vars: Record<string, string> = {};
   for (const [key, color] of Object.entries(palette)) vars[`--color-${key}`] = color;
@@ -283,8 +316,13 @@ function paint() {
   root.dataset.chatBg = image ? "image" : current.chat_background === "image" ? "plain" : current.chat_background;
   root.style.setProperty("--chat-bg-image", image ? `url("${current.chat_background_image}")` : "none");
   root.dataset.animations = current.animations;
-  if (isHolo(current)) root.dataset.fx = "holo";
-  else delete root.dataset.fx;
+  if (isHolo(current)) {
+    root.dataset.fx = "holo";
+    root.dataset.holoIntensity = current.holo_intensity;
+  } else {
+    delete root.dataset.fx;
+    delete root.dataset.holoIntensity;
+  }
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cssVariables(current, dark)["--color-accent"] ?? "#22a3c4");
 }
 

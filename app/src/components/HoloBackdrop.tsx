@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useAppearance } from "../hooks/useAppearance";
 import { isHolo } from "../lib/appearance";
+import { onTilt } from "../lib/motion";
 
 /**
  * Fondo animado del tema Holograma: rejilla en perspectiva y lineas de escaneo (CSS) y,
@@ -11,15 +12,40 @@ import { isHolo } from "../lib/appearance";
  */
 export function HoloBackdrop() {
   const look = useAppearance();
-  if (!isHolo(look)) return null;
+  const box = useRef<HTMLDivElement>(null);
+  const holo = isHolo(look);
+  const moving = holo && look.holo_motion && look.animations !== "off";
+
+  // Paralaje: al inclinar el celular, las capas se desplazan a distinta profundidad.
+  useEffect(() => {
+    if (!moving) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    return onTilt((x, y) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        box.current?.style.setProperty("--tilt-x", x.toFixed(3));
+        box.current?.style.setProperty("--tilt-y", y.toFixed(3));
+      });
+    });
+  }, [moving]);
+
+  if (!holo) return null;
   return (
-    <div className="holo-backdrop" aria-hidden data-testid="holo-backdrop">
+    <div ref={box} className="holo-backdrop" aria-hidden data-testid="holo-backdrop">
       <div className="holo-grid" />
-      <NetworkCanvas animations={look.animations} />
+      <NetworkCanvas animations={look.animations} intensity={look.holo_intensity} />
       <div className="holo-scan" />
     </div>
   );
 }
+
+/** Cuantos nodos y cuanto brillo segun la intensidad elegida. */
+export const INTENSITY = {
+  baja: { nodes: 0.5, alpha: 0.6, sweep: 0.6 },
+  media: { nodes: 1, alpha: 1, sweep: 1 },
+  alta: { nodes: 1.5, alpha: 1.35, sweep: 1.4 },
+} as const;
 
 interface Node {
   x: number;
@@ -29,7 +55,7 @@ interface Node {
   r: number;
 }
 
-function NetworkCanvas({ animations }: { animations: "full" | "subtle" | "off" }) {
+function NetworkCanvas({ animations, intensity }: { animations: "full" | "subtle" | "off"; intensity: keyof typeof INTENSITY }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -38,7 +64,8 @@ function NetworkCanvas({ animations }: { animations: "full" | "subtle" | "off" }
     if (!canvas || !ctx) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const still = animations === "off" || reduced;
-    const speed = animations === "subtle" ? 0.35 : 1;
+    const level = INTENSITY[intensity] ?? INTENSITY.media;
+    const speed = (animations === "subtle" ? 0.35 : 1) * level.sweep;
     let width = 0;
     let height = 0;
     let nodes: Node[] = [];
@@ -55,7 +82,7 @@ function NetworkCanvas({ animations }: { animations: "full" | "subtle" | "off" }
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.round(Math.min(70, Math.max(18, (width * height) / 22000)));
+      const count = Math.round(Math.min(70, Math.max(18, (width * height) / 22000)) * level.nodes);
       nodes = Array.from({ length: count }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
@@ -85,7 +112,7 @@ function NetworkCanvas({ animations }: { animations: "full" | "subtle" | "off" }
           const b = nodes[j]!;
           const d = Math.hypot(a.x - b.x, a.y - b.y);
           if (d < link) {
-            ctx.globalAlpha = (1 - d / link) * 0.22;
+            ctx.globalAlpha = Math.min(1, (1 - d / link) * 0.22 * level.alpha);
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
@@ -95,7 +122,7 @@ function NetworkCanvas({ animations }: { animations: "full" | "subtle" | "off" }
       }
       ctx.fillStyle = color;
       for (const n of nodes) {
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = Math.min(1, 0.55 * level.alpha);
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
         ctx.fill();
@@ -144,7 +171,7 @@ function NetworkCanvas({ animations }: { animations: "full" | "subtle" | "off" }
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [animations]);
+  }, [animations, intensity]);
 
   return <canvas ref={ref} />;
 }
