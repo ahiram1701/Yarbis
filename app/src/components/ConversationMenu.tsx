@@ -1,5 +1,6 @@
 import { Archive, ArchiveRestore, FileDown, Folder, FolderMinus, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ConversationInfo, ProjectInfo } from "../api/types";
 import { ProjectMark } from "./ProjectMark";
 
@@ -38,7 +39,10 @@ export function ConversationMenu({
   const [open, setOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [up, setUp] = useState(false); // cerca del borde inferior: se abre hacia arriba
+  // Posicion fija en pantalla. El menu se dibuja en <body> (portal): dentro de la fila quedaba
+  // por debajo de las filas siguientes, salia por el borde izquierdo de la barra lateral o se
+  // recortaba con ella.
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
   const box = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const current = (conversation.settings as { project_id?: string | null }).project_id ?? null;
@@ -47,8 +51,7 @@ export function ConversationMenu({
 
   useEffect(() => {
     if (!openSignal) return;
-    const rect = trigger.current?.getBoundingClientRect();
-    setUp(Boolean(rect && rect.bottom > window.innerHeight - 300));
+    place(300);
     setMoving(false);
     setOpen(true);
   }, [openSignal]);
@@ -56,10 +59,33 @@ export function ConversationMenu({
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
-    const close = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const inside = (t: EventTarget | null) => box.current?.contains(t as Node) || menu.current?.contains(t as Node);
+    const close = (e: Event) => !inside(e.target) && setOpen(false);
+    // La posicion es fija: si la lista se desplaza o cambia el tamaño de la ventana, se cierra.
+    const shut = (e: Event) => !inside(e.target) && setOpen(false);
     document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    window.addEventListener("scroll", shut, true);
+    window.addEventListener("resize", shut);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      window.removeEventListener("scroll", shut, true);
+      window.removeEventListener("resize", shut);
+    };
   }, [open, moving, deleting]);
+
+  const MENU_W = 224;
+  const place = (room: number) => {
+    const rect = trigger.current?.getBoundingClientRect();
+    if (!rect) return;
+    const margin = 8;
+    // Alineado al borde derecho del boton, sin salirse de la ventana por ningun lado.
+    const left = Math.min(Math.max(rect.right - MENU_W, margin), window.innerWidth - MENU_W - margin);
+    setPos(
+      rect.bottom > window.innerHeight - room
+        ? { left, bottom: window.innerHeight - rect.top + 4 }
+        : { left, top: rect.bottom + 4 },
+    );
+  };
 
   const pick = (action: () => void) => {
     setOpen(false);
@@ -80,8 +106,8 @@ export function ConversationMenu({
         aria-expanded={open}
         title="Más acciones"
         className={`${visible ? "" : "reveal"} mr-1 grid size-7 place-items-center rounded text-muted hover:bg-hover hover:text-fg pointer-coarse:size-9 ${open ? "!opacity-100" : ""}`}
-        onClick={(e) => {
-          setUp(e.currentTarget.getBoundingClientRect().bottom > window.innerHeight - 260);
+        onClick={() => {
+          place(260);
           setMoving(false);
           setDeleting(false);
           setOpen(!open);
@@ -89,12 +115,13 @@ export function ConversationMenu({
       >
         <MoreHorizontal className="size-4" />
       </button>
-      {open && (
+      {open && createPortal(
         <div
           ref={menu}
           role="menu"
           aria-label={`Acciones de ${conversation.title}`}
-          className={`toast-in absolute right-1 z-30 ${up ? "bottom-8" : "top-8"} w-56 overflow-hidden rounded-xl border border-border bg-panel py-1 shadow-xl`}
+          className="menu-pop toast-in fixed z-50 w-56 max-h-[calc(100dvh-16px)] overflow-y-auto rounded-xl border border-border bg-panel py-1 shadow-xl"
+          style={pos}
           onKeyDown={(e) => {
             const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
             const index = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -168,7 +195,8 @@ export function ConversationMenu({
               </button>
             </>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

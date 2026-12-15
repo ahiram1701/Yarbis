@@ -1164,3 +1164,8 @@ button {
     opacity: 0.8;
   }
 }
+
+/* Menus emergentes en Holograma: cristal casi opaco para que no se lea lo que hay debajo. */
+:root[data-fx="holo"] .menu-pop {
+  background-color: color-mix(in srgb, var(--color-panel) 94%, transparent);
+}
