@@ -417,7 +417,10 @@ function ConversationRow({
   };
 
   return (
-    <div className="relative overflow-hidden rounded-md">
+    // Recortar solo mientras se desliza: con un recorte fijo, al abrir el menu (pulsacion
+    // larga) el navegador desplazaba esta caja para enfocar la opcion y la fila se corria.
+    // overflow-clip (no hidden) ademas impide ese desplazamiento.
+    <div className={`relative rounded-md ${offset || dragging ? "overflow-clip" : ""}`}>
     {offset < 0 && (
       <div className="absolute inset-y-0 right-0 flex" data-testid="row-swipe-actions">
         <button
