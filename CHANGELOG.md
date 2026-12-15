@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.12.0](https://github.com/ahiram1701/Yarbis/compare/v2.11.0...v2.12.0) (2026-12-15)
+
+
+### Novedades
+
+* **avatar:** avatar animado vivo y avatar sin cuadro dentro del circulo ([#77](https://github.com/ahiram1701/Yarbis/issues/77)) ([ab04d3b](https://github.com/ahiram1701/Yarbis/commit/ab04d3b7ebc5acc1e8fa888c0c35990b06db1dd7))
+
 ## [2.11.0](https://github.com/ahiram1701/Yarbis/compare/v2.10.0...v2.11.0) (2026-12-15)
 
 
