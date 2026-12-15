@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.0](https://github.com/ahiram1701/Yarbis/compare/v2.8.1...v2.9.0) (2026-12-15)
+
+
+### Novedades
+
+* **apariencia:** tema Holograma con fondo animado, orbe HUD, arranque y sonidos ([#68](https://github.com/ahiram1701/Yarbis/issues/68)) ([47b6d26](https://github.com/ahiram1701/Yarbis/commit/47b6d26e2e1f9eea9a58dd7963badb25fe15c359))
+
 ## [2.8.1](https://github.com/ahiram1701/Yarbis/compare/v2.8.0...v2.8.1) (2026-12-15)
 
 
