@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.11.0](https://github.com/ahiram1701/Yarbis/compare/v2.10.0...v2.11.0) (2026-12-15)
+
+
+### Novedades
+
+* **holograma:** tonos, intensidad, movimiento con el celular y mensajes HUD ([#75](https://github.com/ahiram1701/Yarbis/issues/75)) ([8db655d](https://github.com/ahiram1701/Yarbis/commit/8db655dfda89ea82b790fd79d06f8e8f5c2f2c32))
+
 ## [2.10.0](https://github.com/ahiram1701/Yarbis/compare/v2.9.1...v2.10.0) (2026-12-15)
 
 
