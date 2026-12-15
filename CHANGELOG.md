@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.1](https://github.com/ahiram1701/Yarbis/compare/v2.8.0...v2.8.1) (2026-12-15)
+
+
+### Correcciones
+
+* **movil:** título visible en Safari de iOS y sin caché vieja ([#67](https://github.com/ahiram1701/Yarbis/issues/67)) ([cc65550](https://github.com/ahiram1701/Yarbis/commit/cc655509f0cc14eabcc9a92f68b62c1aac701ae2))
+
 ## [2.8.0](https://github.com/ahiram1701/Yarbis/compare/v2.7.1...v2.8.0) (2026-12-14)
 
 
