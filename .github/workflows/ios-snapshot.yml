@@ -1,0 +1,61 @@
+name: iOS Safari (simulador)
+
+# Abre Yarbis en Mobile Safari de un iPhone simulado y guarda capturas como artefacto.
+# Playwright "WebKit" no aplica los estilos nativos de iOS: aqui se ve lo que ve el iPhone.
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - ".github/workflows/ios-snapshot.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-snapshot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshot:
+    name: Capturas en iPhone (Safari)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: engine/uv.lock
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --locked --python 3.13 --project ../engine
+
+      - name: Capturas en el simulador
+        run: bash e2e/ios-snapshot.sh "$RUNNER_TEMP/ios-shots"
+
+      - name: Subir capturas
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-safari-capturas
+          path: ${{ runner.temp }}/ios-shots
+          retention-days: 14
