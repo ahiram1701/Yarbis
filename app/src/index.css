@@ -953,3 +953,212 @@ button {
     animation: none;
   }
 }
+
+/* ───────────── Avatar: cara recortada y avatar animado vivo ───────────── */
+/* Una sola forma para todo (foto, emoji, logo, vivo): el contenedor recorta con
+   --avatar-radius y la sombra/brillo de .orb siguen esa misma forma. */
+.avatar-face {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  overflow: hidden;
+  line-height: 1;
+}
+.avatar-face > img,
+.avatar-face > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.avatar-face > img {
+  object-fit: cover;
+}
+/* Holograma: los anillos son circulares, asi que la cara tambien. */
+.hud-orb > .orb {
+  border-radius: 9999px;
+}
+/* El avatar vivo ya se anima por dentro: el contenedor no respira ni late. */
+:root:not([data-animations="off"]) .orb.avatar-live[data-state] {
+  animation: none;
+}
+
+.live-avatar {
+  --live-k: 1;
+  overflow: visible;
+}
+.live-avatar .live-stroke {
+  fill: none;
+  stroke: var(--color-accent);
+  filter: drop-shadow(0 0 1.5px var(--color-accent));
+}
+.live-avatar .live-faint {
+  opacity: 0.35;
+}
+.live-avatar .live-dot {
+  fill: color-mix(in srgb, var(--color-accent) 60%, #ffffff);
+  filter: drop-shadow(0 0 2px var(--color-accent));
+}
+.live-avatar .live-bar {
+  fill: color-mix(in srgb, var(--color-accent) 50%, #ffffff);
+}
+.live-avatar g,
+.live-avatar circle,
+.live-avatar rect {
+  transform-origin: 0 0;
+}
+.live-avatar .live-bars {
+  opacity: 0;
+}
+.live-avatar[data-live="ondas"][data-state="speaking"] .live-bars {
+  opacity: 1;
+}
+.live-avatar[data-live="ondas"][data-state="speaking"] .live-core,
+.live-avatar[data-live="ondas"][data-state="speaking"] .live-waves {
+  opacity: 0.15;
+}
+/* Ritmo por estado: --live-t multiplica todas las duraciones. */
+.live-avatar[data-state="idle"] {
+  --live-t: 1;
+}
+.live-avatar[data-state="thinking"] {
+  --live-t: 0.3;
+}
+.live-avatar[data-state="speaking"] {
+  --live-t: 0.55;
+}
+:root[data-animations="subtle"] .live-avatar {
+  --live-t: 2.5;
+}
+
+:root:not([data-animations="off"]) .live-avatar .live-core {
+  animation: live-breathe calc(3.6s * var(--live-t, 1)) ease-in-out infinite;
+}
+:root:not([data-animations="off"]) .live-avatar .live-glow {
+  animation: live-glow calc(3.6s * var(--live-t, 1)) ease-in-out infinite;
+}
+:root:not([data-animations="off"]) .live-avatar .live-spin {
+  animation: live-spin calc(9s * var(--live-t, 1)) linear infinite;
+}
+:root:not([data-animations="off"]) .live-avatar .live-spin-rev {
+  animation-direction: reverse;
+}
+:root:not([data-animations="off"]) .live-avatar .live-orbit {
+  animation: live-spin calc(7s * var(--live-k, 1) * var(--live-t, 1)) linear infinite;
+}
+:root:not([data-animations="off"]) .live-avatar .live-orbit.live-spin-rev {
+  animation-direction: reverse;
+}
+:root:not([data-animations="off"]) .live-avatar .live-wave {
+  --live-wave-gap: calc(1s * var(--live-t, 1));
+  animation: live-wave calc(3s * var(--live-t, 1)) ease-out infinite;
+}
+:root:not([data-animations="off"]) .live-avatar .live-gyro {
+  animation: live-gyro calc(5s * var(--live-t, 1)) ease-in-out infinite;
+}
+:root:not([data-animations="off"]) .live-avatar[data-state="speaking"] .live-core {
+  animation: live-talk 0.42s ease-in-out infinite alternate;
+}
+:root:not([data-animations="off"]) .live-avatar .live-bar {
+  animation: live-eq 0.6s ease-in-out infinite alternate;
+}
+:root:not([data-animations="off"]) .live-avatar[data-state="thinking"] .live-core {
+  animation: live-focus calc(1.1s) ease-in-out infinite;
+}
+:root:not([data-animations="off"]) .live-avatar[data-state="done"] .live-glow {
+  animation: live-flash 0.8s ease-out 1;
+}
+/* Ondas en reposo sin animacion: dejarlas visibles a distinta distancia. */
+:root[data-animations="off"] .live-avatar .live-wave:nth-child(2) {
+  transform: scale(1.7);
+  opacity: 0.5;
+}
+:root[data-animations="off"] .live-avatar .live-wave:nth-child(3) {
+  transform: scale(2.4);
+  opacity: 0.25;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-avatar *,
+  .live-avatar {
+    animation: none !important;
+  }
+}
+
+@keyframes live-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+@keyframes live-glow {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+@keyframes live-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes live-wave {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.9);
+    opacity: 0;
+  }
+}
+@keyframes live-gyro {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.22);
+  }
+}
+@keyframes live-talk {
+  from {
+    transform: scale(0.88);
+  }
+  to {
+    transform: scale(1.16);
+  }
+}
+@keyframes live-focus {
+  0%,
+  100% {
+    transform: scale(0.78);
+  }
+  50% {
+    transform: scale(0.95);
+  }
+}
+@keyframes live-eq {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes live-flash {
+  0% {
+    transform: scale(1.5);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+}

@@ -81,7 +81,7 @@ export function MessageView({
     <div className="msg-in group max-w-none" data-testid="assistant-message">
       {showIdentity && (
         <div className="mb-1 flex items-center gap-2 text-sm font-medium text-muted">
-          <Avatar size={20} thinking={item.streaming} />
+          <Avatar size={20} thinking={item.streaming} speaking={item.streaming && item.text.length > 0} />
           {name}
         </div>
       )}

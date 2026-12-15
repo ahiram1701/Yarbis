@@ -80,5 +80,9 @@ fi
 if look '{"preset": "holo", "theme": "dark", "holo_hue": "ambar", "holo_intensity": "alta"}'; then
   shot "c=$LAST" "8-holograma-ambar" 8
 fi
+if look '{"preset": "oceano", "theme": "dark", "assistant_avatar": "live:particulas", "avatar_shape": "rounded"}'; then
+  shot "menu=1" "9-avatar-vivo-barra" 8
+  shot "c=$LAST" "10-avatar-vivo-chat" 8
+fi
 xcrun simctl list devices | grep "$UDID" >"$OUT/device.txt" || true
 echo "Capturas en $OUT"

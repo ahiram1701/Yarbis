@@ -94,6 +94,9 @@ export function ChatView({
     );
   };
   const lastUser = chat.state.items.findLastIndex((i) => i.kind === "user");
+  const lastItem = chat.state.items.at(-1);
+  // Escribiendo la respuesta: el avatar vivo «habla».
+  const speaking = lastItem?.kind === "assistant" && lastItem.streaming && lastItem.text.length > 0;
 
   useEffect(() => {
     if (latest) setArtifact({ id: latest.id, refresh: latest.version });
@@ -193,7 +196,7 @@ export function ChatView({
           />
         ) : (
           <div className="flex min-w-0 flex-1 basis-full items-center gap-1.5 md:basis-auto">
-          <Avatar size={22} live thinking={chat.busy} className="mr-1 shrink-0" />
+          <Avatar size={22} live thinking={chat.busy} speaking={speaking} className="mr-1 shrink-0" />
           <h1 className="group/title flex min-w-0 flex-1 items-center gap-1 font-medium">
             <button
               type="button"
@@ -263,7 +266,7 @@ export function ChatView({
         <div className="chat-column space-y-4 px-4 py-6 md:px-5">
           {chat.state.items.length === 0 && (
             <div className="flex flex-col items-center gap-3 pt-16 text-center md:pt-24">
-              <Avatar size={56} live thinking={chat.busy} />
+              <Avatar size={56} live thinking={chat.busy} speaking={speaking} />
               <p className="text-2xl text-muted">
                 {greeting()}. <span className="text-fg">¿En qué te ayudo?</span>
               </p>
