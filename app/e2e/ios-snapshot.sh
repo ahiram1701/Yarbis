@@ -46,7 +46,11 @@ xcrun simctl ui "$UDID" appearance dark || true
 
 QUERY="engine=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$ENGINE', safe=''))")&token=$TOKEN"
 shot() {
-  xcrun simctl openurl "$UDID" "http://127.0.0.1:1420/?$QUERY&$1"
+  # El primer arranque de Safari en el simulador a veces tarda: se reintenta.
+  for _ in 1 2 3; do
+    xcrun simctl openurl "$UDID" "http://127.0.0.1:1420/?$QUERY&$1" && break
+    sleep 15
+  done
   sleep "${3:-12}"
   xcrun simctl io "$UDID" screenshot "$OUT/$2.png"
 }

@@ -18,6 +18,8 @@ jobs:
     name: Capturas en iPhone (Safari)
     runs-on: macos-latest
     timeout-minutes: 40
+    # Capturas para revisar a ojo: si el simulador falla, no bloquea el PR.
+    continue-on-error: true
     defaults:
       run:
         working-directory: app
