@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.13.0](https://github.com/ahiram1701/Yarbis/compare/v2.12.2...v2.13.0) (2026-12-16)
+
+
+### Novedades
+
+* **chat:** horas correctas al recargar y buscador que resalta cada palabra ([#84](https://github.com/ahiram1701/Yarbis/issues/84)) ([77e7581](https://github.com/ahiram1701/Yarbis/commit/77e75810c28a9af06f28067e38fea40784295fc3))
+
 ## [2.12.2](https://github.com/ahiram1701/Yarbis/compare/v2.12.1...v2.12.2) (2026-12-15)
 
 
