@@ -49,9 +49,9 @@ export function MessageView({
           </div>
         )}
         {doc ? (
-          <div className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-accent/70 py-0.5 pl-3 font-medium">{item.text}</div>
+          <div data-search-text className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-accent/70 py-0.5 pl-3 font-medium">{item.text}</div>
         ) : (
-          <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl bg-user px-4 py-2">{item.text}</div>
+          <div data-search-text className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl bg-user px-4 py-2">{item.text}</div>
         )}
         <div className={`flex items-center gap-0.5 ${doc ? "" : "justify-end"}`}>
           {item.at && <time className="reveal px-1 text-[11px] text-muted" dateTime={item.at}>{timeLabel(item.at)}</time>}
@@ -94,7 +94,7 @@ export function MessageView({
         </details>
       )}
       {item.text && (
-        <div className="prose-yarbis">
+        <div className="prose-yarbis" data-search-text>
           <Markdown remarkPlugins={[remarkGfm]} components={MARKDOWN}>
             {item.text}
           </Markdown>

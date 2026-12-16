@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
 import { dayKey, dayLabel, type UserAttachment } from "../lib/chat-state";
@@ -70,6 +70,7 @@ export function ChatView({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const searchRoot = useCallback(() => scroller.current, []);
   const jumpTo = (key: string) => {
     stick.current = false;
     document.querySelector(`[data-item="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -255,6 +256,7 @@ export function ChatView({
         <ChatSearch
           items={chat.state.items}
           initial={initialSearch}
+          root={searchRoot}
           onJump={jumpTo}
           onClose={() => setSearching(false)}
         />
@@ -299,7 +301,7 @@ export function ChatView({
                 <span className="h-px flex-1 bg-border" />
               </div>
             )}
-            <div data-item={item.key} className={`rounded-xl transition-shadow ${flash === item.key ? "search-flash" : ""}`}>
+            <div data-item={item.key} data-kind={item.kind} className={`rounded-xl transition-shadow ${flash === item.key ? "search-flash" : ""}`}>
             <MessageView
               item={item}
               onEdit={

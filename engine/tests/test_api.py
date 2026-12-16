@@ -149,6 +149,10 @@ class TestConversationsAndRuns:
         assert [m["content"][0]["text"] for m in detail["messages"]] == ["hola de nuevo", "corregida"]
         # Cada mensaje trae su hora.
         assert len(detail["message_times"]) == 2
+        # Con zona horaria UTC: sin ella la app las leia como hora local (6 h de mas en Mexico).
+        assert all(t.endswith(("Z", "+00:00")) for t in detail["message_times"])
+        listed = (await client.get("/api/conversations", headers=AUTH)).json()
+        assert all(c["updated_at"].endswith(("Z", "+00:00")) for c in listed)
 
     async def test_permission_endpoint(self, client_for, workspace: Path):
         provider = FakeProvider(

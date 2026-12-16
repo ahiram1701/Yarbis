@@ -86,3 +86,29 @@ describe("recorte del avatar", () => {
     expect(clampOffset(10, 240, 240)).toBe(0);
   });
 });
+
+describe("buscar texto dentro de la conversacion", () => {
+  it("encuentra cada aparicion sin importar tildes ni mayusculas y da posiciones del original", async () => {
+    const { findInText, foldMap } = await import("./text-search");
+    expect(findInText("Canción y CANCION, cancion", "cancion")).toEqual([
+      [0, 7],
+      [10, 17],
+      [19, 26],
+    ]);
+    expect(findInText("hola", "h")).toEqual([]);
+    // Una ligadura se separa al quitar tildes: las posiciones siguen apuntando al original.
+    const { folded, map } = foldMap("ﬁn ñu");
+    expect(folded).toBe("fin nu");
+    expect(map[3]).toBe(2);
+    expect(findInText("el ﬁn", "fin")).toEqual([[3, 5]]);
+  });
+
+  it("une nodos de texto: encuentra palabras partidas por negritas", async () => {
+    const { findRanges } = await import("./text-search");
+    const root = document.createElement("div");
+    root.innerHTML = "hola <b>equi</b>dna y equidna";
+    const ranges = findRanges(root, "equidna");
+    expect(ranges.map((r) => r.toString())).toEqual(["equidna", "equidna"]);
+    expect(ranges[0]!.startContainer.textContent).toBe("equi");
+  });
+});

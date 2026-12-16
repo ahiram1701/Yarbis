@@ -510,7 +510,14 @@ test("editar tu ultimo mensaje, buscar en mensajes y el menu de la cabecera", as
   // Buscar dentro de la conversacion (Ctrl+F).
   await page.keyboard.press("Control+f");
   await page.getByRole("searchbox", { name: "Buscar en esta conversación" }).fill("equidna");
-  await expect(page.getByTestId("chat-search")).toContainText("1 de 2");
+  // Cuenta cada aparicion, empieza por la mas reciente y la resalta en el texto.
+  await expect(page.getByTestId("chat-search-count")).toHaveText("2 de 2");
+  expect(await page.evaluate(() => [CSS.highlights.get("chat-search")?.size, CSS.highlights.get("chat-search-current")?.size])).toEqual([2, 1]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("chat-search-count")).toHaveText("1 de 2");
+  // Filtrar por quien lo escribio.
+  await page.getByRole("radio", { name: "Yarbis" }).click();
+  await expect(page.getByTestId("chat-search-count")).toHaveText("1 de 1");
   await page.getByRole("button", { name: "Cerrar búsqueda" }).click();
 
   // Buscar en mensajes desde la barra lateral (sin tildes ni mayusculas).
