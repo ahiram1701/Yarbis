@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.13.1](https://github.com/ahiram1701/Yarbis/compare/v2.13.0...v2.13.1) (2026-12-16)
+
+
+### Correcciones
+
+* **avisos:** el permiso pendiente avisa aunque acabes de salir de la app ([#86](https://github.com/ahiram1701/Yarbis/issues/86)) ([b15f3b4](https://github.com/ahiram1701/Yarbis/commit/b15f3b4d98b532568bad0c5491620b6f937f8fb3))
+
 ## [2.13.0](https://github.com/ahiram1701/Yarbis/compare/v2.12.2...v2.13.0) (2026-12-16)
 
 
