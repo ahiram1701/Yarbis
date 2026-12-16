@@ -126,9 +126,10 @@ export class ApiClient {
     }
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<T>(method: string, path: string, body?: unknown, init: { keepalive?: boolean } = {}): Promise<T> {
     const response = await this.fetchImpl(`${this.conn.baseUrl}${path}`, {
       method,
+      ...init,
       headers: {
         Authorization: `Bearer ${this.conn.token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -214,8 +215,14 @@ export class ApiClient {
   readNotifications = (ids?: number[]) => this.request<void>("POST", "/api/notifications/read", { ids: ids ?? null });
   clearNotifications = () => this.request<void>("DELETE", "/api/notifications");
   /** Latido de esta ventana: que conversacion mira el usuario (para no avisarle de lo que ya ve). */
+  /** Al irte (visible=false) va con keepalive: llega aunque el sistema congele la app justo despues. */
   presence = (clientId: string, conversationId: string | null, visible: boolean) =>
-    this.request<void>("POST", "/api/presence", { client_id: clientId, conversation_id: conversationId, visible });
+    this.request<void>(
+      "POST",
+      "/api/presence",
+      { client_id: clientId, conversation_id: conversationId, visible },
+      visible ? {} : { keepalive: true },
+    );
   proactiveStatus = () => this.request<ScheduledTaskStatus[]>("GET", "/api/proactive");
   runTask = (id: string) => this.request<{ run_id: string }>("POST", `/api/proactive/${id}/run`);
   telegramStatus = () => this.request<TelegramStatus>("GET", "/api/telegram");

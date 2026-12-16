@@ -398,6 +398,7 @@ class Runtime:
 
     async def close(self) -> None:
         await self.scheduler.stop()
+        await self.notifier.close()
         if self._lock is not None:
             self._lock.release()
         if self.telegram is not None:

@@ -51,10 +51,18 @@ export function startPresence(api: ApiClient, initial: string | null): PresenceH
     void api.presence(clientId(), conversation, visible).catch(() => {});
   };
   const onChange = () => send();
+  // Al cerrar o salir de la app la pagina aun puede decirse «visible»: se avisa la salida igual.
+  const onLeave = () => {
+    if (last.startsWith("false")) return;
+    last = `false|${conversation ?? ""}`;
+    void api.presence(clientId(), conversation, false).catch(() => {});
+  };
 
   document.addEventListener("visibilitychange", onChange);
   window.addEventListener("focus", onChange);
   window.addEventListener("blur", onChange);
+  // iOS a veces no dispara visibilitychange al cerrar o cambiar de app; pagehide si.
+  window.addEventListener("pagehide", onLeave);
   timer = setInterval(() => isAttending() && send(true), HEARTBEAT_MS);
   send(true);
 
@@ -69,6 +77,7 @@ export function startPresence(api: ApiClient, initial: string | null): PresenceH
       document.removeEventListener("visibilitychange", onChange);
       window.removeEventListener("focus", onChange);
       window.removeEventListener("blur", onChange);
+      window.removeEventListener("pagehide", onLeave);
       void api.presence(clientId(), null, false).catch(() => {});
     },
   };

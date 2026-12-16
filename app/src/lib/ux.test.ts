@@ -106,4 +106,19 @@ describe("presencia", () => {
     ]);
     vi.restoreAllMocks();
   });
+
+  it("al salir de la app avisa aunque la pagina aun se diga visible", () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const presence = vi.fn(() => Promise.resolve());
+    const handle = startPresence({ presence } as unknown as ApiClient, "c1");
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(new Event("pagehide")); // una sola vez
+    handle.stop();
+    expect(presence.mock.calls.map((c) => [(c as unknown[])[1], (c as unknown[])[2]])).toEqual([
+      ["c1", true],
+      ["c1", false],
+      [null, false],
+    ]);
+    vi.restoreAllMocks();
+  });
 });
