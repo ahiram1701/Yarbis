@@ -262,8 +262,11 @@ class Notifier:
         try:
             while True:
                 await asyncio.sleep(self.poll)
-                if approval is not None and approval.request_id not in state.pending:
-                    return
+                if approval is not None:
+                    # Respondido (aunque el que espera aun no lo haya retirado): ya no avisa.
+                    future = state.pending.get(approval.request_id)
+                    if future is None or future.done():
+                        return
                 if not self.presence.watching(conversation_id):
                     await self._deliver(state, event, conv, origin)
                     return
