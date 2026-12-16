@@ -167,6 +167,7 @@ class Scheduler:
 
 
 PRESENCE_TTL = 75.0  # segundos sin latido para dar por cerrada una ventana
+AWAY_POLL = 3.0  # cada cuanto se revisa si ya te fuiste, con un aviso en espera
 
 
 class Presence:
@@ -178,18 +179,28 @@ class Presence:
 
     def __init__(self, ttl: float = PRESENCE_TTL) -> None:
         self.ttl = ttl
-        self._clients: dict[str, tuple[str | None, float]] = {}
+        # cliente -> (conversacion, caduca, ultimo latido)
+        self._clients: dict[str, tuple[str | None, float, float]] = {}
 
     def update(self, client_id: str, conversation_id: str | None, visible: bool) -> None:
         if visible:
-            self._clients[client_id] = (conversation_id, clock.monotonic() + self.ttl)
+            now = clock.monotonic()
+            self._clients[client_id] = (conversation_id, now + self.ttl, now)
         else:
             self._clients.pop(client_id, None)
 
-    def watching(self, conversation_id: str) -> bool:
+    def watching(self, conversation_id: str, *, since: float | None = None) -> bool:
+        """Alguien la tiene delante. Con `since`, solo cuenta quien dio senales despues.
+
+        Un latido viejo no prueba que sigas ahi: al salir de la app en el iPhone, iOS la
+        congela antes de que avise «me fui», y el motor te cree presente hasta que caduca.
+        """
         now = clock.monotonic()
         self._clients = {k: v for k, v in self._clients.items() if v[1] > now}
-        return any(conv == conversation_id for conv, _ in self._clients.values())
+        return any(
+            conv == conversation_id and (since is None or seen > since)
+            for conv, _, seen in self._clients.values()
+        )
 
 
 class Notifier:
@@ -199,6 +210,8 @@ class Notifier:
         self.runtime = runtime
         self.sinks: list[Sink] = []
         self.presence = Presence()
+        self.poll = AWAY_POLL
+        self._waiting: set[asyncio.Task[None]] = set()
 
     async def notify(self, kind: str, title: str, body: str, **ids: str | None) -> NotificationInfo:
         info = await self.runtime.store.add_notification(kind, title, body, **ids)
@@ -225,7 +238,54 @@ class Notifier:
             if not self.runtime.settings.proactive.notify_app_runs:
                 return
             if self.presence.watching(state.conversation_id):
+                # Puede ser un latido viejo (saliste hace poco): se decide cuando se sepa.
+                self._wait_until_away(state, event, conv, origin)
                 return
+        await self._deliver(state, event, conv, origin)
+
+    def _wait_until_away(self, state: RunState, event: Event, conv: Any, origin: str | None) -> None:
+        task = asyncio.create_task(self._when_away(state, event, conv, origin, clock.monotonic()))
+        self._waiting.add(task)
+        task.add_done_callback(self._waiting.discard)
+
+    async def _when_away(
+        self, state: RunState, event: Event, conv: Any, origin: str | None, since: float
+    ) -> None:
+        """Aviso en espera mientras la conversacion parece estar a la vista.
+
+        - Si dejas de mirarla (ventana oculta, otra conversacion o el latido caduca), avisa.
+        - Un permiso espera mientras siga pendiente: si lo respondes, ya no hace falta.
+        - Una respuesta se descarta en cuanto llega un latido nuevo: la viste en pantalla.
+        """
+        approval = event if isinstance(event, PermissionRequested) else None
+        conversation_id = state.conversation_id
+        try:
+            while True:
+                await asyncio.sleep(self.poll)
+                if approval is not None:
+                    # Respondido (aunque el que espera aun no lo haya retirado): ya no avisa.
+                    future = state.pending.get(approval.request_id)
+                    if future is None or future.done():
+                        return
+                if not self.presence.watching(conversation_id):
+                    await self._deliver(state, event, conv, origin)
+                    return
+                if approval is None and self.presence.watching(conversation_id, since=since):
+                    return
+        except Exception:
+            log.exception("No se pudo entregar un aviso en espera")
+
+    async def settle(self) -> None:
+        """Espera a que se decidan los avisos en espera (pruebas)."""
+        while self._waiting:
+            await asyncio.gather(*list(self._waiting), return_exceptions=True)
+
+    async def close(self) -> None:
+        for task in list(self._waiting):
+            task.cancel()
+        await asyncio.gather(*list(self._waiting), return_exceptions=True)
+
+    async def _deliver(self, state: RunState, event: Event, conv: Any, origin: str | None) -> None:
         ids = {"conversation_id": state.conversation_id, "run_id": state.run_id}
         title = conv.title if conv else "Yarbis"
         if isinstance(event, PermissionRequested):

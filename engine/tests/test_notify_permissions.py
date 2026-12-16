@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
+
 import httpx
 import pytest
 
@@ -75,14 +78,69 @@ class TestAppNotifications:
         assert kinds == [("reply", False), ("approval", True)]
 
         await runtime.store.clear_notifications()
+        runtime.notifier.poll = 0.01
         runtime.notifier.presence.update("ventana-1", conv.id, visible=True)
         await run_answering(runtime, conv.id, allowed=True, remember=False)
+        # Sigue delante (llega su latido): ni la respuesta ni el permiso respondido avisan.
+        runtime.notifier.presence.update("ventana-1", conv.id, visible=True)
+        await runtime.notifier.settle()
         assert await runtime.store.list_notifications() == []
 
         # Mirando otra conversacion (o la ventana oculta) vuelve a avisar.
         runtime.notifier.presence.update("ventana-1", "otra", visible=True)
         await run_answering(runtime, conv.id, allowed=True, remember=False)
         assert {n.kind for n in await runtime.store.list_notifications()} == {"reply", "approval"}
+
+    async def test_stale_presence_still_notifies_pending_approval(self, make_runtime):
+        """Saliste de la app (iOS la congela sin avisar): el permiso pendiente si avisa."""
+        runtime = await make_runtime(FakeProvider(writer))
+        runtime.notifier.poll = 0.01
+        runtime.notifier.presence.ttl = 0.2
+        conv = await runtime.store.create_conversation("Informe")
+        runtime.notifier.presence.update("iphone", conv.id, visible=True)
+        run_id = await runtime.runs.start(conv.id, Message.user("escribe"))
+        async for _, event in runtime.runs.subscribe(run_id, 0):
+            if isinstance(event, PermissionRequested):
+                break
+        assert await runtime.store.list_notifications() == []  # aun parece que miras
+        for _ in range(100):
+            if await runtime.store.list_notifications():
+                break
+            await asyncio.sleep(0.02)
+        assert [(n.kind, n.read) for n in await runtime.store.list_notifications()] == [("approval", False)]
+        runtime.runs.resolve_permission(run_id, event.request_id, allowed=True, remember=False)
+        await runtime.runs.wait(run_id)
+        await runtime.notifier.settle()
+        # Respondido: el aviso queda leido. La respuesta tambien avisa (ya no hay nadie).
+        assert sorted((n.kind, n.read) for n in await runtime.store.list_notifications()) == [
+            ("approval", True),
+            ("reply", False),
+        ]
+
+    async def test_leaving_the_conversation_releases_the_reply(self, make_runtime):
+        runtime = await make_runtime(FakeProvider(writer))
+        runtime.notifier.poll = 0.01
+        conv = await runtime.store.create_conversation()
+        runtime.notifier.presence.update("ventana-1", conv.id, visible=True)
+        await run_answering(runtime, conv.id, allowed=True, remember=False)
+        runtime.notifier.presence.update("ventana-1", conv.id, visible=False)
+        await runtime.notifier.settle()
+        assert [n.kind for n in await runtime.store.list_notifications()] == ["reply"]
+
+    async def test_answered_approval_while_watching_never_notifies(self, make_runtime):
+        runtime = await make_runtime(FakeProvider(writer))
+        runtime.notifier.poll = 0.05
+        conv = await runtime.store.create_conversation()
+        runtime.notifier.presence.update("ventana-1", conv.id, visible=True)
+        run_id = await runtime.runs.start(conv.id, Message.user("escribe"))
+        async for _, event in runtime.runs.subscribe(run_id, 0):
+            if isinstance(event, PermissionRequested):
+                runtime.runs.resolve_permission(run_id, event.request_id, allowed=True, remember=False)
+        await runtime.runs.wait(run_id)
+        runtime.notifier.presence.update("ventana-1", None, visible=False)
+        await runtime.notifier.settle()
+        # Solo la respuesta (te fuiste antes del latido); el permiso ya estaba respondido.
+        assert [n.kind for n in await runtime.store.list_notifications()] == ["reply"]
 
     async def test_setting_disables_app_notifications(self, make_runtime):
         runtime = await make_runtime(FakeProvider(writer))
@@ -102,6 +160,13 @@ class TestAppNotifications:
         assert presence.watching("c1")
         presence.update("a", "c1", visible=False)
         assert not presence.watching("c1")
+        # «since»: solo cuenta un latido posterior.
+        presence.update("a", "c1", visible=True)
+        mark = time.monotonic()
+        assert presence.watching("c1") and not presence.watching("c1", since=mark)
+        time.sleep(0.01)
+        presence.update("a", "c1", visible=True)
+        assert presence.watching("c1", since=mark)
 
 
 @pytest.fixture
