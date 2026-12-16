@@ -1169,3 +1169,13 @@ button {
 :root[data-fx="holo"] .menu-pop {
   background-color: color-mix(in srgb, var(--color-panel) 94%, transparent);
 }
+
+/* Buscar en la conversacion: cada aparicion resaltada y la actual mas fuerte. */
+::highlight(chat-search) {
+  background-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  color: inherit;
+}
+::highlight(chat-search-current) {
+  background-color: var(--color-accent);
+  color: #fff;
+}
