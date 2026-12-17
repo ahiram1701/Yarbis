@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.14.1](https://github.com/ahiram1701/Yarbis/compare/v2.14.0...v2.14.1) (2026-12-17)
+
+
+### Correcciones
+
+* **modos:** quitar «Proactivo» del selector de modo del chat ([#90](https://github.com/ahiram1701/Yarbis/issues/90)) ([6b05152](https://github.com/ahiram1701/Yarbis/commit/6b05152fa5fdd736e3e932a45bca1128d3321ad3))
+
 ## [2.14.0](https://github.com/ahiram1701/Yarbis/compare/v2.13.1...v2.14.0) (2026-12-17)
 
 
