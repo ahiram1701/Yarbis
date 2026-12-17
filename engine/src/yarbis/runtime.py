@@ -16,7 +16,6 @@ from typing import Any
 from yarbis.agents import MAX_DEPTH, SPAWN_TOOLS, AgentType, SubagentHub, load_agent_types
 from yarbis.attachments import (
     IMAGE_TYPES,
-    MAX_IMAGE_BYTES,
     MAX_TEXT_CHARS,
     MAX_UPLOAD_BYTES,
     AttachmentError,
@@ -24,6 +23,8 @@ from yarbis.attachments import (
     chunk_text,
     extract_text,
     guess_media_type,
+    prepare_image,
+    text_windows,
 )
 from yarbis.browser import BrowserManager
 from yarbis.channels.telegram import TOKEN_SECRET, TelegramChannel
@@ -413,25 +414,60 @@ class Runtime:
     # ------------------------------------------------------- adjuntos y proyectos
 
     async def ingest(self, data: bytes, name: str, media_type: str | None = None) -> AttachmentInfo:
-        """Guarda un fichero subido (y comprueba que se puede leer)."""
+        """Guarda un fichero que ya esta en memoria (pruebas, Telegram)."""
         if len(data) > MAX_UPLOAD_BYTES:
             raise AttachmentError(f"El fichero supera {MAX_UPLOAD_BYTES // (1024 * 1024)} MB")
+        tmp = self.blobs.temp_path()
+        await asyncio.to_thread(tmp.write_bytes, data)
+        try:
+            return await self.ingest_file(tmp, name, media_type)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    async def ingest_file(self, path: Path, name: str, media_type: str | None = None) -> AttachmentInfo:
+        """Guarda un fichero subido que ya esta en disco (lo mueve al almacen) y extrae su texto.
+
+        Los documentos con mas texto del que cabe en un mensaje se indexan para que el
+        modelo los busque y los lea por partes (`attachment_search`, `attachment_read`)."""
+        size = (await asyncio.to_thread(path.stat)).st_size
+        if size > MAX_UPLOAD_BYTES:
+            raise AttachmentError(f"El fichero supera {MAX_UPLOAD_BYTES // (1024 * 1024)} MB")
         media = guess_media_type(name, media_type)
-        if media in IMAGE_TYPES and len(data) > MAX_IMAGE_BYTES:
-            raise AttachmentError(f"La imagen supera {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
-        text = None if media in IMAGE_TYPES else await asyncio.to_thread(extract_text, data, name, media)
-        digest = await asyncio.to_thread(self.blobs.put, data)
-        return await self.store.add_attachment(
+        text = None if media in IMAGE_TYPES else await asyncio.to_thread(extract_text, path, name, media)
+        digest = await asyncio.to_thread(self.blobs.put_path, path)
+        if text is not None:
+            await asyncio.to_thread(self.blobs.put_text, digest, text)
+        info = await self.store.add_attachment(
             sha256=digest,
             name=name,
             media_type=media,
-            size=len(data),
+            size=size,
             text_chars=None if text is None else len(text),
         )
+        if text is not None and len(text) > MAX_TEXT_CHARS:
+            await self.index_attachment(info, text)
+        return info
+
+    async def index_attachment(self, info: AttachmentInfo, text: str | None = None) -> None:
+        if text is None:
+            text = await self.attachment_text(info)
+        if text:
+            chunks = await asyncio.to_thread(lambda: list(text_windows(text)))
+            await self.store.index_attachment(info.id, chunks)
 
     async def attachment_text(self, info: AttachmentInfo) -> str | None:
-        data = await asyncio.to_thread(self.blobs.get, info.sha256)
-        return await asyncio.to_thread(extract_text, data, info.name, info.media_type)
+        cached = await asyncio.to_thread(self.blobs.get_text, info.sha256)
+        if cached is not None:
+            return cached
+        # Adjuntos de antes de la cache de texto: se extrae una vez y se guarda.
+        if info.text_chars is None:
+            return None
+        found = await asyncio.to_thread(
+            extract_text, self.blobs.path(info.sha256), info.name, info.media_type
+        )
+        if found is not None:
+            await asyncio.to_thread(self.blobs.put_text, info.sha256, found)
+        return found
 
     async def user_message(self, text: str, attachment_ids: list[str] | None = None) -> Message:
         blocks: list[ContentBlock] = []
@@ -441,8 +477,9 @@ class Runtime:
                 raise AttachmentError(f"Adjunto desconocido: {attachment_id}")
             if info.media_type in IMAGE_TYPES:
                 data = await asyncio.to_thread(self.blobs.get, info.sha256)
+                media, data = await asyncio.to_thread(prepare_image, data, info.media_type)
                 encoded = base64.b64encode(data).decode()
-                blocks.append(ImageBlock(media_type=info.media_type, data=encoded, name=info.name))
+                blocks.append(ImageBlock(media_type=media, data=encoded, name=info.name))
                 continue
             content = await self.attachment_text(info)
             if content is None:
@@ -588,6 +625,7 @@ class Runtime:
                     "skills": skills,
                     "project_id": conv.get("project_id"),
                     "followup_settings": lambda: self.settings.proactive,
+                    "attachments": self,
                 },
             )
 
@@ -611,6 +649,7 @@ class Runtime:
                 "skills": skills,
                 "project_id": conv.get("project_id"),
                 "followup_settings": lambda: self.settings.proactive,
+                "attachments": self,
             },
         )
         ctx.on_close.append(hub.close)

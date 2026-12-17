@@ -14,6 +14,7 @@ import { ArtifactPanel } from "./ArtifactPanel";
 import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
 import { feedback } from "../lib/sounds";
+import { fitImage } from "../lib/images";
 import { Avatar } from "./Avatar";
 import { ModelPicker } from "./ModelPicker";
 import { PermissionCard } from "./PermissionCard";
@@ -45,7 +46,9 @@ export function ChatView({
   const [draft, setDraft] = useState("");
   const [editingTitle, setEditingTitle] = useState(false);
   const [pending, setPending] = useState<{ id: string; view: UserAttachment }[]>([]);
-  const [uploading, setUploading] = useState(0);
+  const [uploads, setUploads] = useState<{ key: number; name: string; progress: number }[]>([]);
+  const uploading = uploads.length;
+  const uploadSeq = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -108,25 +111,22 @@ export function ChatView({
     if (latest) setArtifact({ id: latest.id, refresh: latest.version });
   }, [latest]);
 
+  // Miniatura pequena: una foto de 50 MB no se guarda entera como data: URL en el chat.
   const readPreview = (file: File) =>
-    new Promise<string | undefined>((resolve) => {
-      if (!file.type.startsWith("image/")) return resolve(undefined);
-      const reader = new FileReader();
-      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : undefined);
-      reader.onerror = () => resolve(undefined);
-      reader.readAsDataURL(file);
-    });
+    file.type.startsWith("image/") ? fitImage(file, 768, 300_000).catch(() => undefined) : Promise.resolve(undefined);
 
   const attach = async (files: FileList | File[]) => {
     for (const file of Array.from(files)) {
-      setUploading((n) => n + 1);
+      const key = ++uploadSeq.current;
+      setUploads((list) => [...list, { key, name: file.name, progress: 0 }]);
+      const onProgress = (progress: number) => setUploads((list) => list.map((u) => (u.key === key ? { ...u, progress } : u)));
       try {
-        const [info, image]: [AttachmentInfo, string | undefined] = await Promise.all([api.uploadAttachment(file), readPreview(file)]);
+        const [info, image]: [AttachmentInfo, string | undefined] = await Promise.all([api.uploadAttachment(file, onProgress), readPreview(file)]);
         setPending((list) => [...list, { id: info.id, view: { name: info.name, mediaType: info.media_type, ...(image ? { image } : {}) } }]);
       } catch (e) {
         chat.setError(`${file.name}: ${String(e)}`);
       } finally {
-        setUploading((n) => n - 1);
+        setUploads((list) => list.filter((u) => u.key !== key));
       }
     }
   };
@@ -402,7 +402,13 @@ export function ChatView({
                 </button>
               </span>
             ))}
-            {uploading > 0 && <Loader2 className="size-4 animate-spin text-muted" aria-label="Subiendo" />}
+            {uploads.map((u) => (
+              <span key={u.key} className="flex items-center gap-1 rounded-lg border border-border bg-panel px-2 py-1 text-xs text-muted" aria-label={`Subiendo ${u.name}`}>
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                {u.name}
+                <span className="tabular-nums">{Math.round(u.progress * 100)}%</span>
+              </span>
+            ))}
           </div>
         )}
         <div className="holo-corners chat-column flex items-end gap-2 rounded-2xl border border-border bg-panel p-2">

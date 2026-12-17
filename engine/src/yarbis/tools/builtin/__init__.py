@@ -3,6 +3,7 @@
 from yarbis.tools.base import ToolDefinition, ToolRegistry
 from yarbis.tools.builtin.agents import list_agents, spawn_agent, wait_agents
 from yarbis.tools.builtin.artifacts import artifact
+from yarbis.tools.builtin.attachments import attachment_read, attachment_search
 from yarbis.tools.builtin.browser import (
     browser_click,
     browser_navigate,
@@ -36,6 +37,8 @@ from yarbis.tools.builtin.web import web_fetch
 BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     read_file,
     list_dir,
+    attachment_read,
+    attachment_search,
     glob_files,
     grep,
     write_file,

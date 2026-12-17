@@ -28,11 +28,12 @@ dependencies = [
     "python-multipart>=0.0.20",
     "croniter>=7.0.0",
     "cryptography>=44",
+    "pillow>=11",
 ]
 
 [project.optional-dependencies]
 browser = ["playwright>=1.49"]
-computer = ["mss>=10", "pynput>=1.8", "pillow>=11"]
+computer = ["mss>=10", "pynput>=1.8"]
 
 [project.scripts]
 yarbis = "yarbis.cli.main:app"

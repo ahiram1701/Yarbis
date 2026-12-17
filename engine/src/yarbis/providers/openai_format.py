@@ -43,7 +43,12 @@ def to_openai_messages(system: str, messages: list[Message]) -> list[dict[str, A
             elif isinstance(block, TextBlock):
                 parts.append({"type": "text", "text": block.text})
             elif isinstance(block, DocumentBlock):
-                note = " (truncado)" if block.truncated else ""
+                note = (
+                    f' id="{block.attachment_id}" recortado="si: lee el resto con attachment_read'
+                    ' o busca con attachment_search"'
+                    if block.truncated
+                    else ""
+                )
                 wrapped = f'\n<documento nombre="{block.name}"{note}>\n{block.text}\n</documento>\n'
                 parts.append({"type": "text", "text": wrapped})
             elif isinstance(block, ImageBlock):

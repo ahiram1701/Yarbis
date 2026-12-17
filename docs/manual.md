@@ -24,7 +24,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 
 ## 3. Proyectos, adjuntos y artefactos
 - **Proyectos**: instrucciones propias y archivos de conocimiento (PDF, Word, texto). Yarbis los consulta con `project_search`.
-- **Adjuntos**: arrastra archivos o imágenes al chat.
+- **Adjuntos**: arrastra archivos o imágenes al chat (hasta 2 GB cada uno, con barra de progreso). Las fotos grandes se reducen solas antes de enviarlas al modelo (el original se conserva) y, si un documento no cabe entero en el mensaje, Yarbis lo busca y lo lee por partes.
 - **Artefactos**: cuando Yarbis crea un documento, código, HTML, React, SVG o un diagrama Mermaid, se abre en el panel lateral con su historial de versiones. El HTML y React se ejecutan en un iframe aislado, sin acceso a la app ni a la red.
 
 ## 4. Memoria
