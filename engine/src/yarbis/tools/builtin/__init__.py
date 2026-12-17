@@ -17,6 +17,13 @@ from yarbis.tools.builtin.computer import (
     computer_scroll,
     computer_type,
 )
+from yarbis.tools.builtin.followups import (
+    followup_cancel,
+    followup_complete,
+    followup_create,
+    followup_list,
+    followup_update,
+)
 from yarbis.tools.builtin.forge import forge_list, forge_propose_tool
 from yarbis.tools.builtin.fs import edit_file, glob_files, grep, list_dir, read_file, write_file
 from yarbis.tools.builtin.git import git, git_commit
@@ -40,6 +47,11 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     memory_save,
     memory_search,
     todo_write,
+    followup_create,
+    followup_list,
+    followup_update,
+    followup_cancel,
+    followup_complete,
     spawn_agent,
     wait_agents,
     list_agents,

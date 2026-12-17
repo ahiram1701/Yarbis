@@ -12,6 +12,9 @@ import {
   type ProviderModels,
   type SearchHit,
   type FileChange,
+  type FollowupCreate,
+  type FollowupInfo,
+  type FollowupPatch,
   type Health,
   type ArtifactDetail,
   type NotificationInfo,
@@ -252,6 +255,16 @@ export class ApiClient {
   appIconUrl = (size: 192 | 512, version: number) => `${this.conn.baseUrl}/app-icon-${size}.png?v=${version}`;
   serviceStatus = () => this.request<{ installed: boolean }>("GET", "/api/service");
   removeService = () => this.request<{ installed: boolean }>("DELETE", "/api/service");
+  listFollowups = (conversationId?: string) =>
+    this.request<FollowupInfo[]>(
+      "GET",
+      `/api/followups${conversationId ? `?conversation_id=${encodeURIComponent(conversationId)}` : ""}`,
+    );
+  createFollowup = (conversationId: string, body: FollowupCreate) =>
+    this.request<FollowupInfo>("POST", `/api/conversations/${conversationId}/followups`, body);
+  patchFollowup = (id: number, body: FollowupPatch) => this.request<FollowupInfo>("PATCH", `/api/followups/${id}`, body);
+  cancelFollowup = (id: number) => this.request<void>("DELETE", `/api/followups/${id}`);
+  runFollowup = (id: number) => this.request<{ run_id: string }>("POST", `/api/followups/${id}/run`);
   pushInfo = () => this.request<{ public_key: string }>("GET", "/api/push");
   pushSubscribe = (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
     this.request<void>("POST", "/api/push/subscriptions", subscription);

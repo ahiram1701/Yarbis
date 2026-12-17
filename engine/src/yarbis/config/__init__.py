@@ -115,6 +115,10 @@ class ProactiveSettings(BaseModel):
     notify_app_runs: bool = Field(
         default=True, description="Avisar de respuestas y permisos de conversaciones que no estas mirando"
     )
+    followups_enabled: bool = Field(default=True, description="Seguimientos por conversacion")
+    followups_by_yarbis: bool = Field(
+        default=True, description="Yarbis puede crear seguimientos por su cuenta"
+    )
 
 
 class TelegramSettings(BaseModel):

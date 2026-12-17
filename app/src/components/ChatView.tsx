@@ -1,9 +1,11 @@
-import { ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
 import { dayKey, dayLabel, type UserAttachment } from "../lib/chat-state";
 import { ChatSearch } from "./ChatSearch";
+import { FollowupBar, FollowupDialog, useFollowups } from "./Followups";
+import type { FollowupInfo } from "../api/types";
 import { HudStatus } from "./HudStatus";
 import { isHolo } from "../lib/appearance";
 import { useAppearance } from "../hooks/useAppearance";
@@ -57,6 +59,9 @@ export function ChatView({
   const [energy, setEnergy] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
   const suggestions = useMemo(() => pickSuggestions(), []);
+  const followups = useFollowups(api, conversationId);
+  // null: cerrado; "new": crear; un seguimiento: editarlo.
+  const [followupDialog, setFollowupDialog] = useState<FollowupInfo | "new" | null>(null);
 
   // Ctrl/⌘+F: buscar dentro de la conversacion.
   useEffect(() => {
@@ -219,6 +224,15 @@ export function ChatView({
           >
             <Search className="size-4" />
           </button>
+          <button
+            type="button"
+            aria-label="Dar seguimiento"
+            title="Dar seguimiento: Yarbis vuelve a esta conversación más tarde"
+            className="btn-icon shrink-0 text-muted pointer-coarse:size-10"
+            onClick={() => setFollowupDialog("new")}
+          >
+            <AlarmClock className="size-4" />
+          </button>
           {chat.conversation && headerMenu?.(chat.conversation, { rename: () => setEditingTitle(true), copyMarkdown })}
           </div>
         )}
@@ -251,6 +265,16 @@ export function ChatView({
       </header>
       {isHolo(appearance) && (
         <HudStatus api={api} model={ownModel ?? defaultModel} usage={chat.state.usage} busy={chat.busy} />
+      )}
+      <FollowupBar api={api} items={followups.items} onEdit={setFollowupDialog} onChanged={followups.reload} />
+      {followupDialog && (
+        <FollowupDialog
+          api={api}
+          conversationId={conversationId}
+          editing={followupDialog === "new" ? null : followupDialog}
+          onClose={() => setFollowupDialog(null)}
+          onSaved={followups.reload}
+        />
       )}
       {searching && (
         <ChatSearch

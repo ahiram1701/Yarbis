@@ -205,6 +205,27 @@ class NotificationsRead(BaseModel):
     ids: list[int] | None = None
 
 
+class FollowupCreate(BaseModel):
+    """Seguimiento creado desde la app (fechas ISO 8601; sin zona = hora local del motor)."""
+
+    instruction: str = Field(default="Da seguimiento a lo que hablamos.", min_length=3, max_length=1000)
+    kind: Literal["remind", "check", "continue"] = "remind"
+    due_at: datetime
+    repeat_minutes: int | None = Field(default=None, ge=1)
+    until_at: datetime | None = None
+    until_done: bool = False
+
+
+class FollowupPatch(BaseModel):
+    instruction: str | None = Field(default=None, min_length=3, max_length=1000)
+    kind: Literal["remind", "check", "continue"] | None = None
+    due_at: datetime | None = None
+    repeat_minutes: int | None = Field(default=None, ge=0, description="0 = no repetir")
+    until_at: datetime | None = None
+    clear_until: bool = False
+    until_done: bool | None = None
+
+
 class PresenceUpdate(BaseModel):
     """Latido de una ventana de la app: que conversacion tiene delante el usuario."""
 

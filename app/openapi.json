@@ -1089,6 +1089,223 @@
         }
       }
     },
+    "/api/followups": {
+      "get": {
+        "summary": "List Followups",
+        "operationId": "list_followups_api_followups_get",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FollowupInfo"
+                  },
+                  "title": "Response List Followups Api Followups Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/conversations/{conversation_id}/followups": {
+      "post": {
+        "summary": "Create Followup",
+        "operationId": "create_followup_api_conversations__conversation_id__followups_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowupCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowupInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/followups/{followup_id}": {
+      "patch": {
+        "summary": "Patch Followup",
+        "operationId": "patch_followup_api_followups__followup_id__patch",
+        "parameters": [
+          {
+            "name": "followup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Followup Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowupPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowupInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel Followup",
+        "operationId": "cancel_followup_api_followups__followup_id__delete",
+        "parameters": [
+          {
+            "name": "followup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Followup Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/followups/{followup_id}/run": {
+      "post": {
+        "summary": "Run Followup Now",
+        "operationId": "run_followup_now_api_followups__followup_id__run_post",
+        "parameters": [
+          {
+            "name": "followup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Followup Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRef"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/telegram": {
       "get": {
         "summary": "Telegram Status",
@@ -3332,6 +3549,18 @@
             "type": "boolean",
             "title": "Running",
             "default": false
+          },
+          "next_followup_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Followup At"
           }
         },
         "type": "object",
@@ -3548,6 +3777,281 @@
           "diff"
         ],
         "title": "FileChange"
+      },
+      "FollowupCreate": {
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Instruction",
+            "default": "Da seguimiento a lo que hablamos."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "remind",
+              "check",
+              "continue"
+            ],
+            "title": "Kind",
+            "default": "remind"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Due At"
+          },
+          "repeat_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Minutes"
+          },
+          "until_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until At"
+          },
+          "until_done": {
+            "type": "boolean",
+            "title": "Until Done",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "due_at"
+        ],
+        "title": "FollowupCreate",
+        "description": "Seguimiento creado desde la app (fechas ISO 8601; sin zona = hora local del motor)."
+      },
+      "FollowupInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id"
+          },
+          "instruction": {
+            "type": "string",
+            "title": "Instruction"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "remind",
+              "check",
+              "continue"
+            ],
+            "title": "Kind"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Due At"
+          },
+          "repeat_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Minutes"
+          },
+          "until_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until At"
+          },
+          "until_done": {
+            "type": "boolean",
+            "title": "Until Done",
+            "default": false
+          },
+          "created_by": {
+            "type": "string",
+            "enum": [
+              "user",
+              "yarbis"
+            ],
+            "title": "Created By",
+            "default": "user"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "done",
+              "cancelled"
+            ],
+            "title": "Status",
+            "default": "active"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_result": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "reported",
+                  "silent",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Result"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs",
+            "default": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "instruction",
+          "kind",
+          "due_at",
+          "created_at"
+        ],
+        "title": "FollowupInfo",
+        "description": "Seguimiento de una conversacion (ver yarbis.followups)."
+      },
+      "FollowupPatch": {
+        "properties": {
+          "instruction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "remind",
+                  "check",
+                  "continue"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "repeat_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Minutes",
+            "description": "0 = no repetir"
+          },
+          "until_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until At"
+          },
+          "clear_until": {
+            "type": "boolean",
+            "title": "Clear Until",
+            "default": false
+          },
+          "until_done": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until Done"
+          }
+        },
+        "type": "object",
+        "title": "FollowupPatch"
       },
       "ForgedVersion": {
         "properties": {
@@ -4608,6 +5112,18 @@
             "type": "boolean",
             "title": "Notify App Runs",
             "description": "Avisar de respuestas y permisos de conversaciones que no estas mirando",
+            "default": true
+          },
+          "followups_enabled": {
+            "type": "boolean",
+            "title": "Followups Enabled",
+            "description": "Seguimientos por conversacion",
+            "default": true
+          },
+          "followups_by_yarbis": {
+            "type": "boolean",
+            "title": "Followups By Yarbis",
+            "description": "Yarbis puede crear seguimientos por su cuenta",
             "default": true
           }
         },

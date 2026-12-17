@@ -1,4 +1,4 @@
-import { Archive, Check, Folder, FolderPlus, MessageSquarePlus, MessageSquareText, Pencil, Pin, Search, Settings, X } from "lucide-react";
+import { AlarmClock, Archive, Check, Folder, FolderPlus, MessageSquarePlus, MessageSquareText, Pencil, Pin, Search, Settings, X } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ConversationInfo, ProjectInfo, SearchHit } from "../api/types";
@@ -520,6 +520,9 @@ function ConversationRow({
           <span className={`row-title min-w-0 flex-1 ${unread ? "font-semibold" : ""}`} data-testid="conversation-title">
             {c.title || "Sin título"}
           </span>
+          {c.next_followup_at && (
+            <AlarmClock className="size-3.5 shrink-0 text-muted" aria-label="Con seguimiento" data-testid="row-followup" />
+          )}
           {running ? (
             <span className="live-dot shrink-0" role="status" aria-label="Respondiendo" title="Respondiendo…" />
           ) : unread ? (

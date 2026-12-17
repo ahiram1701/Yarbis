@@ -36,6 +36,7 @@ from yarbis.core.loop import AgentConfig, AgentRunner
 from yarbis.core.messages import ContentBlock, DocumentBlock, ImageBlock, Message, TextBlock
 from yarbis.core.prompts import system_prompt
 from yarbis.core.run_manager import RunManager, RunState
+from yarbis.followups import prompt_section as followup_prompt
 from yarbis.forge import ForgeStore
 from yarbis.mcp import McpManager
 from yarbis.memory import Embedder, MemoryIndex, OpenAICompatEmbedder
@@ -512,8 +513,14 @@ class Runtime:
         default.mkdir(parents=True, exist_ok=True)
         return default
 
+    def _followup_prompt(self) -> str:
+        proactive = self.settings.proactive
+        if not proactive.followups_enabled:
+            return ""
+        return followup_prompt(can_create=proactive.followups_by_yarbis)
+
     async def _runner_factory(
-        self, conversation_id: str, approver: Approver
+        self, conversation_id: str, approver: Approver, forced_mode: str | None = None
     ) -> tuple[AgentRunner, ToolContext]:
         info = await self.store.get_conversation(conversation_id)
         conv, project = await self.conversation_context(info.settings if info else {})
@@ -523,6 +530,9 @@ class Runtime:
         )
         model = self.overrides.model or conv.get("model") or self.settings.model_for(provider_id)
         mode = self.overrides.mode or Mode(conv.get("mode", self.settings.permissions.mode))
+        if forced_mode is not None and mode is not Mode.PLAN:
+            # Ejecucion desatendida (seguimiento): nunca mas permisiva que el modo forzado.
+            mode = Mode(forced_mode)
         workspace = WorkspaceGuard(self.workspace_path(conv))
         policy = PermissionPolicy(mode=mode, rules=self.settings.permissions.rules())
 
@@ -541,7 +551,9 @@ class Runtime:
             workspace=str(workspace.primary),
             custom_instructions=self.settings.custom_instructions,
             name=self.settings.appearance.assistant_name,
-            extra=prompt_section(skills) + (await self.project_prompt(project) if project else ""),
+            extra=prompt_section(skills)
+            + (await self.project_prompt(project) if project else "")
+            + self._followup_prompt(),
         )
         config = AgentConfig(model=model, system_prompt=base_prompt, max_turns=self.settings.max_turns)
 
@@ -575,6 +587,7 @@ class Runtime:
                     "computer": self.computer,
                     "skills": skills,
                     "project_id": conv.get("project_id"),
+                    "followup_settings": lambda: self.settings.proactive,
                 },
             )
 
@@ -597,6 +610,7 @@ class Runtime:
                 "computer": self.computer,
                 "skills": skills,
                 "project_id": conv.get("project_id"),
+                "followup_settings": lambda: self.settings.proactive,
             },
         )
         ctx.on_close.append(hub.close)

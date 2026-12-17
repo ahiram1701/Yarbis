@@ -105,6 +105,30 @@ class NotificationRow(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class FollowupRow(Base):
+    """Seguimiento de una conversacion: Yarbis vuelve a ella solo cuando toca."""
+
+    __tablename__ = "followups"
+    __table_args__ = (Index("ix_followups_status_due", "status", "due_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    )
+    instruction: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(10))
+    due_at: Mapped[datetime] = mapped_column()
+    repeat_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    until_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    until_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[str] = mapped_column(String(10), default="user")
+    status: Mapped[str] = mapped_column(String(10), default="active")
+    last_run_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    last_result: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    runs: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class MemoryVectorRow(Base):
     __tablename__ = "memory_vectors"
 

@@ -26,6 +26,8 @@ from yarbis.api.schemas import (
     DevicePairRequest,
     DevicePairResult,
     EditMessage,
+    FollowupCreate,
+    FollowupPatch,
     Health,
     LegacyImportRequest,
     MemoryCreate,
@@ -63,6 +65,7 @@ from yarbis.core.bus import BusEvent
 from yarbis.core.events import Event
 from yarbis.core.messages import Message, TextBlock
 from yarbis.core.run_manager import ConversationBusyError, UnknownRunError
+from yarbis.followups import FollowupError, effective_repeat, parse_when, validate
 from yarbis.forge import ForgedVersion, ForgeError, describe_backend
 from yarbis.legacy_import import ImportReport, import_legacy
 from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
@@ -77,6 +80,7 @@ from yarbis.storage import (
     ArtifactInfo,
     AttachmentInfo,
     ConversationInfo,
+    FollowupInfo,
     MemoryEntry,
     NotificationInfo,
     ProjectInfo,
@@ -506,6 +510,82 @@ def create_app(
         run_id = await runtime.scheduler.run_task(task)
         if run_id is None:
             raise HTTPException(409, "No se pudo lanzar (en curso o presupuesto agotado)")
+        return RunRef(run_id=run_id)
+
+    # ------------------------------------------------------------ seguimientos
+
+    async def _followup(followup_id: int) -> FollowupInfo:
+        info = await runtime.store.get_followup(followup_id)
+        if info is None:
+            raise HTTPException(404, "Seguimiento no encontrado")
+        return info
+
+    @app.get("/api/followups")
+    async def list_followups(conversation_id: str | None = None) -> list[FollowupInfo]:
+        return await runtime.store.list_followups(conversation_id)
+
+    @app.post("/api/conversations/{conversation_id}/followups", status_code=201)
+    async def create_followup(conversation_id: str, body: FollowupCreate) -> FollowupInfo:
+        if await runtime.store.get_conversation(conversation_id) is None:
+            raise HTTPException(404, "Conversacion no encontrada")
+        try:
+            due_at = parse_when(body.due_at)
+            until_at = parse_when(body.until_at) if body.until_at else None
+            repeat = effective_repeat(body.repeat_minutes, body.until_done)
+            validate(due_at, repeat_minutes=repeat, until_at=until_at)
+        except FollowupError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return await runtime.store.add_followup(
+            conversation_id,
+            body.instruction.strip(),
+            body.kind,
+            due_at,
+            repeat_minutes=repeat,
+            until_at=until_at,
+            until_done=body.until_done,
+            created_by="user",
+        )
+
+    @app.patch("/api/followups/{followup_id}")
+    async def patch_followup(followup_id: int, body: FollowupPatch) -> FollowupInfo:
+        info = await _followup(followup_id)
+        fields: dict[str, Any] = {}
+        if body.instruction is not None:
+            fields["instruction"] = body.instruction.strip()
+        if body.kind is not None:
+            fields["kind"] = body.kind
+        until_done = info.until_done if body.until_done is None else body.until_done
+        fields["until_done"] = until_done
+        try:
+            due_at = parse_when(body.due_at) if body.due_at else info.due_at
+            until_at = (
+                None if body.clear_until else parse_when(body.until_at) if body.until_at else info.until_at
+            )
+            repeat = info.repeat_minutes if body.repeat_minutes is None else (body.repeat_minutes or None)
+            repeat = effective_repeat(repeat, until_done)
+            validate(due_at, repeat_minutes=repeat, until_at=until_at)
+        except FollowupError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        fields |= {"due_at": due_at, "until_at": until_at, "repeat_minutes": repeat, "status": "active"}
+        updated = await runtime.store.update_followup(followup_id, **fields)
+        if updated is None:
+            raise HTTPException(404, "Seguimiento no encontrado")
+        return updated
+
+    @app.delete("/api/followups/{followup_id}", status_code=204)
+    async def cancel_followup(followup_id: int) -> Response:
+        await _followup(followup_id)
+        await runtime.store.update_followup(followup_id, status="cancelled")
+        return Response(status_code=204)
+
+    @app.post("/api/followups/{followup_id}/run", status_code=202)
+    async def run_followup_now(followup_id: int) -> RunRef:
+        info = await _followup(followup_id)
+        if runtime.runs.active_run(info.conversation_id) is not None:
+            raise HTTPException(409, "Esa conversacion tiene una respuesta en curso")
+        run_id = await runtime.scheduler.run_followup(info)
+        if run_id is None:
+            raise HTTPException(409, "No se pudo lanzar (presupuesto diario agotado)")
         return RunRef(run_id=run_id)
 
     @app.get("/api/telegram")

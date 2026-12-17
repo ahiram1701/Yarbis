@@ -12,7 +12,7 @@ import contextlib
 import logging
 import time as clock
 from collections.abc import Awaitable, Callable
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from croniter import croniter
@@ -21,7 +21,8 @@ from yarbis.config import ScheduledTask
 from yarbis.core.events import Event, PermissionRequested, PermissionResolved, RunFailed, RunFinished
 from yarbis.core.messages import Message
 from yarbis.core.run_manager import ConversationBusyError, RunState
-from yarbis.storage import NotificationInfo
+from yarbis.followups import BUSY_RETRY, is_silent, next_due, trigger_text
+from yarbis.storage import FollowupInfo, NotificationInfo
 
 if TYPE_CHECKING:
     from yarbis.runtime import Runtime
@@ -66,6 +67,7 @@ class Scheduler:
         self.runtime = runtime
         self._next: dict[str, tuple[str, datetime]] = {}
         self._task: asyncio.Task[None] | None = None
+        self._watching: set[asyncio.Task[None]] = set()
 
     # ------------------------------------------------------------- calendario
 
@@ -100,7 +102,71 @@ class Scheduler:
             run_id = await self.run_task(task, now=now)
             if run_id:
                 started.append(run_id)
+        if self.runtime.settings.proactive.followups_enabled:
+            for followup in await self.runtime.store.due_followups(now):
+                run_id = await self.run_followup(followup, now=now)
+                if run_id:
+                    started.append(run_id)
         return started
+
+    # ----------------------------------------------------------- seguimientos
+
+    async def run_followup(self, followup: FollowupInfo, *, now: datetime | None = None) -> str | None:
+        """Lanza un seguimiento en su conversacion y deja programada la siguiente vez."""
+        now = now or now_local()
+        store = self.runtime.store
+        if await store.get_conversation(followup.conversation_id) is None:
+            await store.update_followup(followup.id, status="cancelled")
+            return None
+        if not await self._budget_left(now):
+            await store.update_followup(followup.id, due_at=now + timedelta(hours=1))
+            return None
+        hours = self.runtime.settings.proactive.approval_hours
+        try:
+            run_id = await self.runtime.runs.start(
+                followup.conversation_id,
+                Message.user(trigger_text(followup)),
+                approval_timeout=hours * 3600,
+                mode="proactive",
+            )
+        except ConversationBusyError:
+            # Estas hablando en ese chat (o ya corre algo): se reintenta en un rato.
+            await store.update_followup(followup.id, due_at=now + BUSY_RETRY)
+            return None
+        following = next_due(followup, now)
+        await store.update_followup(
+            followup.id,
+            runs=followup.runs + 1,
+            last_run_at=now,
+            due_at=following or followup.due_at,
+            status="active" if following else "done",
+        )
+        task = asyncio.create_task(self._settle_followup(followup.id, run_id), name=f"followup-{run_id}")
+        self._watching.add(task)
+        task.add_done_callback(self._watching.discard)
+        return run_id
+
+    async def _settle_followup(self, followup_id: int, run_id: str) -> None:
+        """Al terminar: anota el resultado y, si no hubo novedades, no deja rastro en el chat."""
+        store = self.runtime.store
+        try:
+            status = await self.runtime.runs.wait(run_id)
+            conversation_id = self.runtime.runs.get(run_id).conversation_id
+            result = "failed" if status == "failed" else "reported"
+            if status == "finished":
+                messages = await store.load_messages(conversation_id)
+                answer = next((m.text for m in reversed(messages) if m.role == "assistant" and m.text), "")
+                if is_silent(answer):
+                    await store.pop_last_turn(conversation_id)
+                    result = "silent"
+            await store.update_followup(followup_id, last_result=result)
+        except Exception:
+            log.exception("No se pudo cerrar el seguimiento %s", followup_id)
+
+    async def settle(self) -> None:
+        """Espera a que se cierren los seguimientos en curso (pruebas)."""
+        while self._watching:
+            await asyncio.gather(*list(self._watching), return_exceptions=True)
 
     # -------------------------------------------------------------- ejecucion
 
@@ -159,6 +225,9 @@ class Scheduler:
             await asyncio.sleep(TICK_SECONDS)
 
     async def stop(self) -> None:
+        for task in list(self._watching):
+            task.cancel()
+        await asyncio.gather(*list(self._watching), return_exceptions=True)
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -301,6 +370,8 @@ class Notifier:
             return
         messages = await self.runtime.store.load_messages(state.conversation_id)
         answer = next((m.text for m in reversed(messages) if m.role == "assistant" and m.text), "")
+        if is_silent(answer):
+            return  # seguimiento sin novedades: no hay nada que contar
         kind = "task" if origin == "schedule" else "reply"
         limit = 3500 if origin == "schedule" else 400
         await self.notify(kind, title, summarize(answer or "(sin respuesta)", limit), **ids)

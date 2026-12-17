@@ -539,3 +539,43 @@ test("editar tu ultimo mensaje, buscar en mensajes y el menu de la cabecera", as
   await expect(page.getByRole("menu")).toContainText("No se puede deshacer");
   await page.getByRole("menuitem", { name: "Cancelar" }).click();
 });
+
+test("seguimientos: crear, ejecutar ya, marca en el chat y los que crea Yarbis", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  await box.fill("hola seguimiento");
+  await box.press("Enter");
+  await expect(page.getByTestId("assistant-message").last()).toContainText("eco: hola seguimiento");
+
+  // Crear a mano desde el reloj de la cabecera.
+  await page.getByRole("button", { name: "Dar seguimiento" }).click();
+  const dialog = page.getByTestId("followup-dialog");
+  await dialog.getByRole("button", { name: "Mañana 9:00" }).click();
+  await dialog.getByPlaceholder("Da seguimiento a lo que hablamos.").fill("la entrevista");
+  await dialog.getByRole("button", { name: "Programar" }).click();
+  const chip = page.getByTestId("followup-chip");
+  await expect(chip).toContainText("mañana 9:00");
+  await expect(chip).toContainText("Recordar: la entrevista");
+  await expect(page.getByTestId("row-followup")).toHaveCount(1);
+
+  // Ejecutar ya: marca de seguimiento (no burbuja tuya) y la pregunta de Yarbis.
+  await chip.getByRole("button", { name: "Ejecutar ahora" }).click();
+  await expect(page.getByTestId("followup-marker")).toContainText("recordar: la entrevista");
+  await expect(page.getByTestId("assistant-message").last()).toContainText("¿Como te fue con la entrevista?");
+  await expect(page.getByTestId("user-message")).toHaveCount(1);
+  await expect(page.getByTestId("followup-chip")).toHaveCount(0); // era de una sola vez
+
+  // Yarbis lo crea por su cuenta («recuérdame…»).
+  await box.fill("recuérdame llamar al dentista");
+  await box.press("Enter");
+  await expect(page.getByTestId("followup-chip")).toContainText("llamar al dentista");
+  await expect(page.getByTestId("followup-chip").getByLabel("Lo creó Yarbis")).toBeVisible();
+
+  // Cancelar.
+  await page.getByTestId("followup-chip").getByRole("button", { name: "Cancelar seguimiento" }).click();
+  await expect(page.getByTestId("followup-chip")).toHaveCount(0);
+  await expect(page.getByTestId("row-followup")).toHaveCount(0);
+});

@@ -66,7 +66,7 @@ DEMO_ARTIFACTS = {
     "markdown": {"kind": "markdown", "title": "Notas", "content": "# Notas\n\n- uno\n- dos\n"},
 }
 
-DEMO_IDS = ("demo-agent", "demo-forge", "demo-shout", "demo-artifact")
+DEMO_IDS = ("demo-agent", "demo-forge", "demo-shout", "demo-artifact", "demo-followup")
 
 DEMO_FORGE = {
     "name": "shout",
@@ -84,6 +84,8 @@ def demo_script(request: ModelRequest) -> Turn:
     - "delega <tarea>": lanza un subagente explorer que responde con la tarea.
     - "artefacto html|react|markdown": crea un artefacto de ejemplo.
     - "forja": propone la herramienta `shout`; "grita <texto>": la usa (si esta aprobada).
+    - "recuerdame <cosa>": crea un seguimiento para manana.
+    - un seguimiento que vence: pregunta por el (o, si es una revision, "sin novedades").
     - tras un resultado de herramienta: "Hecho." / "No pude: ...".
     - cualquier otra cosa: eco en varios deltas, con algo de markdown.
     """
@@ -110,6 +112,14 @@ def demo_script(request: ModelRequest) -> Turn:
     if text.lower().startswith("artefacto ") and text[10:].strip() in DEMO_ARTIFACTS:
         args = {"command": "create", **DEMO_ARTIFACTS[text[10:].strip()]}
         return [PToolCall(id=f"demo-artifact-{len(request.messages)}", name="artifact", input=args)]
+    if text.startswith("[Seguimiento #"):
+        head, _, rest = text.partition("] ")
+        if "· revisar" in head:
+            return [PTextDelta(text="[[SIN NOVEDADES]]")]
+        return [PTextDelta(text=f"¿Como te fue con {rest.split(chr(10))[0]}?")]
+    if text.lower().startswith(("recuerdame ", "recuérdame ")):
+        args = {"instruction": text.split(" ", 1)[1], "when": "+1d"}
+        return [PToolCall(id="demo-followup", name="followup_create", input=args)]
     if text.lower() == "forja":
         return [PToolCall(id="demo-forge", name="forge_propose_tool", input=DEMO_FORGE)]
     if text.lower().startswith("grita "):

@@ -8,6 +8,8 @@ import { Avatar } from "./Avatar";
 import { CopyButton } from "./CopyButton";
 import { SubagentCard } from "./SubagentCard";
 import { ToolCard } from "./ToolCard";
+import { FollowupMarker } from "./Followups";
+import { isSilentAnswer, parseTrigger } from "../lib/followups";
 
 export function MessageView({
   item,
@@ -30,6 +32,9 @@ export function MessageView({
   if (item.kind === "user" && editing && onEdit) {
     return <EditBox initial={item.text} onCancel={() => setEditing(false)} onSave={(text) => (setEditing(false), onEdit(text))} />;
   }
+  const trigger = item.kind === "user" ? parseTrigger(item.text) : null;
+  if (trigger) return <FollowupMarker label={trigger.label} instruction={trigger.instruction} />;
+  if (item.kind === "assistant" && item.text && isSilentAnswer(item.text) && !item.thinking) return null;
   if (item.kind === "user") {
     // Estilo documento: sin burbuja, a todo el ancho y con una linea del acento.
     const doc = message_style === "document";

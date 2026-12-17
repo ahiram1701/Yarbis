@@ -416,6 +416,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/followups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Followups */
+        get: operations["list_followups_api_followups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversation_id}/followups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Followup */
+        post: operations["create_followup_api_conversations__conversation_id__followups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/followups/{followup_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel Followup */
+        delete: operations["cancel_followup_api_followups__followup_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Followup */
+        patch: operations["patch_followup_api_followups__followup_id__patch"];
+        trace?: never;
+    };
+    "/api/followups/{followup_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Followup Now */
+        post: operations["run_followup_now_api_followups__followup_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/telegram": {
         parameters: {
             query?: never;
@@ -1488,6 +1557,8 @@ export interface components {
              * @default false
              */
             running: boolean;
+            /** Next Followup At */
+            next_followup_at?: string | null;
         };
         /** ConversationPatch */
         ConversationPatch: {
@@ -1560,6 +1631,117 @@ export interface components {
             status: "created" | "modified" | "deleted";
             /** Diff */
             diff: string;
+        };
+        /**
+         * FollowupCreate
+         * @description Seguimiento creado desde la app (fechas ISO 8601; sin zona = hora local del motor).
+         */
+        FollowupCreate: {
+            /**
+             * Instruction
+             * @default Da seguimiento a lo que hablamos.
+             */
+            instruction: string;
+            /**
+             * Kind
+             * @default remind
+             * @enum {string}
+             */
+            kind: "remind" | "check" | "continue";
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /** Repeat Minutes */
+            repeat_minutes?: number | null;
+            /** Until At */
+            until_at?: string | null;
+            /**
+             * Until Done
+             * @default false
+             */
+            until_done: boolean;
+        };
+        /**
+         * FollowupInfo
+         * @description Seguimiento de una conversacion (ver yarbis.followups).
+         */
+        FollowupInfo: {
+            /** Id */
+            id: number;
+            /** Conversation Id */
+            conversation_id: string;
+            /** Instruction */
+            instruction: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "remind" | "check" | "continue";
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /** Repeat Minutes */
+            repeat_minutes?: number | null;
+            /** Until At */
+            until_at?: string | null;
+            /**
+             * Until Done
+             * @default false
+             */
+            until_done: boolean;
+            /**
+             * Created By
+             * @default user
+             * @enum {string}
+             */
+            created_by: "user" | "yarbis";
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "done" | "cancelled";
+            /** Last Run At */
+            last_run_at?: string | null;
+            /** Last Result */
+            last_result?: ("reported" | "silent" | "failed") | null;
+            /**
+             * Runs
+             * @default 0
+             */
+            runs: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** FollowupPatch */
+        FollowupPatch: {
+            /** Instruction */
+            instruction?: string | null;
+            /** Kind */
+            kind?: ("remind" | "check" | "continue") | null;
+            /** Due At */
+            due_at?: string | null;
+            /**
+             * Repeat Minutes
+             * @description 0 = no repetir
+             */
+            repeat_minutes?: number | null;
+            /** Until At */
+            until_at?: string | null;
+            /**
+             * Clear Until
+             * @default false
+             */
+            clear_until: boolean;
+            /** Until Done */
+            until_done?: boolean | null;
         };
         /** ForgedVersion */
         ForgedVersion: {
@@ -2055,6 +2237,18 @@ export interface components {
              * @default true
              */
             notify_app_runs: boolean;
+            /**
+             * Followups Enabled
+             * @description Seguimientos por conversacion
+             * @default true
+             */
+            followups_enabled: boolean;
+            /**
+             * Followups By Yarbis
+             * @description Yarbis puede crear seguimientos por su cuenta
+             * @default true
+             */
+            followups_by_yarbis: boolean;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -3520,6 +3714,167 @@ export interface operations {
             header?: never;
             path: {
                 task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_followups_api_followups_get: {
+        parameters: {
+            query?: {
+                conversation_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowupInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_followup_api_conversations__conversation_id__followups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowupCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowupInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_followup_api_followups__followup_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                followup_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_followup_api_followups__followup_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                followup_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowupPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowupInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_followup_now_api_followups__followup_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                followup_id: number;
             };
             cookie?: never;
         };
