@@ -18,7 +18,14 @@ from typing import TYPE_CHECKING, Any
 from croniter import croniter
 
 from yarbis.config import ScheduledTask
-from yarbis.core.events import Event, PermissionRequested, PermissionResolved, RunFailed, RunFinished
+from yarbis.core.events import (
+    Event,
+    MessageCompleted,
+    PermissionRequested,
+    PermissionResolved,
+    RunFailed,
+    RunFinished,
+)
 from yarbis.core.messages import Message
 from yarbis.core.run_manager import ConversationBusyError, RunState
 from yarbis.followups import BUSY_RETRY, is_silent, next_due, trigger_text
@@ -118,6 +125,13 @@ class Scheduler:
         if await store.get_conversation(followup.conversation_id) is None:
             await store.update_followup(followup.id, status="cancelled")
             return None
+        if followup.status != "active":
+            return None
+        if self.runtime.runs.active_run(followup.conversation_id) is not None:
+            # Estas hablando en ese chat (o ya corre algo): se reintenta en un rato, sin gastar
+            # presupuesto.
+            await store.update_followup(followup.id, due_at=now + BUSY_RETRY)
+            return None
         if not await self._budget_left(now):
             await store.update_followup(followup.id, due_at=now + timedelta(hours=1))
             return None
@@ -154,10 +168,16 @@ class Scheduler:
             conversation_id = self.runtime.runs.get(run_id).conversation_id
             result = "failed" if status == "failed" else "reported"
             if status == "finished":
-                messages = await store.load_messages(conversation_id)
-                answer = next((m.text for m in reversed(messages) if m.role == "assistant" and m.text), "")
+                events = self.runtime.runs.get(run_id).events
+                said = [
+                    e.message.text
+                    for _, e in events
+                    if isinstance(e, MessageCompleted) and e.message.role == "assistant" and e.message.text
+                ]
+                answer = said[-1] if said else ""
                 if is_silent(answer):
-                    await store.pop_last_turn(conversation_id)
+                    # Solo lo de esta ejecucion: si ya escribiste algo despues, no se toca.
+                    await store.delete_run_messages(conversation_id, run_id)
                     result = "silent"
             await store.update_followup(followup_id, last_result=result)
         except Exception:

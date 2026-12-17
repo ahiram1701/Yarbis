@@ -520,6 +520,22 @@ class Store:
         self._changed("conversation.updated", conversation_id=conversation_id)
         return message
 
+    async def delete_run_messages(self, conversation_id: str, run_id: str) -> int:
+        """Borra los mensajes de una ejecucion concreta (p. ej. un seguimiento sin novedades)."""
+        async with self._session.begin() as session:
+            result = cast(
+                "CursorResult[Any]",
+                await session.execute(
+                    delete(MessageRow).where(
+                        MessageRow.conversation_id == conversation_id, MessageRow.run_id == run_id
+                    )
+                ),
+            )
+            removed = result.rowcount or 0
+        if removed:
+            self._changed("conversation.updated", conversation_id=conversation_id)
+        return removed
+
     # ----------------------------------------------------------------- ajustes
 
     async def get_setting(self, key: str, default: Any = None) -> Any:

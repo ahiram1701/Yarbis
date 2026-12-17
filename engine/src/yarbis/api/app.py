@@ -581,6 +581,8 @@ def create_app(
     @app.post("/api/followups/{followup_id}/run", status_code=202)
     async def run_followup_now(followup_id: int) -> RunRef:
         info = await _followup(followup_id)
+        if info.status != "active":
+            raise HTTPException(409, "Ese seguimiento ya no esta activo")
         if runtime.runs.active_run(info.conversation_id) is not None:
             raise HTTPException(409, "Esa conversacion tiene una respuesta en curso")
         run_id = await runtime.scheduler.run_followup(info)

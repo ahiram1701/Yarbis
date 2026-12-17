@@ -176,6 +176,28 @@ class TestScheduler:
         assert again and (again.status, again.last_result) == ("active", "silent")
         assert again.due_at > datetime.now(UTC) + timedelta(minutes=50)
 
+    async def test_silent_cleanup_keeps_a_message_written_right_after(self, make_runtime):
+        runtime = await make_runtime(FakeProvider(answering(SILENT)))
+        conv = await runtime.store.create_conversation()
+        await past_followup(runtime, conv.id, kind="check")
+        [run_id] = await runtime.scheduler.tick()
+        await runtime.runs.wait(run_id)
+        # Escribes justo al terminar, antes de que se limpie el seguimiento.
+        await runtime.store.append_message(conv.id, Message.user("oye otra cosa"))
+        await runtime.scheduler.settle()
+        assert [m.text for m in await runtime.store.load_messages(conv.id)] == ["oye otra cosa"]
+
+    async def test_busy_conversation_does_not_spend_budget(self, make_runtime):
+        runtime = await make_runtime()
+        runtime.settings.proactive.max_runs_per_day = 1
+        conv = await runtime.store.create_conversation()
+        info = await past_followup(runtime, conv.id)
+        runtime.runs._active[conv.id] = "otra"  # ya corre algo en ese chat
+        assert await runtime.scheduler.run_followup(info) is None
+        assert await runtime.scheduler.run_followup(info) is None
+        del runtime.runs._active[conv.id]
+        assert await runtime.scheduler._budget_left(datetime.now().astimezone())  # intacto
+
     async def test_followups_always_run_in_proactive_mode(self, make_runtime):
         def writer(request: ModelRequest):
             if request.messages[-1].tool_results:
@@ -259,6 +281,7 @@ class TestApi:
         assert (await runtime.store.load_messages(conv.id))[-1].text == "¿Que tal?"
 
         assert (await client.delete(f"/api/followups/{fid}")).status_code == 204
+        assert (await client.post(f"/api/followups/{fid}/run")).status_code == 409  # cancelado
         assert (await client.get("/api/followups", params={"conversation_id": conv.id})).json() == []
         assert (await client.get("/api/conversations")).json()[0]["next_followup_at"] is None
         assert (await client.patch("/api/followups/999", json={})).status_code == 404
