@@ -8,7 +8,7 @@ import logging
 import re
 import unicodedata
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import Any, Literal, cast
 
@@ -929,17 +929,21 @@ class Store:
             )
             return [KnowledgeHit(text=r[0], attachment_id=r[1], name=r[2]) for r in rows]
 
-    async def index_attachment(self, attachment_id: str, chunks: list[tuple[int, str]]) -> None:
-        """Indexa el texto de un adjunto largo: (posicion en el texto, trozo)."""
+    async def index_attachment(self, attachment_id: str, chunks: Iterable[tuple[int, str]]) -> None:
+        """Indexa el texto de un adjunto largo: (posicion en el texto, trozo), por lotes."""
+        insert = text("INSERT INTO attachment_fts (chunk, attachment_id, pos) VALUES (:c, :a, :p)")
         async with self._session.begin() as session:
             await session.execute(
                 text("DELETE FROM attachment_fts WHERE attachment_id = :a"), {"a": attachment_id}
             )
+            batch: list[dict[str, object]] = []
             for pos, chunk in chunks:
-                await session.execute(
-                    text("INSERT INTO attachment_fts (chunk, attachment_id, pos) VALUES (:c, :a, :p)"),
-                    {"c": chunk, "a": attachment_id, "p": pos},
-                )
+                batch.append({"c": chunk, "a": attachment_id, "p": pos})
+                if len(batch) >= 500:
+                    await session.execute(insert, batch)
+                    batch = []
+            if batch:
+                await session.execute(insert, batch)
 
     async def attachment_indexed(self, attachment_id: str) -> bool:
         async with self._session() as session:

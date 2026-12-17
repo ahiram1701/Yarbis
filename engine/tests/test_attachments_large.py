@@ -119,3 +119,32 @@ async def test_old_attachments_without_text_cache_still_work(make_runtime):
     assert runtime.blobs.get_text(info.sha256) == "texto antiguo"  # se vuelve a guardar
     message = await runtime.user_message("hola", [info.id])
     assert isinstance(message, Message)
+
+
+def test_huge_text_file_is_read_only_up_to_the_cap(tmp_path, monkeypatch):
+    import yarbis.attachments as att
+
+    monkeypatch.setattr(att, "MAX_TEXT_READ_BYTES", 1000)
+    path = tmp_path / "enorme.txt"
+    path.write_bytes(("ñandú " * 1000).encode())  # multibyte: el corte cae a mitad de caracter
+    found = att.extract_text(path, "enorme.txt", "text/plain")
+    assert found is not None and found.startswith("ñandú") and found.endswith(att.CUT_NOTE)
+    assert len(found) < 1000 + len(att.CUT_NOTE) and "Ã" not in found  # no cae a latin-1
+
+
+def test_big_image_is_shrunk_from_disk(tmp_path):
+    path = tmp_path / "foto.jpg"
+    Image.new("RGB", (5000, 3000), "navy").save(path, "JPEG")
+    media, data = prepare_image(path, "image/jpeg")
+    with Image.open(io.BytesIO(data)) as image:
+        assert media == "image/jpeg" and max(image.size) <= MAX_IMAGE_SIDE
+
+
+async def test_unreadable_image_does_not_break_the_message(make_runtime, monkeypatch):
+    import yarbis.attachments as att
+
+    runtime = await make_runtime()
+    info = await runtime.ingest(png(3000, 2000), "foto.png", None)
+    monkeypatch.setattr(att, "MAX_DECODE_PIXELS", 10)
+    message = await runtime.user_message("mira", [info.id])
+    assert "no enviada" in message.content[0].text  # type: ignore[union-attr]

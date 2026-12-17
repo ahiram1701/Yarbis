@@ -452,8 +452,7 @@ class Runtime:
         if text is None:
             text = await self.attachment_text(info)
         if text:
-            chunks = await asyncio.to_thread(lambda: list(text_windows(text)))
-            await self.store.index_attachment(info.id, chunks)
+            await self.store.index_attachment(info.id, text_windows(text))
 
     async def attachment_text(self, info: AttachmentInfo) -> str | None:
         cached = await asyncio.to_thread(self.blobs.get_text, info.sha256)
@@ -476,8 +475,13 @@ class Runtime:
             if info is None:
                 raise AttachmentError(f"Adjunto desconocido: {attachment_id}")
             if info.media_type in IMAGE_TYPES:
-                data = await asyncio.to_thread(self.blobs.get, info.sha256)
-                media, data = await asyncio.to_thread(prepare_image, data, info.media_type)
+                try:
+                    media, data = await asyncio.to_thread(
+                        prepare_image, self.blobs.path(info.sha256), info.media_type
+                    )
+                except AttachmentError as exc:
+                    blocks.append(TextBlock(text=f"(imagen {info.name} no enviada: {exc})"))
+                    continue
                 encoded = base64.b64encode(data).decode()
                 blocks.append(ImageBlock(media_type=media, data=encoded, name=info.name))
                 continue

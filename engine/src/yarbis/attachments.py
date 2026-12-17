@@ -8,6 +8,7 @@ red; lo que no se puede leer (binarios, PDF escaneados) se adjunta sin texto.
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import io
 import mimetypes
@@ -22,6 +23,12 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 MAX_TEXT_CHARS = 120_000  # por documento, en el mensaje; lo demas se busca con attachment_search
 MAX_IMAGE_SIDE = 2048  # px del lado mayor de una imagen al mandarla al modelo
 MAX_IMAGE_SEND_BYTES = 4 * 1024 * 1024
+MAX_DECODE_PIXELS = 100_000_000  # mas que esto no se descomprime (RAM acotada)
+# Tope del texto extraido de un adjunto: lo que pase se descarta con un aviso. Acota la
+# memoria (texto, cache e indice) aunque el fichero pese GB.
+MAX_EXTRACT_CHARS = 32_000_000
+MAX_TEXT_READ_BYTES = 32 * 1024 * 1024
+CUT_NOTE = "\n\n[... texto recortado: el documento es demasiado grande para leerlo entero]"
 _CHUNK = 1024 * 1024
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 TEXT_SUFFIXES = {
@@ -105,26 +112,34 @@ class BlobStore:
             return None
 
 
-def prepare_image(data: bytes, media_type: str) -> tuple[str, bytes]:
-    """Imagen lista para el modelo: si es muy grande, la reduce a JPEG (el original no cambia)."""
-    if len(data) <= MAX_IMAGE_SEND_BYTES:
-        from PIL import Image, UnidentifiedImageError
+def prepare_image(source: Source, media_type: str) -> tuple[str, bytes]:
+    """Imagen lista para el modelo: si es muy grande, la reduce a JPEG (el original no cambia).
 
+    Lee desde disco: solo carga entera la imagen si ya es pequena."""
+    from PIL import Image, UnidentifiedImageError
+
+    size = len(source) if isinstance(source, bytes) else source.stat().st_size
+    if size <= MAX_IMAGE_SEND_BYTES:
+        data = source if isinstance(source, bytes) else source.read_bytes()
         try:
             with Image.open(io.BytesIO(data)) as image:
                 if max(image.size) <= MAX_IMAGE_SIDE:
                     return media_type, data
         except (UnidentifiedImageError, OSError):
             return media_type, data
-    return "image/jpeg", _shrink(data)
+    return "image/jpeg", _shrink(source)
 
 
-def _shrink(data: bytes) -> bytes:
+def _shrink(source: Source) -> bytes:
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     try:
-        with Image.open(io.BytesIO(data)) as source:
-            image = ImageOps.exif_transpose(source)  # las fotos del movil vienen giradas por EXIF
+        with Image.open(_open(source)) as opened:
+            # JPEG: se decodifica ya a escala reducida (1/2..1/8), sin el original en memoria.
+            opened.draft("RGB", (MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+            if opened.size[0] * opened.size[1] > MAX_DECODE_PIXELS:
+                raise AttachmentError("La imagen tiene demasiados pixeles para enviarla al modelo")
+            image = ImageOps.exif_transpose(opened)  # las fotos del movil vienen giradas por EXIF
             if image.mode not in ("RGB", "L"):
                 rgba = image.convert("RGBA")
                 image = Image.new("RGB", rgba.size, "white")
@@ -136,19 +151,31 @@ def _shrink(data: bytes) -> bytes:
                 if out.tell() <= MAX_IMAGE_SEND_BYTES:
                     break
             return out.getvalue()
-    except (UnidentifiedImageError, OSError) as exc:
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise AttachmentError(f"No pude leer la imagen: {exc}") from exc
 
 
-def _decode(data: bytes) -> str:
+def _decode(data: bytes, partial: bool = False) -> str:
+    """`partial`: los bytes son el principio del fichero (un caracter puede quedar a medias)."""
     for encoding in ("utf-8-sig", "utf-16"):
         try:
-            text = data.decode(encoding)
+            text = codecs.getincrementaldecoder(encoding)().decode(data, final=not partial)
         except UnicodeDecodeError:
             continue
         if "\x00" not in text:
             return text
     return data.decode("latin-1")
+
+
+def _read_text(source: Source) -> str:
+    if isinstance(source, bytes):
+        data = source[: MAX_TEXT_READ_BYTES + 1]
+    else:
+        with source.open("rb") as handle:
+            data = handle.read(MAX_TEXT_READ_BYTES + 1)
+    if len(data) <= MAX_TEXT_READ_BYTES:
+        return _decode(data)
+    return _decode(data[:MAX_TEXT_READ_BYTES], partial=True) + CUT_NOTE
 
 
 Source = bytes | Path
@@ -162,11 +189,15 @@ def _pdf_text(source: Source) -> str:
     from pypdf import PdfReader
 
     reader = PdfReader(_open(source))
-    pages = []
+    pages: list[str] = []
+    total = 0
     for number, page in enumerate(reader.pages, start=1):
         content = (page.extract_text() or "").strip()
         if content:
             pages.append(f"[pagina {number}]\n{content}")
+            total += len(pages[-1])
+            if total > MAX_EXTRACT_CHARS:
+                break
     return "\n\n".join(pages)
 
 
@@ -215,7 +246,16 @@ def _xlsx_text(source: Source) -> str:
 
 
 def extract_text(source: Source, name: str, media_type: str) -> str | None:
-    """Texto del documento (bytes o ruta en disco), o None si no es un formato de texto conocido."""
+    """Texto del documento (bytes o ruta en disco), o None si no es un formato de texto conocido.
+
+    Nunca pasa de MAX_EXTRACT_CHARS (con un aviso al final si se recorta)."""
+    found = _extract(source, name, media_type)
+    if found is not None and len(found) > MAX_EXTRACT_CHARS:
+        return found[:MAX_EXTRACT_CHARS] + CUT_NOTE
+    return found
+
+
+def _extract(source: Source, name: str, media_type: str) -> str | None:
     suffix = Path(name).suffix.lower()
     try:
         if media_type == "application/pdf" or suffix == ".pdf":
@@ -229,7 +269,7 @@ def extract_text(source: Source, name: str, media_type: str) -> str | None:
     except Exception as exc:  # pypdf lanza muchos tipos propios
         raise AttachmentError(f"No pude leer {name}: {type(exc).__name__}") from exc
     if media_type.startswith("text/") or suffix in TEXT_SUFFIXES or media_type in {"application/json"}:
-        return _decode(source if isinstance(source, bytes) else source.read_bytes())
+        return _read_text(source)
     return None
 
 
