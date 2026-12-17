@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.14.0](https://github.com/ahiram1701/Yarbis/compare/v2.13.1...v2.14.0) (2026-12-17)
+
+
+### Novedades
+
+* **seguimientos:** Yarbis vuelve a una conversacion cuando toca ([#88](https://github.com/ahiram1701/Yarbis/issues/88)) ([0618180](https://github.com/ahiram1701/Yarbis/commit/0618180e61925f7f1dca46403f5440af268f8ce1))
+
 ## [2.13.1](https://github.com/ahiram1701/Yarbis/compare/v2.13.0...v2.13.1) (2026-12-16)
 
 
