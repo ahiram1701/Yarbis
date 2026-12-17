@@ -109,7 +109,14 @@ export const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: "ask", label: "Preguntar", hint: "Pide permiso para todo lo que no sea leer" },
   { value: "accept_edits", label: "Aceptar ediciones", hint: "Edita el workspace sin preguntar" },
   { value: "auto", label: "Auto", hint: "Solo pregunta acciones externas o criticas" },
-  { value: "proactive", label: "Proactivo", hint: "Lee y avisa; lo demás queda aparcado" },
 ];
+
+/**
+ * Modo que se muestra en el selector. «proactive» ya no se elige a mano: es el modo interno
+ * de lo que Yarbis hace solo (seguimientos y tareas); en un chat equivale a «Preguntar».
+ */
+export function chatMode(mode: Mode): Mode {
+  return mode === "proactive" ? "ask" : mode;
+}
 
 export type AppIconStatus = S["AppIconStatus"];

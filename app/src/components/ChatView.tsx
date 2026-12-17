@@ -1,7 +1,7 @@
 import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiClient } from "../api/client";
-import { MODES, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
+import { MODES, chatMode, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
 import { dayKey, dayLabel, type UserAttachment } from "../lib/chat-state";
 import { ChatSearch } from "./ChatSearch";
 import { FollowupBar, FollowupDialog, useFollowups } from "./Followups";
@@ -131,7 +131,7 @@ export function ChatView({
     }
   };
   const convSettings = (chat.conversation?.settings ?? {}) as { mode?: Mode; provider?: string | null; model?: string | null };
-  const mode = (convSettings.mode ?? defaultMode) as Mode;
+  const mode = chatMode((convSettings.mode ?? defaultMode) as Mode);
   const ownModel =
     convSettings.model ? { provider: convSettings.provider ?? defaultModel?.provider ?? "", model: convSettings.model } : null;
 

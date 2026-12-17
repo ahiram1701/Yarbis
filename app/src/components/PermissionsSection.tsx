@@ -1,6 +1,6 @@
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
-import { MODES, type Mode, type Settings } from "../api/types";
+import { MODES, chatMode, type Mode, type Settings } from "../api/types";
 
 type Kind = "allow" | "ask" | "deny";
 
@@ -90,6 +90,7 @@ function RuleList({
 
 export function PermissionsSection({ settings, update }: { settings: Settings; update: (patch: Partial<Settings>) => void }) {
   const permissions = settings.permissions;
+  const current = chatMode(permissions.mode as Mode);
   return (
     <section className="space-y-4">
       <h2 className="section-title">Permisos</h2>
@@ -101,8 +102,8 @@ export function PermissionsSection({ settings, update }: { settings: Settings; u
               key={m.value}
               type="button"
               role="radio"
-              aria-checked={permissions.mode === m.value}
-              className={`rounded-xl border px-3 py-2 text-left ${permissions.mode === m.value ? "border-accent bg-accent/10 ring-1 ring-accent/40" : "border-border hover:bg-hover"}`}
+              aria-checked={current === m.value}
+              className={`rounded-xl border px-3 py-2 text-left ${current === m.value ? "border-accent bg-accent/10 ring-1 ring-accent/40" : "border-border hover:bg-hover"}`}
               onClick={() => update({ permissions: { ...permissions, mode: m.value as Mode } })}
             >
               <span className="block text-sm font-medium">{m.label}</span>
