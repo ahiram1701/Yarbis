@@ -39,7 +39,8 @@ def test_cron_and_quiet_hours():
 
 async def test_scheduled_task_runs_parks_and_notifies(make_runtime, workspace):
     runtime = await make_runtime(FakeProvider(writer))
-    runtime.overrides.mode = None  # usa el modo de la conversacion (proactive)
+    # Aunque el modo general sea «auto», una tarea desatendida corre siempre en proactivo.
+    runtime.overrides.mode = Mode.AUTO
     task = ScheduledTask(id="informe", name="Informe diario", prompt="Haz el informe", schedule="0 8 * * *")
     settings = runtime.settings.model_copy(deep=True)
     settings.proactive.tasks = [task]

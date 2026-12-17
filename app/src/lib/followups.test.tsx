@@ -48,3 +48,12 @@ describe("seguimientos", () => {
     expect(container.textContent).toBe("");
   });
 });
+
+describe("modo proactivo", () => {
+  it("ya no se elige a mano y un chat que lo tenia se ve como «Preguntar»", async () => {
+    const { MODES, chatMode } = await import("../api/types");
+    expect(MODES.map((m) => m.value)).not.toContain("proactive");
+    expect(chatMode("proactive")).toBe("ask");
+    expect(chatMode("auto")).toBe("auto");
+  });
+});

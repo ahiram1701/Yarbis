@@ -213,12 +213,15 @@ class Scheduler:
         entry = state.get(task.id, {})
         conversation_id = entry.get("conversation_id")
         if not conversation_id or await store.get_conversation(conversation_id) is None:
-            conv = await store.create_conversation(f"Tarea: {task.name}", mode="proactive", origin="schedule")
+            conv = await store.create_conversation(f"Tarea: {task.name}", origin="schedule")
             conversation_id = conv.id
         hours = self.runtime.settings.proactive.approval_hours
         message = Message.user(f"[Tarea programada «{task.name}», {now:%Y-%m-%d %H:%M}]\n{task.prompt}")
         try:
-            run_id = await self.runtime.runs.start(conversation_id, message, approval_timeout=hours * 3600)
+            # Desatendida: modo proactivo siempre, sea cual sea el de la conversacion.
+            run_id = await self.runtime.runs.start(
+                conversation_id, message, approval_timeout=hours * 3600, mode="proactive"
+            )
         except ConversationBusyError:
             log.info("La tarea %s sigue en curso; se salta esta vez", task.id)
             return None
