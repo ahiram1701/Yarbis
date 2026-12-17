@@ -35,7 +35,8 @@ class ConversationStore(Protocol):
     async def append_message(self, conversation_id: str, message: Message, run_id: str | None) -> None: ...
 
 
-RunnerFactory = Callable[[str, Approver], Awaitable[tuple[AgentRunner, ToolContext]]]
+# (conversacion, aprobador, modo forzado o None) -> runner listo para esa ejecucion.
+RunnerFactory = Callable[[str, Approver, str | None], Awaitable[tuple[AgentRunner, ToolContext]]]
 # Escucha todos los eventos de todas las ejecuciones (notificaciones, Telegram...).
 RunListener = Callable[["RunState", Event], Awaitable[None]]
 
@@ -62,6 +63,7 @@ class RunState:
     task: asyncio.Task[None] | None = None
     status: str = "running"
     approval_timeout: float | None = None  # segundos; al vencer, el permiso se deniega
+    mode: str | None = None  # modo de permisos forzado (p. ej. "proactive" en seguimientos)
 
     @property
     def finished(self) -> bool:
@@ -96,12 +98,19 @@ class RunManager:
     # --------------------------------------------------------------- operaciones
 
     async def start(
-        self, conversation_id: str, message: Message, *, approval_timeout: float | None = None
+        self,
+        conversation_id: str,
+        message: Message,
+        *,
+        approval_timeout: float | None = None,
+        mode: str | None = None,
     ) -> str:
         if conversation_id in self._active:
             raise ConversationBusyError(f"La conversacion {conversation_id} ya tiene una ejecucion en curso.")
         run_id = uuid.uuid4().hex
-        state = RunState(run_id=run_id, conversation_id=conversation_id, approval_timeout=approval_timeout)
+        state = RunState(
+            run_id=run_id, conversation_id=conversation_id, approval_timeout=approval_timeout, mode=mode
+        )
         self._runs[run_id] = state
         self._active[conversation_id] = run_id
         history = await self._store.load_messages(conversation_id)
@@ -210,7 +219,7 @@ class RunManager:
 
         ctx = None
         try:
-            runner, ctx = await self._factory(state.conversation_id, approver)
+            runner, ctx = await self._factory(state.conversation_id, approver, state.mode)
             ctx.run_id = state.run_id
             ctx.conversation_id = state.conversation_id
             await emit(

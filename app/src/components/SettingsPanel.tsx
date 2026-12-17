@@ -61,10 +61,13 @@ export function SettingsPanel({
   onClose,
   onSaved,
   initialSection = "general",
+  onOpenConversation,
 }: {
   api: ApiClient;
   onClose: () => void;
   onSaved: () => void;
+  /** Abrir una conversacion (p. ej. la de un seguimiento) cerrando los ajustes. */
+  onOpenConversation?: (id: string) => void;
   initialSection?: SettingsSectionId;
 }) {
   const [view, setView] = useState<SettingsView | null>(null);
@@ -365,7 +368,7 @@ export function SettingsPanel({
             {section === "extensions" && <ExtensionsSection api={api} settings={settings} update={update} />}
             {section === "memory" && <MemorySection api={api} settings={settings} update={update} />}
             {section === "forge" && <ForgeSection api={api} />}
-            {section === "proactive" && <ProactiveSection api={api} settings={settings} update={update} />}
+            {section === "proactive" && <ProactiveSection api={api} settings={settings} update={update} onOpenConversation={onOpenConversation} />}
             {section === "mobile" && <RemoteSection api={api} settings={settings} update={update} />}
             {section === "advanced" && <LegacyImportSection api={api} />}
           </div>

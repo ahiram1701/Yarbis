@@ -10,7 +10,7 @@ import unicodedata
 import uuid
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import CursorResult, delete, func, select, text, update
@@ -23,6 +23,7 @@ from yarbis.storage.models import (
     AttachmentRow,
     AuditRow,
     ConversationRow,
+    FollowupRow,
     MemoryRow,
     MemoryVectorRow,
     MessageRow,
@@ -48,6 +49,8 @@ class ConversationInfo(BaseModel):
     """Comienzo del ultimo mensaje con texto (solo en el listado)."""
     running: bool = False
     """Hay una ejecucion en curso (solo en el listado)."""
+    next_followup_at: datetime | None = None
+    """Proximo seguimiento activo (solo en el listado)."""
 
 
 PREVIEW_CHARS = 90
@@ -100,14 +103,59 @@ def _snippet(text: str, query: str) -> str | None:
     return ("…" if start else "") + flat[start:end].strip() + ("…" if end < len(flat) else "")
 
 
+_TRIGGER = re.compile(
+    r"^\[Seguimiento #\d+ · ([^\]]+)\] (.*?)(?:\n\n\(Seguimiento automatico:.*)?$", re.DOTALL
+)
+
+
 def _preview(content_json: str) -> str:
     try:
         blocks = _BLOCKS.validate_json(content_json)
     except ValueError:
         return ""
-    text = _plain_markdown(" ".join(b.text for b in blocks if b.type == "text"))
+    raw = " ".join(b.text for b in blocks if b.type == "text")
+    trigger = _TRIGGER.match(raw)
+    if trigger:  # mensaje disparador de un seguimiento: solo lo que importa
+        raw = f"Seguimiento · {trigger.group(1)}: {trigger.group(2)}"
+    text = _plain_markdown(raw)
     text = " ".join(text.split())
     return text if len(text) <= PREVIEW_CHARS else text[: PREVIEW_CHARS - 1].rstrip() + "…"
+
+
+FollowupKind = Literal["remind", "check", "continue"]
+FOLLOWUP_FIELDS = frozenset(
+    {
+        "instruction",
+        "kind",
+        "due_at",
+        "repeat_minutes",
+        "until_at",
+        "until_done",
+        "status",
+        "last_run_at",
+        "last_result",
+        "runs",
+    }
+)
+
+
+class FollowupInfo(BaseModel):
+    """Seguimiento de una conversacion (ver yarbis.followups)."""
+
+    id: int
+    conversation_id: str
+    instruction: str
+    kind: FollowupKind
+    due_at: datetime
+    repeat_minutes: int | None = None
+    until_at: datetime | None = None
+    until_done: bool = False
+    created_by: Literal["user", "yarbis"] = "user"
+    status: Literal["active", "done", "cancelled"] = "active"
+    last_run_at: datetime | None = None
+    last_result: Literal["reported", "silent", "failed"] | None = None
+    runs: int = 0
+    created_at: datetime
 
 
 class MemoryEntry(BaseModel):
@@ -296,7 +344,11 @@ class Store:
                 previews = {cid: _preview(content) for cid, content in rows.all()}
                 for info in infos:
                     info.preview = previews.get(info.id, "")
-            return infos
+        if infos:
+            upcoming = await self.next_followups()
+            for info in infos:
+                info.next_followup_at = upcoming.get(info.id)
+        return infos
 
     async def update_conversation(
         self,
@@ -327,6 +379,7 @@ class Store:
     async def delete_conversation(self, conversation_id: str) -> bool:
         async with self._session.begin() as session:
             await session.execute(delete(MessageRow).where(MessageRow.conversation_id == conversation_id))
+            await session.execute(delete(FollowupRow).where(FollowupRow.conversation_id == conversation_id))
             result = await session.execute(
                 delete(ConversationRow).where(ConversationRow.id == conversation_id)
             )
@@ -467,6 +520,22 @@ class Store:
         self._changed("conversation.updated", conversation_id=conversation_id)
         return message
 
+    async def delete_run_messages(self, conversation_id: str, run_id: str) -> int:
+        """Borra los mensajes de una ejecucion concreta (p. ej. un seguimiento sin novedades)."""
+        async with self._session.begin() as session:
+            result = cast(
+                "CursorResult[Any]",
+                await session.execute(
+                    delete(MessageRow).where(
+                        MessageRow.conversation_id == conversation_id, MessageRow.run_id == run_id
+                    )
+                ),
+            )
+            removed = result.rowcount or 0
+        if removed:
+            self._changed("conversation.updated", conversation_id=conversation_id)
+        return removed
+
     # ----------------------------------------------------------------- ajustes
 
     async def get_setting(self, key: str, default: Any = None) -> Any:
@@ -544,6 +613,93 @@ class Store:
         async with self._session.begin() as session:
             await session.execute(delete(NotificationRow))
         self._changed("notification.read")
+
+    # ------------------------------------------------------------ seguimientos
+
+    async def add_followup(
+        self,
+        conversation_id: str,
+        instruction: str,
+        kind: FollowupKind,
+        due_at: datetime,
+        *,
+        repeat_minutes: int | None = None,
+        until_at: datetime | None = None,
+        until_done: bool = False,
+        created_by: str = "user",
+    ) -> FollowupInfo:
+        async with self._session.begin() as session:
+            row = FollowupRow(
+                conversation_id=conversation_id,
+                instruction=instruction,
+                kind=kind,
+                due_at=due_at,
+                repeat_minutes=repeat_minutes,
+                until_at=until_at,
+                until_done=until_done,
+                created_by=created_by,
+                status="active",
+                runs=0,
+            )
+            session.add(row)
+            await session.flush()
+            info = FollowupInfo.model_validate(row, from_attributes=True)
+        self._changed("followup.changed", conversation_id=conversation_id)
+        return info
+
+    async def get_followup(self, followup_id: int) -> FollowupInfo | None:
+        async with self._session() as session:
+            row = await session.get(FollowupRow, followup_id)
+            return FollowupInfo.model_validate(row, from_attributes=True) if row else None
+
+    async def list_followups(
+        self, conversation_id: str | None = None, *, active_only: bool = True
+    ) -> list[FollowupInfo]:
+        query = select(FollowupRow).order_by(FollowupRow.due_at)
+        if conversation_id is not None:
+            query = query.where(FollowupRow.conversation_id == conversation_id)
+        if active_only:
+            query = query.where(FollowupRow.status == "active")
+        async with self._session() as session:
+            rows = await session.scalars(query)
+            return [FollowupInfo.model_validate(r, from_attributes=True) for r in rows]
+
+    async def due_followups(self, now: datetime) -> list[FollowupInfo]:
+        query = (
+            select(FollowupRow)
+            .where(FollowupRow.status == "active", FollowupRow.due_at <= now)
+            .order_by(FollowupRow.due_at)
+        )
+        async with self._session() as session:
+            return [
+                FollowupInfo.model_validate(r, from_attributes=True) for r in await session.scalars(query)
+            ]
+
+    async def update_followup(self, followup_id: int, **fields: Any) -> FollowupInfo | None:
+        unknown = set(fields) - FOLLOWUP_FIELDS
+        if unknown:
+            raise ValueError(f"Campos desconocidos: {sorted(unknown)}")
+        async with self._session.begin() as session:
+            row = await session.get(FollowupRow, followup_id)
+            if row is None:
+                return None
+            for key, value in fields.items():
+                setattr(row, key, value)
+            info = FollowupInfo.model_validate(row, from_attributes=True)
+        self._changed("followup.changed", conversation_id=info.conversation_id)
+        return info
+
+    async def next_followups(self) -> dict[str, datetime]:
+        """Proximo seguimiento activo de cada conversacion."""
+        query = (
+            select(FollowupRow.conversation_id, func.min(FollowupRow.due_at))
+            .where(FollowupRow.status == "active")
+            .group_by(FollowupRow.conversation_id)
+        )
+        async with self._session() as session:
+            rows = (await session.execute(query)).all()
+        # min() conserva el tipo de la columna: vuelve en UTC con zona.
+        return {cid: when for cid, when in rows}
 
     # -------------------------------------------------------------- artefactos
 

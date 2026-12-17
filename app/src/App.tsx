@@ -192,6 +192,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       } else if (
         event.type.startsWith("conversation.") ||
         event.type === "message.created" ||
+        event.type === "followup.changed" ||
         event.type === "run.finished" ||
         event.type === "resync"
       ) {
@@ -454,7 +455,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         <UpdateBanner api={api} />
         <div className="min-h-0 flex-1">
         {showSettings ? (
-          <SettingsPanel api={api} onClose={() => setShowSettings(false)} onSaved={loadDefaults} />
+          <SettingsPanel api={api} onClose={() => setShowSettings(false)} onSaved={loadDefaults} onOpenConversation={(id) => openFromNotification.current(id)} />
         ) : editingProject ? (
           <ProjectPanel
             key={editingProject}

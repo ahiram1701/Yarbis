@@ -84,5 +84,16 @@ if look '{"preset": "oceano", "theme": "dark", "assistant_avatar": "live:particu
   shot "menu=1" "9-avatar-vivo-barra" 8
   shot "c=$LAST" "10-avatar-vivo-chat" 8
 fi
+# Seguimientos: uno ya ejecutado (marca en el chat) y dos pendientes (ficha bajo la cabecera).
+DUE=$(python3 -c 'from datetime import datetime,timedelta,timezone;print((datetime.now(timezone.utc)+timedelta(days=1)).isoformat())')
+FID=$(api -X POST "$ENGINE/api/conversations/$LAST/followups" -d "{\"instruction\": \"como quedo el mole\", \"due_at\": \"$DUE\"}" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])') || true
+[ -n "${FID:-}" ] && api -X POST "$ENGINE/api/followups/$FID/run" >/dev/null && sleep 2
+for what in '"si ya llegaron los chiles", "kind": "check", "repeat_minutes": 360' '"comprar el ajonjoli", "kind": "remind"'; do
+  api -X POST "$ENGINE/api/conversations/$LAST/followups" -d "{\"instruction\": $what, \"due_at\": \"$DUE\"}" >/dev/null || true
+done
+if look '{"preset": "holo", "theme": "dark"}'; then
+  shot "c=$LAST" "11-seguimientos-chat" 8
+fi
 xcrun simctl list devices | grep "$UDID" >"$OUT/device.txt" || true
 echo "Capturas en $OUT"

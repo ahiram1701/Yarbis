@@ -44,6 +44,10 @@ export type AttachmentInfo = Out<S["AttachmentInfo"]>;
 export type ArtifactInfo = Out<S["ArtifactInfo"]>;
 export type NotificationInfo = Out<S["NotificationInfo"]>;
 export type ScheduledTask = Out<S["ScheduledTask"]>;
+export type FollowupInfo = Out<S["FollowupInfo"]>;
+export type FollowupKind = FollowupInfo["kind"];
+export type FollowupCreate = S["FollowupCreate"];
+export type FollowupPatch = Partial<S["FollowupPatch"]>;
 export type ScheduledTaskStatus = Out<S["ScheduledTaskStatus"]>;
 export type TelegramStatus = Out<S["TelegramStatus"]>;
 export type RemoteStatus = Out<S["RemoteStatus"]>;
@@ -53,7 +57,8 @@ export type ProviderModels = Omit<Out<S["ProviderModels"]>, "models"> & { models
 /** Cambios que avisa el motor por /api/events (de este u otro dispositivo). */
 export interface EngineEvent {
   /** conversation.created|updated|deleted, message.created, run.started|finished,
-   * permission.requested|resolved, notification.created|read, settings.updated;
+   * permission.requested|resolved, notification.created|read, settings.updated,
+   * followup.changed;
    * y locales: resync (se reconecto: recarga) y unauthorized (token revocado). */
   type: string;
   conversation_id?: string;
