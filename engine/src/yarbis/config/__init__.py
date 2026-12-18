@@ -171,6 +171,18 @@ _OLD_DEFAULT_LOOK = {
 }
 
 
+class WebSettings(BaseModel):
+    """Busqueda web: motor y claves (las claves viven en el almacen seguro)."""
+
+    search_backend: Literal["auto", "tavily", "brave", "ollama", "searxng", "wikipedia"] = Field(
+        default="auto", description="auto = el primero que tenga clave; Wikipedia como ultimo recurso"
+    )
+    searxng_url: str = Field(default="", description="URL de tu SearXNG (con formato JSON activado)")
+    tavily_secret: str = "tavily-api-key"  # noqa: S105 - nombre de la entrada en keyring
+    brave_secret: str = "brave-api-key"  # noqa: S105 - nombre de la entrada en keyring
+    wikipedia_language: str = Field(default="es", max_length=10)
+
+
 class VoiceSettings(BaseModel):
     """Conversacion por voz: quien entiende (stt) y quien habla (tts)."""
 
@@ -336,6 +348,7 @@ class Settings(BaseModel):
     remote: RemoteSettings = Field(default_factory=RemoteSettings)
     appearance: AppearanceSettings = Field(default_factory=AppearanceSettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
+    web: WebSettings = Field(default_factory=WebSettings)
 
     @model_validator(mode="after")
     def _model_lives_in_provider(self) -> Settings:

@@ -10,6 +10,7 @@ import { SubagentCard } from "./SubagentCard";
 import { ToolCard } from "./ToolCard";
 import { FollowupMarker } from "./Followups";
 import { isSilentAnswer, parseTrigger } from "../lib/followups";
+import { citedNumbers, hostOf, linkCitations, parseSources } from "../lib/citations";
 
 export function MessageView({
   item,
@@ -17,8 +18,11 @@ export function MessageView({
   showIdentity = false,
   onRegenerate,
   onEdit,
+  searchOutputs = [],
 }: {
   item: ChatItem;
+  /** Resultados de `web_search` de todo el turno (las citas [n] pueden estar en otro item). */
+  searchOutputs?: (string | undefined)[];
   /** Solo en tu ultimo mensaje, sin nada ejecutandose: cambiar el texto y volver a pedir. */
   onEdit?: (text: string) => void;
   /** Solo en la ultima respuesta, cuando no hay nada ejecutandose. */
@@ -82,6 +86,10 @@ export function MessageView({
       </div>
     );
   }
+  const sources = parseSources([...searchOutputs, ...item.tools.filter((t) => t.name === "web_search").map((t) => t.output)]);
+  const cited = citedNumbers(item.text)
+    .map((n) => sources.get(n))
+    .filter((x) => x !== undefined);
   return (
     <div className="msg-in group max-w-none" data-testid="assistant-message">
       {showIdentity && (
@@ -101,9 +109,26 @@ export function MessageView({
       {item.text && (
         <div className="prose-yarbis" data-search-text>
           <Markdown remarkPlugins={[remarkGfm]} components={MARKDOWN}>
-            {item.text}
+            {linkCitations(item.text, sources)}
           </Markdown>
         </div>
+      )}
+      {!item.streaming && cited.length > 0 && (
+        <details className="sources mt-2 text-sm" data-testid="sources">
+          <summary className="cursor-pointer text-muted">
+            {cited.length === 1 ? "1 fuente" : `${cited.length} fuentes`}: {[...new Set(cited.map((c) => hostOf(c.url)))].slice(0, 3).join(", ")}
+          </summary>
+          <ol className="mt-1 space-y-1">
+            {cited.map((c) => (
+              <li key={c.n} className="flex gap-2">
+                <span className="text-muted">[{c.n}]</span>
+                <a href={c.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-accent hover:underline" title={c.url}>
+                  {c.title} <span className="text-muted">· {hostOf(c.url)}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
       {item.tools.map((tool) => (
         <ToolCard key={tool.id} tool={tool} onOpenArtifact={onOpenArtifact} />
@@ -209,6 +234,21 @@ function plain(node: ReactNode): string {
 
 /** Bloques de codigo con el lenguaje y un boton de copiar siempre a mano. */
 const MARKDOWN: Components = {
+  a({ href, title, children }) {
+    const text = plain(children);
+    if (/^\[\d+\]$/.test(text)) {
+      return (
+        <a href={href} title={title ? `${title} · ${hostOf(href ?? "")}` : href} target="_blank" rel="noreferrer" className="citation">
+          {text.slice(1, -1)}
+        </a>
+      );
+    }
+    return (
+      <a href={href} title={title} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    );
+  },
   pre({ children }) {
     const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children : null;
     const language = /language-([\w+#-]+)/.exec(code?.props.className ?? "")?.[1] ?? "";

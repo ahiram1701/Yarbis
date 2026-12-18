@@ -68,6 +68,7 @@ class SendMessage(BaseModel):
     text: str = Field(min_length=1)
     attachment_ids: list[str] = Field(default_factory=list[str], max_length=20)
     voice: bool = Field(default=False, description="Llega por voz: respuesta pensada para escucharla")
+    research: bool = Field(default=False, description="Investigacion a fondo (Deep Research)")
 
 
 class RunRef(BaseModel):

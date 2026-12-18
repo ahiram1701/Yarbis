@@ -110,6 +110,7 @@ def _secret_names(runtime: Runtime) -> list[str]:
     for server in runtime.mcp_servers():
         names |= server.secret_names()
     names.add(TOKEN_SECRET)
+    names |= {runtime.settings.web.tavily_secret, runtime.settings.web.brave_secret}
     return sorted(names)
 
 
@@ -329,7 +330,9 @@ def create_app(
         except AttachmentError as exc:
             raise HTTPException(422, str(exc)) from exc
         try:
-            run_id = await runtime.runs.start(conversation_id, message, voice=body.voice)
+            run_id = await runtime.runs.start(
+                conversation_id, message, voice=body.voice, research=body.research
+            )
         except ConversationBusyError as exc:
             raise HTTPException(409, str(exc)) from exc
         return RunRef(run_id=run_id)

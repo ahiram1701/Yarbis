@@ -6759,6 +6759,12 @@
             "title": "Voice",
             "description": "Llega por voz: respuesta pensada para escucharla",
             "default": false
+          },
+          "research": {
+            "type": "boolean",
+            "title": "Research",
+            "description": "Investigacion a fondo (Deep Research)",
+            "default": false
           }
         },
         "type": "object",
@@ -6861,6 +6867,9 @@
           },
           "voice": {
             "$ref": "#/components/schemas/VoiceSettings"
+          },
+          "web": {
+            "$ref": "#/components/schemas/WebSettings"
           }
         },
         "type": "object",
@@ -7527,6 +7536,49 @@
           "piper_voices"
         ],
         "title": "VoiceStatus"
+      },
+      "WebSettings": {
+        "properties": {
+          "search_backend": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "tavily",
+              "brave",
+              "ollama",
+              "searxng",
+              "wikipedia"
+            ],
+            "title": "Search Backend",
+            "description": "auto = el primero que tenga clave; Wikipedia como ultimo recurso",
+            "default": "auto"
+          },
+          "searxng_url": {
+            "type": "string",
+            "title": "Searxng Url",
+            "description": "URL de tu SearXNG (con formato JSON activado)",
+            "default": ""
+          },
+          "tavily_secret": {
+            "type": "string",
+            "title": "Tavily Secret",
+            "default": "tavily-api-key"
+          },
+          "brave_secret": {
+            "type": "string",
+            "title": "Brave Secret",
+            "default": "brave-api-key"
+          },
+          "wikipedia_language": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Wikipedia Language",
+            "default": "es"
+          }
+        },
+        "type": "object",
+        "title": "WebSettings",
+        "description": "Busqueda web: motor y claves (las claves viven en el almacen seguro)."
       }
     }
   }

@@ -65,6 +65,7 @@ class RunState:
     approval_timeout: float | None = None  # segundos; al vencer, el permiso se deniega
     mode: str | None = None  # modo de permisos forzado (p. ej. "proactive" en seguimientos)
     voice: bool = False  # el usuario habla por voz: respuestas para escuchar
+    research: bool = False  # investigacion a fondo con subagentes y fuentes
 
     @property
     def finished(self) -> bool:
@@ -106,6 +107,7 @@ class RunManager:
         approval_timeout: float | None = None,
         mode: str | None = None,
         voice: bool = False,
+        research: bool = False,
     ) -> str:
         if conversation_id in self._active:
             raise ConversationBusyError(f"La conversacion {conversation_id} ya tiene una ejecucion en curso.")
@@ -116,6 +118,7 @@ class RunManager:
             approval_timeout=approval_timeout,
             mode=mode,
             voice=voice,
+            research=research,
         )
         self._runs[run_id] = state
         self._active[conversation_id] = run_id
@@ -225,7 +228,7 @@ class RunManager:
 
         ctx = None
         try:
-            extra = {"voice": True} if state.voice else {}
+            extra = {k: True for k in ("voice", "research") if getattr(state, k)}
             runner, ctx = await self._factory(state.conversation_id, approver, state.mode, **extra)
             ctx.run_id = state.run_id
             ctx.conversation_id = state.conversation_id
