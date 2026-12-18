@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.15.0](https://github.com/ahiram1701/Yarbis/compare/v2.14.1...v2.15.0) (2026-12-18)
+
+
+### Novedades
+
+* **artefactos:** galería, exportar, compartir y apps con datos e IA ([#94](https://github.com/ahiram1701/Yarbis/issues/94)) ([5fc8b4f](https://github.com/ahiram1701/Yarbis/commit/5fc8b4faf777077869f71316bed299f314adc8cc))
+* **escritorio:** atajo global, compartir pantalla y cámara ([#99](https://github.com/ahiram1701/Yarbis/issues/99)) ([aa58ea5](https://github.com/ahiram1701/Yarbis/commit/aa58ea5c685cdcd38c583a05b8977dd9a48adf55))
+* **imágenes:** generar y editar imágenes desde el chat ([#98](https://github.com/ahiram1701/Yarbis/issues/98)) ([371ce32](https://github.com/ahiram1701/Yarbis/commit/371ce32299c9c9356677bac98d5e80b694c058d5))
+* **intérprete:** Python aislado para datos, gráficas y ficheros ([#97](https://github.com/ahiram1701/Yarbis/issues/97)) ([ec1186e](https://github.com/ahiram1701/Yarbis/commit/ec1186e9b3306aa150b6e07d7af3a59018aed0f2))
+* **voz:** conversacion por voz manos libres, dictado y lectura en voz alta ([#95](https://github.com/ahiram1701/Yarbis/issues/95)) ([553cba1](https://github.com/ahiram1701/Yarbis/commit/553cba10d7551d80d194d32c8fd493031ed22b06))
+* **web:** busqueda web con citas e investigacion a fondo ([#96](https://github.com/ahiram1701/Yarbis/issues/96)) ([52a5654](https://github.com/ahiram1701/Yarbis/commit/52a5654801a53c25e1e5cbb9c4f7559c640b4521))
+
+
+### Correcciones
+
+* **adjuntos:** ficheros de hasta 2 GB, con progreso y documentos largos por partes ([#92](https://github.com/ahiram1701/Yarbis/issues/92)) ([a87909a](https://github.com/ahiram1701/Yarbis/commit/a87909a029ca8a9234c5c34cd84604d923254c82))
+
 ## [2.14.1](https://github.com/ahiram1701/Yarbis/compare/v2.14.0...v2.14.1) (2026-12-17)
 
 
