@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.15.2](https://github.com/ahiram1701/Yarbis/compare/v2.15.1...v2.15.2) (2026-12-18)
+
+
+### Correcciones
+
+* **voz:** voz más fiable en el móvil y modelos elegibles sin escribirlos ([#103](https://github.com/ahiram1701/Yarbis/issues/103)) ([3bd8e07](https://github.com/ahiram1701/Yarbis/commit/3bd8e070c6c2698884eb72b5f26460d39ceec077))
+
 ## [2.15.1](https://github.com/ahiram1701/Yarbis/compare/v2.15.0...v2.15.1) (2026-12-18)
 
 
