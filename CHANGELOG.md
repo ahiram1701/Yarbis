@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.15.1](https://github.com/ahiram1701/Yarbis/compare/v2.15.0...v2.15.1) (2026-12-18)
+
+
+### Correcciones
+
+* **móvil:** voz en iPhone y cuadro de mensaje legible ([#101](https://github.com/ahiram1701/Yarbis/issues/101)) ([0f3c4a3](https://github.com/ahiram1701/Yarbis/commit/0f3c4a3ebc96674ef963a7c84fc79201de75bd9f))
+
 ## [2.15.0](https://github.com/ahiram1701/Yarbis/compare/v2.14.1...v2.15.0) (2026-12-18)
 
 
