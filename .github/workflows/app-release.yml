@@ -185,6 +185,18 @@ jobs:
           uv run --no-project --python 3.13 app/scripts/bundle_engine.py --target ${{ matrix.target }} \
             --sandbox "sandbox/target/${{ matrix.target }}/release/$exe"
 
+      # Las ruedas manylinux traen sus bibliotecas en `<paquete>.libs/` y algunas se
+      # enlazan entre si sin RPATH (p. ej. av.libs/libsrt -> libssl de av.libs). Python
+      # las encuentra porque ya estan cargadas, pero linuxdeploy (AppImage) no: se las
+      # indicamos para que no falle con "Could not find dependency".
+      - name: Let linuxdeploy find the bundled wheel libraries
+        if: runner.os == 'Linux'
+        run: |
+          site=app/src-tauri/resources/engine/lib/python3.13/site-packages
+          dirs=$(find "$PWD/$site" -maxdepth 1 -type d -name '*.libs' | paste -sd: -)
+          echo "LD_LIBRARY_PATH=${dirs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+          echo "$dirs" | tr ':' '\n'
+
       - name: Build, sign and upload the installers
         uses: tauri-apps/tauri-action@v1
         env:
