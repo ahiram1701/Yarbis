@@ -194,13 +194,18 @@ export class Mic {
       beginAudioCapture();
     }
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-      });
+      await this.open();
     } catch (e) {
-      this.release();
+      // Falle donde falle (permiso, AudioContext...): micro apagado y sesion de audio devuelta.
+      await this.stop();
       throw e;
     }
+  }
+
+  private async open(): Promise<void> {
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    });
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new Ctx();
     await this.ctx.resume();
