@@ -36,6 +36,11 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 - **Investigar a fondo** (el telescopio, junto al cuadro de mensaje): para preguntas grandes. Divide la pregunta, lanza varios subagentes investigadores en paralelo, contrasta fuentes y entrega un informe en un artefacto con citas y lista de fuentes. En este modo lee páginas sin pedir permiso cada vez.
 - **Ajustes → Búsqueda web**: el buscador. Sin configurar nada usa la búsqueda web de Ollama (si tienes clave de Ollama Cloud) o, como último recurso, Wikipedia. Para buscar en toda la web añade una clave gratuita de Tavily o Brave Search, o la URL de tu propio SearXNG.
 
+## 3c. Intérprete de Python
+- Yarbis ejecuta Python para cálculos exactos, analizar tus CSV o Excel, hacer gráficas y crear ficheros (Excel, Word, PowerPoint, PDF). Las imágenes aparecen en el chat y el resto se descarga con un clic.
+- Corre aislado: sin red, sin abrir otros programas y escribiendo solo en la carpeta de trabajo de la conversación, donde también están tus adjuntos. Los ficheros se conservan entre ejecuciones de la misma conversación.
+- La primera vez instala sus librerías (pandas, matplotlib, scipy y otras; unos 250 MB, un minuto). Como cualquier programa, pide permiso según el modo de permisos.
+
 ## 3b. Voz
 - **Dictar**: el botón del micrófono, junto al cuadro de mensaje, graba hasta que lo vuelves a pulsar y escribe lo que dijiste.
 - **Modo voz** (el botón de la onda, con el cuadro vacío): conversación manos libres. Yarbis te escucha, detecta cuándo terminas de hablar, responde en voz alta frase a frase mientras piensa y vuelve a escucharte. Si hablas mientras responde, se calla y te atiende (interrupción). Cuando una acción necesita permiso, te lo pregunta en voz alta y le respondes «sí» o «no». En modo voz responde más corto y sin formato.

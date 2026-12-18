@@ -201,6 +201,7 @@ export class ApiClient {
     return this.request<{ text: string }>("POST", "/api/voice/transcribe", form);
   };
   speak = (text: string) => this.blob("POST", "/api/voice/speak", { text });
+  attachmentBlob = (id: string) => this.blob("GET", `/api/attachments/${id}/content`);
   regenerate = (id: string) => this.request<{ run_id: string }>("POST", `/api/conversations/${id}/regenerate`);
   cancelRun = (runId: string) => this.request<void>("POST", `/api/runs/${runId}/cancel`);
   decidePermission = (runId: string, requestId: string, allowed: boolean, remember = false) =>

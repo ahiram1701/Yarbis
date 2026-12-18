@@ -5050,6 +5050,17 @@
               }
             ],
             "title": "Name"
+          },
+          "attachment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachment Id"
           }
         },
         "type": "object",

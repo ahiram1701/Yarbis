@@ -17,6 +17,7 @@ class ImageBlock(BaseModel):
     media_type: str
     data: str  # base64
     name: str | None = None
+    attachment_id: str | None = None
 
 
 class DocumentBlock(BaseModel):

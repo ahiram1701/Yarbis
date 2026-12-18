@@ -384,6 +384,7 @@ export function ChatView({
             <div data-item={item.key} data-kind={item.kind} className={`rounded-xl transition-shadow ${flash === item.key ? "search-flash" : ""}`}>
             <MessageView
               item={item}
+              api={api}
               searchOutputs={searchOutputs}
               onEdit={
                 i === lastUser && !chat.busy && chat.state.permissions.length === 0

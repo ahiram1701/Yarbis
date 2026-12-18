@@ -1,6 +1,74 @@
-import { ChevronRight, FileCode, Loader2, Wrench, XCircle } from "lucide-react";
-import { useState } from "react";
+import { ChevronRight, Download, FileCode, Loader2, Wrench, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { ApiClient } from "../api/client";
 import type { ToolCallView } from "../lib/chat-state";
+
+export interface ProducedFile {
+  id: string;
+  media: string;
+  name: string;
+}
+
+/** Ficheros que creo `python_exec` ("[fichero] <id> <tipo> <ruta>"). */
+export function producedFiles(output: string | undefined): ProducedFile[] {
+  if (!output) return [];
+  return [...output.matchAll(/^\[fichero\] (\S+) (\S+) (.+)$/gm)].map((m) => ({ id: m[1], media: m[2], name: m[3].trim() }));
+}
+
+function ProducedImage({ api, file }: { api: ApiClient; file: ProducedFile }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let current: string | null = null;
+    void api.attachmentBlob(file.id).then((blob) => {
+      current = URL.createObjectURL(blob);
+      setUrl(current);
+    });
+    return () => {
+      if (current) URL.revokeObjectURL(current);
+    };
+  }, [api, file.id]);
+  return url ? (
+    <img src={url} alt={file.name} className="h-auto max-h-96 w-auto max-w-full rounded-lg border border-border bg-white" data-testid="produced-image" />
+  ) : (
+    <div className="grid h-40 w-64 place-items-center rounded-lg border border-border text-muted">
+      <Loader2 className="size-5 animate-spin" />
+    </div>
+  );
+}
+
+function ProducedFiles({ api, files }: { api: ApiClient; files: ProducedFile[] }) {
+  const download = async (file: ProducedFile) => {
+    const blob = await api.attachmentBlob(file.id);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name.split("/").pop() ?? file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+  return (
+    <div className="my-2 flex flex-col items-start gap-2">
+      {files
+        .filter((f) => f.media.startsWith("image/") && f.media !== "image/svg+xml")
+        .map((f) => (
+          <ProducedImage key={f.id} api={api} file={f} />
+        ))}
+      <div className="flex flex-wrap gap-2">
+        {files.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs hover:bg-hover"
+            data-testid="produced-file"
+            onClick={() => void download(f)}
+          >
+            <Download className="size-3.5" /> {f.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function summary(input: Record<string, unknown>): string {
   const first = Object.values(input)[0];
@@ -19,7 +87,7 @@ function artifactRef(tool: ToolCallView): { id: string; title: string; version: 
   }
 }
 
-export function ToolCard({ tool, onOpenArtifact }: { tool: ToolCallView; onOpenArtifact?: (id: string) => void }) {
+export function ToolCard({ tool, onOpenArtifact, api }: { tool: ToolCallView; onOpenArtifact?: (id: string) => void; api?: ApiClient }) {
   const [open, setOpen] = useState(false);
   const ref = artifactRef(tool);
   if (onOpenArtifact && (ref || (tool.name === "artifact" && tool.status === "running"))) {
@@ -40,7 +108,9 @@ export function ToolCard({ tool, onOpenArtifact }: { tool: ToolCallView; onOpenA
       </button>
     );
   }
+  const files = tool.name === "python_exec" ? producedFiles(tool.output) : [];
   return (
+    <>
     <div className="my-2 rounded-lg border border-border bg-panel text-sm" data-testid="tool-card">
       <button
         type="button"
@@ -60,7 +130,9 @@ export function ToolCard({ tool, onOpenArtifact }: { tool: ToolCallView; onOpenA
       </button>
       {open && (
         <div className="space-y-2 border-t border-border px-3 py-2">
-          <pre className="max-h-48 overflow-auto rounded bg-code p-2 text-xs">{JSON.stringify(tool.input, null, 2)}</pre>
+          <pre className="max-h-48 overflow-auto rounded bg-code p-2 text-xs">
+            {tool.name === "python_exec" && typeof tool.input.code === "string" ? tool.input.code : JSON.stringify(tool.input, null, 2)}
+          </pre>
           {tool.output !== undefined && (
             <pre
               className={`max-h-80 overflow-auto whitespace-pre-wrap rounded bg-code p-2 text-xs ${tool.isError ? "text-danger" : ""}`}
@@ -71,5 +143,7 @@ export function ToolCard({ tool, onOpenArtifact }: { tool: ToolCallView; onOpenA
         </div>
       )}
     </div>
+    {api && files.length > 0 && <ProducedFiles api={api} files={files} />}
+    </>
   );
 }

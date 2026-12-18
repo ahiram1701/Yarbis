@@ -30,6 +30,7 @@ from yarbis.tools.builtin.fs import edit_file, glob_files, grep, list_dir, read_
 from yarbis.tools.builtin.git import git, git_commit
 from yarbis.tools.builtin.memory import memory_save, memory_search, todo_write
 from yarbis.tools.builtin.projects import project_search
+from yarbis.tools.builtin.python import python_exec
 from yarbis.tools.builtin.shell import shell
 from yarbis.tools.builtin.skills import use_skill
 from yarbis.tools.builtin.web import web_fetch, web_search
@@ -44,6 +45,7 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     write_file,
     edit_file,
     shell,
+    python_exec,
     web_search,
     web_fetch,
     git,

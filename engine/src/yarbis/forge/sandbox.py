@@ -147,14 +147,16 @@ def _bwrap_prefix(policy: SandboxPolicy, tool_dir: Path, scratch: Path) -> list[
     return cmd
 
 
-def _native_policy(policy: SandboxPolicy, tool_dir: Path, scratch: Path, python: str) -> dict[str, Any]:
+def _native_policy(
+    policy: SandboxPolicy, tool_dir: Path, scratch: Path, python: str, runner: Path = RUNNER
+) -> dict[str, Any]:
     """Politica para yarbis-sandbox: el interprete, el runner y la herramienta se
     leen; solo `scratch` y las rutas de escritura del manifiesto se escriben."""
     executables = {sys.prefix, sys.base_prefix, str(Path(python).parent)}
     return {
         "network": bool(policy.network),
         "exec": sorted(executables),
-        "read": [*policy.read, str(tool_dir), str(RUNNER.parent)],
+        "read": [*policy.read, str(tool_dir), str(runner.parent)],
         "write": [*policy.write, str(scratch)],
         "memory_mb": policy.memory_mb,
         "max_processes": 0 if policy.subprocess else 1,
@@ -234,22 +236,35 @@ def _windows_job(pid_handle: int, policy: SandboxPolicy) -> Any:
 
 
 async def run_sandboxed(
-    tool_dir: Path, request: dict[str, Any], policy: SandboxPolicy, *, python: str | None = None
+    tool_dir: Path,
+    request: dict[str, Any],
+    policy: SandboxPolicy,
+    *,
+    python: str | None = None,
+    runner: Path = RUNNER,
+    cwd: Path | None = None,
 ) -> dict[str, Any]:
-    """Ejecuta el runner y devuelve su respuesta JSON."""
+    """Ejecuta el runner y devuelve su respuesta JSON.
+
+    `runner` es el script hijo (el de la forja por defecto) y `cwd`, si se da, la
+    carpeta de trabajo que se conserva (si no, una temporal que se borra)."""
     # En Windows el python.exe de un venv es un lanzador que crea OTRO proceso (el limite
     # de un proceso del job lo impediria): se usa el interprete base. El runner solo usa stdlib.
     python = python or str(getattr(sys, "_base_executable", None) or sys.executable)
     with tempfile.TemporaryDirectory(prefix="yarbis-forge-") as tmp:
-        scratch = Path(tmp)
-        command = [python, "-I", "-X", "utf8", str(RUNNER), str(tool_dir)]
+        scratch = cwd or Path(tmp)
+        home = Path(tmp)
+        command = [python, "-I", "-X", "utf8", str(runner), str(tool_dir)]
         kwargs: dict[str, Any] = {}
         native = native_sandbox()
         if native is not None:
-            policy_json = json.dumps(_native_policy(policy, tool_dir, scratch, python))
+            native_policy = _native_policy(policy, tool_dir, scratch, python, runner)
+            native_policy["write"] = sorted({*native_policy["write"], str(home)})
+            policy_json = json.dumps(native_policy)
             command = [native.path, "--policy", policy_json, "--", *command]
         elif describe_backend()["backend"] == "bubblewrap":
-            command = [*_bwrap_prefix(policy, tool_dir, scratch), *command]
+            extra = ["--bind", str(home), str(home)] if home != scratch else []
+            command = [*_bwrap_prefix(policy, tool_dir, scratch), *extra, *command]
         elif sys.platform != "win32":
             kwargs["preexec_fn"] = _posix_limits(policy)
         if sys.platform == "win32":
@@ -260,7 +275,7 @@ async def run_sandboxed(
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=scratch,
-            env=_minimal_env(str(scratch)),
+            env=_minimal_env(str(home)),
             **kwargs,
         )
         job: tuple[Any, Any] | None = None

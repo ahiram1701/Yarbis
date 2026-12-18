@@ -100,6 +100,18 @@ DEMO_ARTIFACTS = {
 
 DEMO_IDS = ("demo-agent", "demo-forge", "demo-shout", "demo-artifact", "demo-followup")
 
+DEMO_PYTHON = """import struct, zlib
+open("cuadrados.csv", "w").write("n,cuadrado\\n" + "".join(f"{i},{i * i}\\n" for i in range(1, 6)))
+w = h = 64
+rows = b"".join(b"\\x00" + bytes(v for x in range(w) for v in (x * 4, y * 4, 200)) for y in range(h))
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+png = b"\\x89PNG\\r\\n\\x1a\\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+png += chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+open("degradado.png", "wb").write(png)
+print("Listo: 5 filas y una imagen")
+"""
+
 DEMO_FORGE = {
     "name": "shout",
     "description": "Pasa un texto a mayusculas",
@@ -113,6 +125,7 @@ def demo_script(request: ModelRequest) -> Turn:
     """Guion de `yarbis serve --fake-provider` (e2e y demos sin modelo real).
 
     - "escribe <texto>": pide `write_file` de nota.txt (dispara un permiso en modo ask).
+    - "python demo": ejecuta `python_exec` (solo biblioteca estandar) y crea un CSV y un PNG.
     - "busca <consulta>": usa `web_search` y responde citando [n].
     - "delega <tarea>": lanza un subagente explorer que responde con la tarea.
     - "artefacto html|react|markdown": crea un artefacto de ejemplo.
@@ -145,6 +158,8 @@ def demo_script(request: ModelRequest) -> Turn:
     if text.lower() == "proyecto?":
         match = re.search(r"# Proyecto: (.+)", request.system)
         return [PTextDelta(text=f"Proyecto activo: {match.group(1) if match else 'ninguno'}")]
+    if text.lower() == "python demo":
+        return [PToolCall(id="demo-python", name="python_exec", input={"code": DEMO_PYTHON})]
     if text.lower().startswith("busca "):
         return [PToolCall(id="demo-search", name="web_search", input={"query": text[6:], "count": 3})]
     if text.lower().startswith("delega "):
