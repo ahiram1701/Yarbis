@@ -79,7 +79,13 @@ async def generate(
     """Devuelve (motor, bytes, tipo MIME). `source` = (imagen, tipo) para editar una existente."""
     engines = await backends(settings, secrets)
     if source is not None:
-        engines = [e for e in engines if e == "openai"] or engines[:1]
+        # Solo el motor OpenAI-compatible sabe editar: los demas harian una imagen nueva.
+        if "openai" not in engines:
+            raise ImageError(
+                "Para editar una imagen hace falta un proveedor compatible con OpenAI con clave "
+                "(ComfyUI y Puter solo crean imágenes nuevas). Configúralo en Ajustes → Imágenes."
+            )
+        engines = ["openai"]
     if not engines:
         raise ImageError(
             "No hay ningún generador de imágenes configurado. Opciones: abre ComfyUI en tu equipo, "
