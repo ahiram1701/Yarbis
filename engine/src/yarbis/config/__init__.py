@@ -171,6 +171,20 @@ _OLD_DEFAULT_LOOK = {
 }
 
 
+class ImageSettings(BaseModel):
+    """Generacion de imagenes: motor y modelo."""
+
+    backend: Literal["auto", "comfyui", "openai", "puter"] = Field(
+        default="auto", description="auto = ComfyUI si esta abierto; si no, OpenAI-compatible o Puter"
+    )
+    provider: str = Field(default="", description="Proveedor openai_compat; vacio = el primero con clave")
+    model: str = "gpt-image-1"
+    size: str = Field(default="1024x1024", pattern=r"^\d{2,4}x\d{2,4}$")
+    comfyui_url: str = "http://127.0.0.1:8188"
+    comfyui_checkpoint: str = Field(default="", description="Vacio = el primero instalado")
+    puter_model: str = ""
+
+
 class WebSettings(BaseModel):
     """Busqueda web: motor y claves (las claves viven en el almacen seguro)."""
 
@@ -349,6 +363,7 @@ class Settings(BaseModel):
     appearance: AppearanceSettings = Field(default_factory=AppearanceSettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
     web: WebSettings = Field(default_factory=WebSettings)
+    images: ImageSettings = Field(default_factory=ImageSettings)
 
     @model_validator(mode="after")
     def _model_lives_in_provider(self) -> Settings:
