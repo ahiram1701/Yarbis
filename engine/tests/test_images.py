@@ -118,3 +118,13 @@ async def test_tool_saves_the_image_as_attachment(make_runtime):
     info = await runtime.store.get_attachment(attachment_id)
     assert media == "image/png" and name.endswith(".png")
     assert info is not None and runtime.blobs.path(info.sha256).read_bytes() == PNG
+
+
+@respx.mock
+async def test_edit_needs_an_editing_backend():
+    settings = Settings()
+    settings.images.backend = "comfyui"
+    with pytest.raises(ImageError, match="editar"):
+        await generate(
+            "ponle sombrero", "1024x1024", settings, MemorySecretStore(), source=(PNG, "image/png")
+        )
