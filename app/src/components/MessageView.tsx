@@ -2,6 +2,7 @@ import { Brain, FileText, Pencil, RotateCcw, Share } from "lucide-react";
 import { isValidElement, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { ApiClient } from "../api/client";
 import { timeLabel, type ChatItem } from "../lib/chat-state";
 import { useAppearance } from "../hooks/useAppearance";
 import { Avatar } from "./Avatar";
@@ -19,7 +20,9 @@ export function MessageView({
   onRegenerate,
   onEdit,
   searchOutputs = [],
+  api,
 }: {
+  api?: ApiClient;
   item: ChatItem;
   /** Resultados de `web_search` de todo el turno (las citas [n] pueden estar en otro item). */
   searchOutputs?: (string | undefined)[];
@@ -131,7 +134,7 @@ export function MessageView({
         </details>
       )}
       {item.tools.map((tool) => (
-        <ToolCard key={tool.id} tool={tool} onOpenArtifact={onOpenArtifact} />
+        <ToolCard key={tool.id} tool={tool} onOpenArtifact={onOpenArtifact} api={api} />
       ))}
       {item.agents?.map((agent) => (
         <SubagentCard key={agent.id} agent={agent} />

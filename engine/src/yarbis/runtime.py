@@ -39,6 +39,7 @@ from yarbis.core.prompts import system_prompt
 from yarbis.core.run_manager import RunManager, RunState
 from yarbis.followups import prompt_section as followup_prompt
 from yarbis.forge import ForgeStore
+from yarbis.interpreter import Interpreter
 from yarbis.mcp import McpManager
 from yarbis.memory import Embedder, MemoryIndex, OpenAICompatEmbedder
 from yarbis.permissions import Mode, PermissionPolicy, Rule, WorkspaceGuard
@@ -143,6 +144,7 @@ class Runtime:
         self.notifier = Notifier(self)
         self.push = PushService(self, self.home / "push-subscriptions.json")
         self.voice = VoiceService(self.home, lambda: self.settings, self.secrets)
+        self.interpreter = Interpreter(self.home)
         self.notifier.sinks.append(self.push.deliver)
         self.scheduler = Scheduler(self)
         self.runs.listeners.append(self.notifier.on_event)
@@ -486,7 +488,9 @@ class Runtime:
                     blocks.append(TextBlock(text=f"(imagen {info.name} no enviada: {exc})"))
                     continue
                 encoded = base64.b64encode(data).decode()
-                blocks.append(ImageBlock(media_type=media, data=encoded, name=info.name))
+                blocks.append(
+                    ImageBlock(media_type=media, data=encoded, name=info.name, attachment_id=info.id)
+                )
                 continue
             content = await self.attachment_text(info)
             if content is None:
@@ -659,6 +663,7 @@ class Runtime:
                     "project_id": conv.get("project_id"),
                     "followup_settings": lambda: self.settings.proactive,
                     "attachments": self,
+                    "interpreter": self.interpreter,
                     "web": lambda: (self.settings.web, self.secrets),
                 },
             )
@@ -684,6 +689,7 @@ class Runtime:
                 "project_id": conv.get("project_id"),
                 "followup_settings": lambda: self.settings.proactive,
                 "attachments": self,
+                "interpreter": self.interpreter,
                 "web": lambda: (self.settings.web, self.secrets),
             },
         )

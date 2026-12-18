@@ -123,6 +123,11 @@ def main() -> None:
         [uv, "pip", "install", "--python", str(python), "--no-cache", "--compile-bytecode", f"{ENGINE_DIR}[browser,computer,voice]"],
         check=True,
     )
+    # uv (para instalar las librerias del interprete) vive en Scripts/, que se poda: se saca antes.
+    for scripts in ("Scripts", "bin"):
+        uv_bin = OUT_DIR / scripts / ("uv.exe" if sys.platform == "win32" else "uv")
+        if uv_bin.is_file() and scripts == "Scripts":
+            shutil.copy2(uv_bin, OUT_DIR / uv_bin.name)
     for rel in PRUNE:
         target = OUT_DIR / rel
         if target.is_dir():
