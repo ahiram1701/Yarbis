@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from yarbis.agents import MAX_DEPTH, SPAWN_TOOLS, AgentType, SubagentHub, load_agent_types
+from yarbis.app_updates import AppUpdates
 from yarbis.attachments import (
     IMAGE_TYPES,
     MAX_TEXT_CHARS,
@@ -143,6 +144,7 @@ class Runtime:
         self.computer = ComputerController()
         self.notifier = Notifier(self)
         self.push = PushService(self, self.home / "push-subscriptions.json")
+        self.updates = AppUpdates(self, self.home / "app-update.json")
         self.voice = VoiceService(self.home, lambda: self.settings, self.secrets)
         self.interpreter = Interpreter(self.home)
         self.notifier.sinks.append(self.push.deliver)
@@ -284,6 +286,7 @@ class Runtime:
         self.background = True
         self.scheduler.start()
         await self.apply_telegram()
+        await self.updates.on_start()
         return True
 
     def set_remote_token(self, token: str | None) -> None:

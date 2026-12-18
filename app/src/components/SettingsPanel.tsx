@@ -42,7 +42,7 @@ import { RemoteSection } from "./RemoteSection";
 import { VoiceSection } from "./VoiceSection";
 import { ImageSection } from "./ImageSection";
 import { WebSection } from "./WebSection";
-import { autoUpdate, setAutoUpdate, setUpdateChannel, updateChannel } from "./UpdateBanner";
+import { autoUpdate, RemoteUpdateSection, setAutoUpdate, setUpdateChannel, updateChannel } from "./UpdateBanner";
 
 type Group = "Personal" | "Asistente" | "Sistema";
 const SECTIONS = [
@@ -289,24 +289,30 @@ export function SettingsPanel({
                 {isDesktop() && <DesktopSection api={api} />}
                 <section className="space-y-3">
                   <h2 className="section-title">Actualizaciones</h2>
-                  <label className="field">
-                    <span>Canal</span>
-                    <select className="input" aria-label="Canal de actualizaciones" defaultValue={updateChannel()} onChange={(e) => setUpdateChannel(e.target.value as "stable" | "beta" | "alpha")}>
-                      <option value="stable">Estable</option>
-                      <option value="beta">Beta</option>
-                      <option value="alpha">Alfa (pruebas)</option>
-                    </select>
-                  </label>
-                  <label className="flex items-start gap-2 text-sm">
-                    <input type="checkbox" className="mt-1" defaultChecked={autoUpdate()} onChange={(e) => setAutoUpdate(e.target.checked)} />
-                    <span>
-                      Actualizar automáticamente
-                      <span className="block text-xs text-muted">
-                        Busca cada 30 minutos. Con la ventana cerrada (Yarbis en la bandeja) instala la versión nueva sola y
-                        sin cortar ninguna tarea; si la tienes abierta, te avisa.
-                      </span>
-                    </span>
-                  </label>
+                  {isDesktop() ? (
+                    <>
+                      <label className="field">
+                        <span>Canal</span>
+                        <select className="input" aria-label="Canal de actualizaciones" defaultValue={updateChannel()} onChange={(e) => setUpdateChannel(e.target.value as "stable" | "beta" | "alpha")}>
+                          <option value="stable">Estable</option>
+                          <option value="beta">Beta</option>
+                          <option value="alpha">Alfa (pruebas)</option>
+                        </select>
+                      </label>
+                      <label className="flex items-start gap-2 text-sm">
+                        <input type="checkbox" className="mt-1" defaultChecked={autoUpdate()} onChange={(e) => setAutoUpdate(e.target.checked)} />
+                        <span>
+                          Actualizar automáticamente
+                          <span className="block text-xs text-muted">
+                            Busca cada 30 minutos. Con la ventana cerrada (Yarbis en la bandeja) instala la versión nueva sola y
+                            sin cortar ninguna tarea; si la tienes abierta, te avisa.
+                          </span>
+                        </span>
+                      </label>
+                    </>
+                  ) : (
+                    <RemoteUpdateSection api={api} />
+                  )}
                 </section>
               </>
             )}

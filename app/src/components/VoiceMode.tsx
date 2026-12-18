@@ -1,5 +1,6 @@
 import { Camera, CameraOff, Flashlight, Mic as MicIcon, MicOff, Settings2, Square, SwitchCamera, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ApiClient } from "../api/client";
 import type { VoiceSettings } from "../api/types";
 import type { useChat } from "../hooks/useChat";
@@ -7,7 +8,7 @@ import { useCameraStream } from "../lib/camera";
 import { CLOUD_VOICES } from "../lib/model-choices";
 import { Mic, Speaker, cleanForSpeech, looksUnfinished, primeAudio, splitSentences, systemVoices, yesOrNo } from "../lib/voice";
 import { canUseCamera, grabFrame } from "./CameraCapture";
-import { VoiceOrb, type OrbState } from "./VoiceOrb";
+import { VoiceAvatar, type VoiceState } from "./VoiceAvatar";
 
 type Chat = ReturnType<typeof useChat>;
 type Phase = "preparing" | "listening" | "transcribing" | "thinking" | "speaking" | "paused" | "error";
@@ -393,11 +394,13 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   const permission = chat.state.permissions[0];
   const label = phase === "paused" ? "Pulsa el micro para seguir" : LABELS[phase];
   const busyTalking = phase === "speaking" || phase === "thinking";
-  const orbState: OrbState =
+  const orbState: VoiceState =
     phase === "error" || phase === "paused" || muted ? "off" : phase === "speaking" ? "speaking" : phase === "thinking" || phase === "transcribing" ? "thinking" : phase === "listening" ? "listening" : "idle";
   const orbSize = seeing && bigCam ? 96 : 184;
 
-  return (
+  // En un portal sobre <body>: con el tema Holograma el <main> crea su propia capa
+  // (z-index 1) y el boton del menu del movil quedaba encima del modo voz.
+  return createPortal(
     <div role="dialog" aria-label="Modo voz" className="voice-mode fixed inset-0 z-50 flex flex-col items-center justify-between gap-4 bg-bg/95 px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-md">
       <div className="flex w-full max-w-xl items-center justify-between">
         <button type="button" className="btn-icon" aria-label="Ajustes de la voz" aria-expanded={showSettings} title="Voz y velocidad" onClick={() => setShowSettings((v) => !v)}>
@@ -458,7 +461,7 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
         onClick={() => busyTalking && interrupt()}
         title={busyTalking ? "Toca para interrumpir" : undefined}
       >
-        <VoiceOrb state={orbState} micLevel={muted ? 0 : level} speakerLevel={() => speaker.current?.level() ?? 0} size={orbSize} />
+        <VoiceAvatar state={orbState} micLevel={muted ? 0 : level} speakerLevel={() => speaker.current?.level() ?? 0} size={orbSize} />
         <p className="text-lg font-medium" aria-live="polite" data-testid="voice-phase">
           {muted && phase === "listening" ? "Micrófono silenciado" : label}
         </p>
@@ -544,7 +547,8 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
           <Square className="size-5 fill-current" />
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

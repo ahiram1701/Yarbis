@@ -23,6 +23,83 @@
         }
       }
     },
+    "/api/app/update": {
+      "get": {
+        "summary": "App Update",
+        "description": "Version actual y la nueva que encontro la app de escritorio (si hay).",
+        "operationId": "app_update_api_app_update_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/app/update/status": {
+      "post": {
+        "summary": "App Update Report",
+        "description": "La app de escritorio informa lo que encontro y en que paso va.",
+        "operationId": "app_update_report_api_app_update_status_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/app/update/install": {
+      "post": {
+        "summary": "App Update Install",
+        "description": "Pide a la app de escritorio que instale (espera a que el motor quede libre).",
+        "operationId": "app_update_install_api_app_update_install_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "summary": "Engine Events",
@@ -7438,6 +7515,123 @@
           "text"
         ],
         "title": "Transcription"
+      },
+      "UpdateReport": {
+        "properties": {
+          "available": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "waiting",
+              "installing",
+              "error"
+            ],
+            "title": "State",
+            "default": "idle"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "title": "UpdateReport"
+      },
+      "UpdateStatus": {
+        "properties": {
+          "available": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "waiting",
+              "installing",
+              "error"
+            ],
+            "title": "State",
+            "default": "idle"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "current": {
+            "type": "string",
+            "title": "Current"
+          },
+          "desktop_connected": {
+            "type": "boolean",
+            "title": "Desktop Connected"
+          },
+          "install_requested": {
+            "type": "boolean",
+            "title": "Install Requested",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "current",
+          "desktop_connected"
+        ],
+        "title": "UpdateStatus"
       },
       "Usage": {
         "properties": {

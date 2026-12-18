@@ -1,8 +1,10 @@
 import { Download } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
+import type { UpdateStatus } from "../api/types";
 
 type Channel = "stable" | "beta" | "alpha";
+type InstallState = "idle" | "waiting" | "installing" | "error";
 interface UpdateInfo {
   version: string;
   notes?: string | null;
@@ -36,18 +38,61 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
   return core.invoke<T>(cmd, args);
 }
 
+/** En el escritorio busca e instala; en el movil (PWA) muestra lo que encontro el escritorio. */
+export function UpdateBanner({ api }: { api: ApiClient }) {
+  return inTauri() ? <DesktopUpdates api={api} /> : <RemoteUpdates api={api} />;
+}
+
+function Banner({ version, children }: { version: string; children: ReactNode }) {
+  // pl-14 en el movil: deja sitio al boton del menu (fijo arriba a la izquierda).
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-accent/10 py-2 pr-4 pl-14 text-sm md:pl-4" role="status">
+      <Download className="size-4 shrink-0 text-accent" />
+      <span>Hay una versión nueva de Yarbis: {version}</span>
+      {children}
+    </div>
+  );
+}
+
+function StateLine({ state, error }: { state: InstallState; error?: string | null }) {
+  if (state === "waiting") return <span className="ml-auto text-muted">Esperando a que termine la tarea en curso…</span>;
+  if (state === "installing") return <span className="ml-auto text-muted">Instalando… Yarbis se reabrirá solo.</span>;
+  if (state === "error") return <span className="ml-auto text-danger">{error || "No se pudo instalar"}</span>;
+  return null;
+}
+
 /**
  * Busca actualizaciones al arrancar, cada 30 min, al mostrar la ventana y desde la
  * bandeja. Con la ventana oculta se instala sola (si esta activado); nunca corta una
- * tarea del agente: espera a que el motor este inactivo.
+ * tarea del agente: espera a que el motor este inactivo. Informa al motor de todo para
+ * que el movil lo vea y pueda pedir que se instale (evento `app.update.install`).
  */
-export function UpdateBanner({ api }: { api: ApiClient }) {
+function DesktopUpdates({ api }: { api: ApiClient }) {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
-  const [state, setState] = useState<"idle" | "waiting" | "installing" | "error">("idle");
+  const [state, setState] = useState<InstallState>("idle");
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
   const updateRef = useRef<UpdateInfo | null>(null);
   updateRef.current = update;
+  const stateRef = useRef({ state, error });
+  stateRef.current = { state, error };
+
+  const installRef = useRef<() => void>(() => {});
+  // La respuesta trae si el movil pidio instalar: asi no se pierde el pedido aunque el
+  // evento llegara con el canal de eventos caido (se informa al reconectar y cada 30 min).
+  const report = useCallback(
+    (found: UpdateInfo | null = updateRef.current, now = stateRef.current) =>
+      void api
+        .reportAppUpdate({ available: found?.version ?? null, notes: found?.notes ?? null, state: now.state, error: now.error })
+        .then((status) => {
+          if (status.install_requested && found) installRef.current();
+        })
+        .catch(() => {}),
+    [api],
+  );
+
+  // Cada cambio de paso (esperando, instalando, error) se ve tambien en el movil.
+  useEffect(() => report(updateRef.current, { state, error }), [report, state, error]);
 
   const install = useCallback(async () => {
     if (busy.current) return;
@@ -68,23 +113,24 @@ export function UpdateBanner({ api }: { api: ApiClient }) {
       busy.current = false;
     }
   }, [api]);
+  installRef.current = () => void install();
 
   const check = useCallback(
     async ({ installIfHidden = true } = {}) => {
-      if (!inTauri() || busy.current) return;
+      if (busy.current) return;
       try {
         const found = await invoke<UpdateInfo | null>("check_update", { channel: updateChannel() });
         setUpdate(found);
+        report(found);
         if (found && installIfHidden && autoUpdate() && (await windowHidden())) void install();
       } catch {
         /* sin red o sin release: se reintenta en el siguiente ciclo */
       }
     },
-    [install],
+    [install, report],
   );
 
   useEffect(() => {
-    if (!inTauri()) return;
     void check();
     const timer = setInterval(() => void check(), CHECK_EVERY_MS);
     // Con una version pendiente, mirar cada pocos minutos si ya se cerro la ventana.
@@ -93,11 +139,17 @@ export function UpdateBanner({ api }: { api: ApiClient }) {
     }, 2 * 60 * 1000);
     const onVisibility = () => void check();
     document.addEventListener("visibilitychange", onVisibility);
+    // Lo pidio el usuario desde el movil; o el motor se reinicio y no sabe lo que hay.
+    const offEngine = api.onEngineEvent((event) => {
+      if (event.type === "app.update.install" && updateRef.current) void install();
+      else if (event.type === "resync") report();
+    });
     let offTray = () => {};
     void import("@tauri-apps/api/event").then(({ listen }) =>
       listen("tray-check-updates", async () => {
         const found = await invoke<UpdateInfo | null>("check_update", { channel: updateChannel() }).catch(() => null);
         setUpdate(found);
+        report(found);
         if (found) void install(); // lo pidio el usuario desde la bandeja
       }).then((off) => (offTray = off)),
     );
@@ -105,26 +157,109 @@ export function UpdateBanner({ api }: { api: ApiClient }) {
       clearInterval(timer);
       clearInterval(pending);
       document.removeEventListener("visibilitychange", onVisibility);
+      offEngine();
       offTray();
     };
-  }, [check, install]);
+  }, [api, check, install, report]);
 
   if (!update) return null;
   return (
-    <div className="flex items-center gap-3 bg-accent/10 px-4 py-2 text-sm" role="status">
-      <Download className="size-4 text-accent" />
-      <span>
-        Hay una versión nueva de Yarbis: {update.version}
-        {autoUpdate() && state === "idle" && <span className="text-muted"> · se instalara sola cuando la cierres</span>}
-      </span>
+    <Banner version={update.version}>
+      {autoUpdate() && state === "idle" && <span className="text-muted">· se instalará sola cuando la cierres</span>}
       {state === "idle" && (
         <button type="button" className="btn-primary ml-auto" onClick={() => void install()}>
           Actualizar ahora
         </button>
       )}
-      {state === "waiting" && <span className="ml-auto text-muted">Esperando a que termine la tarea en curso…</span>}
-      {state === "installing" && <span className="ml-auto text-muted">Instalando… Yarbis se reabrira solo.</span>}
-      {state === "error" && <span className="ml-auto text-danger">{error}</span>}
+      <StateLine state={state} error={error} />
+    </Banner>
+  );
+}
+
+/** Estado de actualizacion del escritorio, visto desde el movil; se refresca solo. */
+export function useRemoteUpdate(api: ApiClient) {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [requested, setRequested] = useState(false);
+
+  const refresh = useCallback(() => void api.appUpdate().then(setStatus).catch(() => {}), [api]);
+
+  useEffect(() => {
+    refresh();
+    const onVisibility = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onVisibility);
+    const off = api.onEngineEvent((event) => {
+      if (event.type === "app.update.changed" || event.type === "resync") refresh();
+    });
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      off();
+    };
+  }, [api, refresh]);
+
+  const install = useCallback(async () => {
+    setRequestError(null);
+    try {
+      setStatus(await api.installAppUpdate());
+      setRequested(true);
+    } catch (e) {
+      setRequestError(e instanceof Error ? e.message : String(e));
+    }
+  }, [api]);
+
+  // Tambien cuenta un pedido hecho desde otro dispositivo (o antes de recargar).
+  return { status, requested: requested || Boolean(status?.install_requested), requestError, install, refresh };
+}
+
+/**
+ * En la PWA: la app de escritorio busca e instala; aqui se ve si hay version nueva y se
+ * le pide que se actualice. Yarbis se reinicia solo y la PWA se reconecta sola.
+ */
+function RemoteUpdates({ api }: { api: ApiClient }) {
+  const { status, requested, requestError, install } = useRemoteUpdate(api);
+  if (!status?.available) return null;
+  const state = status.state as InstallState;
+  return (
+    <Banner version={status.available}>
+      {state === "idle" && !requested && status.desktop_connected && (
+        <button type="button" className="btn-primary ml-auto" onClick={() => void install()}>
+          Actualizar
+        </button>
+      )}
+      {state === "idle" && requested && <span className="ml-auto text-muted">Pedido a tu computadora…</span>}
+      {!status.desktop_connected && <span className="ml-auto text-muted">Abre Yarbis en tu computadora para actualizar.</span>}
+      {requestError && <span className="ml-auto text-danger">{requestError}</span>}
+      <StateLine state={state} error={status.error} />
+    </Banner>
+  );
+}
+
+/** Ajustes → Actualizaciones en el movil: version actual, nueva y boton. */
+export function RemoteUpdateSection({ api }: { api: ApiClient }) {
+  const { status, requested, requestError, install } = useRemoteUpdate(api);
+  return (
+    <div className="space-y-2 text-sm">
+      <p>
+        Versión instalada en tu computadora: <strong>{status?.current ?? "…"}</strong>
+      </p>
+      {status?.available ? (
+        <>
+          <p>
+            Hay una versión nueva: <strong>{status.available}</strong>
+          </p>
+          {status.desktop_connected ? (
+            <button type="button" className="btn-primary" disabled={requested || status.state !== "idle"} onClick={() => void install()}>
+              {status.state === "waiting" ? "Esperando a que termine la tarea…" : status.state === "installing" ? "Instalando…" : requested ? "Pedido a tu computadora…" : "Actualizar Yarbis"}
+            </button>
+          ) : (
+            <p className="text-muted">Abre Yarbis en tu computadora para poder actualizar.</p>
+          )}
+        </>
+      ) : (
+        status && <p className="text-muted">Tienes la versión más reciente.</p>
+      )}
+      {requestError && <p className="text-danger">{requestError}</p>}
+      <p className="text-xs text-muted">Te avisamos con una notificación cuando haya una versión nueva y cuando ya se haya instalado.</p>
     </div>
   );
 }

@@ -50,7 +50,8 @@ export function startDesktopNotifications(api: ApiClient, open: (conversationId:
       .listNotifications()
       .then(async (items) => {
         const info = items.find((n) => n.id === id);
-        if (!info || info.read) return;
+        // Las versiones nuevas ya las anuncia el banner de la propia app.
+        if (!info || info.read || info.kind === "update") return;
         if (await showDesktopNotification(info.title, info.body)) {
           if (info.conversation_id) pending = { conversationId: info.conversation_id, at: Date.now() };
         }

@@ -36,6 +36,8 @@ export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "p
 export type SettingsView = { settings: Settings; secrets: S["SecretStatus"][] };
 export type ToolInfo = S["ToolInfo"];
 export type Health = S["Health"];
+export type UpdateStatus = Out<S["UpdateStatus"]>;
+export type UpdateReport = Partial<S["UpdateReport"]>;
 export type FileChange = S["FileChange"];
 export type MemoryEntry = Out<S["MemoryEntry"]>;
 export type ForgedVersion = Out<S["ForgedVersion"]>;
@@ -61,7 +63,7 @@ export type ProviderModels = Omit<Out<S["ProviderModels"]>, "models"> & { models
 export interface EngineEvent {
   /** conversation.created|updated|deleted, message.created, run.started|finished,
    * permission.requested|resolved, notification.created|read, settings.updated,
-   * followup.changed;
+   * followup.changed, app.update.changed|install;
    * y locales: resync (se reconecto: recarga) y unauthorized (token revocado). */
   type: string;
   conversation_id?: string;

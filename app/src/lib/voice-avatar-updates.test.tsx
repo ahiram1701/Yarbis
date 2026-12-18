@@ -1,0 +1,73 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ApiClient } from "../api/client";
+import type { UpdateStatus } from "../api/types";
+import { UpdateBanner } from "../components/UpdateBanner";
+import { VoiceAvatar } from "../components/VoiceAvatar";
+import { DEFAULT_APPEARANCE, applyAppearance } from "./appearance";
+
+describe("modo voz con tu avatar", () => {
+  afterEach(() => act(() => applyAppearance(DEFAULT_APPEARANCE)));
+
+  it("muestra el avatar elegido (emoji o vivo) y su estado", () => {
+    act(() => applyAppearance({ ...DEFAULT_APPEARANCE, assistant_avatar: "🦊" }));
+    const { rerender } = render(<VoiceAvatar state="listening" micLevel={0.3} speakerLevel={() => 0} />);
+    expect(screen.getByTestId("voice-avatar")).toHaveAttribute("data-voice-state", "listening");
+    expect(screen.getByText("🦊")).toBeInTheDocument();
+
+    act(() => applyAppearance({ ...DEFAULT_APPEARANCE, assistant_avatar: "live:ondas" }));
+    rerender(<VoiceAvatar state="speaking" micLevel={0} speakerLevel={() => 0.5} />);
+    expect(screen.getByTestId("live-avatar")).toHaveAttribute("data-state", "speaking");
+  });
+});
+
+function fakeApi(status: UpdateStatus) {
+  let listener: (event: { type: string }) => void = () => {};
+  const api = {
+    appUpdate: vi.fn(async () => status),
+    installAppUpdate: vi.fn(async () => ({ ...status })),
+    onEngineEvent: (fn: typeof listener) => {
+      listener = fn;
+      return () => {};
+    },
+  };
+  return { api: api as unknown as ApiClient, raw: api, emit: (type: string) => listener({ type }) };
+}
+
+const BASE: UpdateStatus = { current: "2.16.0", available: "2.17.0", notes: null, state: "idle", error: null, desktop_connected: true, install_requested: false };
+
+describe("actualizar desde la PWA", () => {
+  afterEach(cleanup);
+  it("ofrece la version nueva y se la pide a la computadora", async () => {
+    const { api, raw } = fakeApi(BASE);
+    render(<UpdateBanner api={api} />);
+    expect(await screen.findByText(/versión nueva de Yarbis: 2.17.0/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+    expect(await screen.findByText("Pedido a tu computadora…")).toBeInTheDocument();
+    expect(raw.installAppUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("sin la computadora conectada explica que hay que abrirla", async () => {
+    const { api } = fakeApi({ ...BASE, desktop_connected: false });
+    render(<UpdateBanner api={api} />);
+    expect(await screen.findByText(/Abre Yarbis en tu computadora/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Actualizar" })).toBeNull();
+  });
+
+  it("muestra el paso en que va y se refresca con los eventos del motor", async () => {
+    const { api, raw, emit } = fakeApi(BASE);
+    render(<UpdateBanner api={api} />);
+    await screen.findByText(/2.17.0/);
+    raw.appUpdate.mockResolvedValue({ ...BASE, state: "installing" });
+    await act(async () => emit("app.update.changed"));
+    expect(await screen.findByText(/Instalando/)).toBeInTheDocument();
+  });
+
+  it("al dia: no hay banner", async () => {
+    const { api, raw } = fakeApi({ ...BASE, available: null });
+    render(<UpdateBanner api={api} />);
+    await act(async () => {});
+    expect(raw.appUpdate).toHaveBeenCalled();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
