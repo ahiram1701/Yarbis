@@ -130,3 +130,13 @@ async def test_voice_messages_get_the_voice_prompt(make_runtime):
         )
         await runtime.runs.wait(sent.json()["run_id"])
     assert "# Modo voz" in systems[-1]
+
+
+def test_whisper_phantom_phrases_are_dropped():
+    from yarbis.voice import drop_hallucination
+
+    assert drop_hallucination("Subtítulos realizados por la comunidad de Amara.org") == ""
+    assert drop_hallucination(" ¡Gracias por ver el video! ") == ""
+    assert drop_hallucination("Gracias.") == ""
+    assert drop_hallucination("...") == ""
+    assert drop_hallucination("Gracias, ¿qué tiempo hace hoy?") == "Gracias, ¿qué tiempo hace hoy?"

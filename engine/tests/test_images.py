@@ -128,3 +128,32 @@ async def test_edit_needs_an_editing_backend():
         await generate(
             "ponle sombrero", "1024x1024", settings, MemorySecretStore(), source=(PNG, "image/png")
         )
+
+
+@respx.mock
+async def test_comfyui_checkpoints_endpoint(make_runtime):
+    from yarbis.api.app import create_app
+
+    runtime = await make_runtime()
+    respx.get(f"{COMFY}/object_info/CheckpointLoaderSimple").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "CheckpointLoaderSimple": {
+                    "input": {"required": {"ckpt_name": [["a.safetensors", "b.ckpt"]]}}
+                }
+            },
+        )
+    )
+    respx.get("http://127.0.0.1:9999/object_info/CheckpointLoaderSimple").mock(
+        side_effect=httpx.ConnectError("no")
+    )
+    app = create_app(runtime, token="t")
+    auth = {"Authorization": "Bearer t"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+    ) as client:
+        ok = await client.get("/api/images/comfyui/checkpoints", headers=auth)
+        down = await client.get("/api/images/comfyui/checkpoints?url=http://127.0.0.1:9999", headers=auth)
+    assert ok.json() == ["a.safetensors", "b.ckpt"]
+    assert down.status_code == 502

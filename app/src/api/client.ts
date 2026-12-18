@@ -229,6 +229,10 @@ export class ApiClient {
   installPlugin = (source: string, replace = false) => this.request<PluginInfo[]>("POST", "/api/plugins", { source, replace });
   removePlugin = (name: string) => this.request<void>("DELETE", `/api/plugins/${name}`);
   /** Sube un fichero (hasta 2 GB). Con `onProgress` va por XHR para saber cuanto lleva (0..1). */
+  /** Checkpoints instalados en ComfyUI (con la URL indicada o la de Ajustes). */
+  comfyCheckpoints = (url?: string) =>
+    this.request<string[]>("GET", `/api/images/comfyui/checkpoints${url ? `?url=${encodeURIComponent(url)}` : ""}`);
+
   /** "Compartir pantalla": captura del equipo del motor, ya guardada como adjunto. */
   captureScreen(): Promise<AttachmentInfo> {
     return this.request<AttachmentInfo>("POST", "/api/screen/capture");

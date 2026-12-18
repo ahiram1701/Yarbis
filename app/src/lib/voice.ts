@@ -171,6 +171,8 @@ export interface MicEvents {
   onSpeechStart?: () => void;
   /** Lo que dijiste, en WAV de 16 kHz. */
   onUtterance?: (wav: Blob, seconds: number) => void;
+  /** El sistema cerro el micro (pantalla bloqueada, otra app lo cogio...). */
+  onEnded?: () => void;
 }
 
 /** El micro abierto: detecta frases (modo voz) o graba hasta `stop` (dictado). */
@@ -206,6 +208,7 @@ export class Mic {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
+    for (const track of this.stream.getAudioTracks()) track.onended = () => this.events.onEnded?.();
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new Ctx();
     await this.ctx.resume();
@@ -248,7 +251,12 @@ export class Mic {
     this.node.connect(this.ctx.destination);
   }
 
-  private emit(rate: number) {
+  /** El micro sigue abierto y recibiendo audio. */
+  get live(): boolean {
+    return !!this.stream?.getAudioTracks().some((t) => t.readyState === "live") && this.ctx?.state !== "closed";
+  }
+
+  private emit(rate: number): boolean {
     const total = this.chunks.reduce((n, c) => n + c.length, 0);
     const all = new Float32Array(total);
     let offset = 0;
@@ -257,15 +265,19 @@ export class Mic {
       offset += c.length;
     }
     this.chunks = [];
-    if (total / rate < 0.35) return; // un golpe, no una frase
+    if (total / rate < 0.35) return false; // un golpe, no una frase
     this.events.onUtterance?.(encodeWav(resample(all, rate)), total / rate);
+    return true;
   }
 
-  /** Deja de escuchar y, en modo manual, entrega lo grabado. */
-  async stop(): Promise<void> {
-    if (this.mode === "manual" && this.ctx) this.emit(this.ctx.sampleRate);
+  /** Deja de escuchar y, en modo manual, entrega lo grabado (true si habia algo). */
+  async stop(): Promise<boolean> {
+    const emitted = this.mode === "manual" && this.ctx ? this.emit(this.ctx.sampleRate) : false;
     this.node?.disconnect();
-    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream?.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
     await this.ctx?.close().catch(() => undefined);
     this.node = null;
     this.stream = null;
@@ -275,6 +287,7 @@ export class Mic {
     this.recording = false;
     this.detector.reset();
     this.release();
+    return emitted;
   }
 
   private release() {
@@ -296,6 +309,30 @@ export interface SpeakerOptions {
   onSpeaking?: (speaking: boolean) => void;
 }
 
+// Un solo <audio> para todas las respuestas. Safari (iPhone) solo deja sonar un audio
+// que se empezo a reproducir tras un toque: `primeAudio` se llama en ese toque (abrir el
+// modo voz) y luego se reutiliza el mismo elemento cambiandole el `src`.
+let sharedAudio: HTMLAudioElement | null = null;
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
+
+function audioElement(): HTMLAudioElement {
+  sharedAudio ??= new Audio();
+  return sharedAudio;
+}
+
+/** Llamar dentro de un toque/clic: desbloquea el audio (y la voz del sistema) en iPhone. */
+export function primeAudio(): void {
+  if (typeof window === "undefined") return;
+  const audio = audioElement();
+  audio.src = SILENCE;
+  void audio.play().catch(() => undefined);
+  if (typeof speechSynthesis !== "undefined") {
+    const warm = new SpeechSynthesisUtterance("");
+    warm.volume = 0;
+    speechSynthesis.speak(warm);
+  }
+}
+
 export function systemVoices(): SpeechSynthesisVoice[] {
   return typeof speechSynthesis === "undefined" ? [] : speechSynthesis.getVoices();
 }
@@ -306,6 +343,7 @@ export class Speaker {
   private playing = false;
   private generation = 0;
   private audio: HTMLAudioElement | null = null;
+  private ducked = false;
   private prefetch = new Map<string, Promise<Blob>>();
   private idleWaiters: (() => void)[] = [];
 
@@ -335,13 +373,28 @@ export class Speaker {
     this.generation++;
     this.queue = [];
     this.prefetch.clear();
+    this.duck(false);
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
     if (this.audio) {
       this.audio.pause();
-      URL.revokeObjectURL(this.audio.src);
+      this.audio.onended?.(new Event("ended"));
       this.audio = null;
     }
     this.finish();
+  }
+
+  /**
+   * Bajar la voz mientras compruebo si me estas hablando (una tos no debe cortar la
+   * respuesta). `duck(false)` la devuelve a su volumen.
+   */
+  duck(on: boolean) {
+    if (this.ducked === on) return;
+    this.ducked = on;
+    if (this.audio) this.audio.volume = on ? 0.25 : 1;
+    if (typeof speechSynthesis !== "undefined" && speechSynthesis.speaking) {
+      if (on) speechSynthesis.pause();
+      else speechSynthesis.resume();
+    }
   }
 
   private finish() {
@@ -363,7 +416,10 @@ export class Speaker {
         if (this.opts.engine === "system" || !this.opts.fetchAudio) await this.speakSystem(text);
         else await this.playAudio(text, generation);
       } catch (error) {
+        // El motor de voz fallo (modelo sin descargar, nube caida...): mejor la voz del
+        // sistema que quedarse callado.
         console.warn("No se pudo leer en voz alta:", error);
+        if (generation === this.generation) await this.speakSystem(text);
       }
     }
     if (generation === this.generation) this.finish();
@@ -388,14 +444,23 @@ export class Speaker {
     this.prefetch.delete(text);
     const blob = await pending;
     if (generation !== this.generation) return;
-    const audio = new Audio(URL.createObjectURL(blob));
+    const audio = audioElement();
+    const url = URL.createObjectURL(blob);
+    audio.src = url;
+    audio.playbackRate = 1;
+    audio.volume = this.ducked ? 0.25 : 1;
     this.audio = audio;
-    await new Promise<void>((resolve) => {
-      audio.onended = () => resolve();
-      audio.onerror = () => resolve();
-      audio.play().catch(() => resolve());
-    });
-    URL.revokeObjectURL(audio.src);
-    if (this.audio === audio) this.audio = null;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        audio.onended = () => resolve();
+        audio.onerror = () => reject(new Error("audio no valido"));
+        audio.play().catch(reject);
+      });
+    } finally {
+      audio.onended = null;
+      audio.onerror = null;
+      URL.revokeObjectURL(url);
+      if (this.audio === audio) this.audio = null;
+    }
   }
 }
