@@ -7,6 +7,7 @@ import contextlib
 import json
 import re
 import subprocess
+import time
 from collections.abc import AsyncIterator, Iterable
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -959,6 +960,18 @@ def create_app(
             raise HTTPException(422, str(exc)) from exc
         finally:
             tmp.unlink(missing_ok=True)
+
+    @app.post("/api/screen/capture", status_code=201)
+    async def capture_screen() -> AttachmentInfo:
+        """Captura la pantalla del equipo del motor y la guarda como adjunto ("Compartir pantalla")."""
+        from yarbis.computer import ComputerError
+
+        try:
+            screen = await runtime.computer.screenshot()
+        except ComputerError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        stamp = time.strftime("%H%M%S")
+        return await runtime.ingest(screen.png, f"pantalla-{stamp}.png", "image/png")
 
     @app.get("/api/attachments/{attachment_id}")
     async def attachment_info(attachment_id: str) -> AttachmentInfo:

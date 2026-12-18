@@ -1,10 +1,11 @@
-import { Mic as MicIcon, MicOff, Square, X } from "lucide-react";
+import { Camera, CameraOff, Mic as MicIcon, MicOff, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { VoiceSettings } from "../api/types";
 import type { useChat } from "../hooks/useChat";
 import { Mic, Speaker, cleanForSpeech, splitSentences, yesOrNo } from "../lib/voice";
 import { Avatar } from "./Avatar";
+import { canUseCamera, grabFrame } from "./CameraCapture";
 
 type Chat = ReturnType<typeof useChat>;
 type Phase = "preparing" | "listening" | "transcribing" | "thinking" | "speaking" | "paused" | "error";
@@ -28,6 +29,44 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   const [level, setLevel] = useState(0);
   const chatRef = useRef(chat);
   chatRef.current = chat;
+  // "Yarbis ve tu camara": un fotograma por turno junto a lo que dices.
+  const [seeing, setSeeing] = useState(false);
+  const cam = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (!seeing) return;
+    let stream: MediaStream | null = null;
+    let gone = false;
+    navigator.mediaDevices
+      .getUserMedia({ video: { width: { ideal: 1280 } }, audio: false })
+      .then((s) => {
+        if (gone) return s.getTracks().forEach((t) => t.stop());
+        stream = s;
+        if (cam.current) {
+          cam.current.srcObject = s;
+          void cam.current.play();
+        }
+      })
+      .catch((e: unknown) => {
+        setSeeing(false);
+        setDetail(`No pude abrir la cámara: ${String(e)}`);
+      });
+    return () => {
+      gone = true;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, [seeing]);
+  const snapshot = async () => {
+    const video = cam.current;
+    if (!video?.videoWidth) return [];
+    try {
+      const info = await api.uploadAttachment(await grabFrame(video, 0.8));
+      return [{ id: info.id, view: { name: info.name, mediaType: info.media_type } }];
+    } catch {
+      return [];
+    }
+  };
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const mic = useRef<Mic | null>(null);
@@ -130,7 +169,7 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
       for (let i = 0; i < 40 && chatRef.current.busy; i++) await new Promise((r) => setTimeout(r, 100));
       turn.current = { from: chatRef.current.state.items.length, spoken: 0, rest: "", waiting: true };
       setPhase("thinking");
-      const sent = await chatRef.current.send(said, [], { voice: true });
+      const sent = await chatRef.current.send(said, await snapshotRef.current(), { voice: true });
       if (!sent) {
         turn.current = null;
         listen();
@@ -243,6 +282,7 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
         )}
       </div>
 
+      {seeing && <video ref={cam} playsInline muted aria-label="Vista de la cámara" className="h-28 rounded-lg bg-black object-cover" />}
       <div className="flex items-center gap-4">
         <button
           type="button"
@@ -258,6 +298,18 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
         >
           {muted ? <MicOff className="size-6" /> : <MicIcon className="size-6" />}
         </button>
+        {canUseCamera() && (
+          <button
+            type="button"
+            className={`btn-icon size-14 rounded-full border border-border ${seeing ? "text-accent" : ""}`}
+            aria-label={seeing ? "Dejar de mostrar la cámara" : `${assistantName} ve tu cámara`}
+            title={seeing ? "Dejar de mostrar la cámara" : `${assistantName} ve tu cámara (una foto por turno)`}
+            aria-pressed={seeing}
+            onClick={() => setSeeing((v) => !v)}
+          >
+            {seeing ? <CameraOff className="size-6" /> : <Camera className="size-6" />}
+          </button>
+        )}
         <button
           type="button"
           className="btn-icon size-14 rounded-full border border-border"

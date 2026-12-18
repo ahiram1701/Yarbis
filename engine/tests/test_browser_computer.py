@@ -167,3 +167,24 @@ def test_critical_ignores_allow_rules():
     assert policy.decide("computer_screenshot", Risk.READ).action == "allow"
     deny = PermissionPolicy(mode=Mode.AUTO, rules=[Rule.parse("deny", "computer_click")])
     assert deny.decide("computer_click", Risk.CRITICAL).action == "deny"
+
+
+async def test_screen_capture_endpoint_saves_an_attachment(make_runtime):
+    import httpx
+
+    from yarbis.api.app import create_app
+
+    runtime = await make_runtime()
+    runtime.computer = ComputerController(FakeBackend())
+    app = create_app(runtime, token="t")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+    ) as client:
+        response = await client.post("/api/screen/capture", headers={"Authorization": "Bearer t"})
+    assert response.status_code == 201
+    info = response.json()
+    assert info["media_type"] == "image/png" and info["name"].startswith("pantalla-")
+    stored = await runtime.store.get_attachment(info["id"])
+    assert stored is not None
+    with Image.open(runtime.blobs.path(stored.sha256)) as image:
+        assert image.size == (1280, 720)

@@ -7,10 +7,16 @@ export function DesktopSection({ api }: { api: ApiClient }) {
   const [prefs, setPrefs] = useState<DesktopPrefs | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [service, setService] = useState(false);
+  const [shortcut, setShortcut] = useState("");
 
   useEffect(() => {
     if (!isDesktop()) return;
-    getDesktopPrefs().then(setPrefs).catch((e: unknown) => setStatus(String(e)));
+    getDesktopPrefs()
+      .then((p) => {
+        setPrefs(p);
+        setShortcut(p.quickShortcut ?? "");
+      })
+      .catch((e: unknown) => setStatus(String(e)));
     api.serviceStatus().then((s) => setService(s.installed)).catch(() => {});
   }, [api]);
 
@@ -61,6 +67,26 @@ export function DesktopSection({ api }: { api: ApiClient }) {
           onChange={(e) => void change({ startWithSystem: e.target.checked })}
         />
         Iniciar Yarbis con el sistema (en la bandeja, sin abrir la ventana)
+      </label>
+      <label className="field">
+        <span>Atajo para hablar con Yarbis desde cualquier sitio (abre una ventana pequeña encima de todo; vacío = ninguno)</span>
+        <div className="flex gap-2">
+          <input
+            className="input w-48"
+            aria-label="Atajo de la ventana rápida"
+            placeholder="Alt+Space"
+            value={shortcut}
+            onChange={(e) => setShortcut(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn"
+            disabled={shortcut.trim() === (prefs.quickShortcut ?? "")}
+            onClick={() => void change({ quickShortcut: shortcut.trim() })}
+          >
+            Guardar atajo
+          </button>
+        </div>
       </label>
       {service && (
         <div className="space-y-2 rounded-md border border-border p-3 text-sm">

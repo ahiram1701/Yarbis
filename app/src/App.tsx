@@ -19,7 +19,8 @@ import { Toaster } from "./components/Toaster";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { syncAppIcon } from "./lib/app-icon";
 import { applyAppearance } from "./lib/appearance";
-import { onTrayNewConversation } from "./lib/desktop";
+import { onOpenConversation, onTrayNewConversation } from "./lib/desktop";
+import { QuickWindow } from "./components/QuickWindow";
 import { startDesktopNotifications } from "./lib/desktop-notify";
 import { startPresence, type PresenceHandle } from "./lib/presence";
 import { feedback, unlockAudioOnGesture } from "./lib/sounds";
@@ -31,6 +32,8 @@ const PARAMS = new URLSearchParams(window.location.search);
 const SHARE_TOKEN = PARAMS.get("share");
 /** Ventana propia de un artefacto (abierta desde el panel). */
 const STANDALONE_ARTIFACT = PARAMS.get("artifact");
+/** Ventana rapida del atajo global (escritorio). */
+const QUICK = PARAMS.has("quick");
 
 export function App({ connection }: { connection?: EngineConnection }) {
   if (SHARE_TOKEN) return <SharedArtifact token={SHARE_TOKEN} />;
@@ -99,6 +102,7 @@ function EngineApp({ connection }: { connection?: EngineConnection }) {
       </div>
     );
   if (STANDALONE_ARTIFACT) return <ArtifactPanel api={api(conn)} artifactId={STANDALONE_ARTIFACT} refresh={0} standalone />;
+  if (QUICK) return <QuickWindow api={api(conn)} />;
   return <Workspace api={api(conn)} />;
 }
 
@@ -285,6 +289,22 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     let off: (() => void) | undefined;
     let gone = false;
     void onTrayNewConversation(() => void newConversationRef.current()).then((unlisten) => {
+      if (gone) unlisten();
+      else off = unlisten;
+    });
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, []);
+
+  // "Abrir en Yarbis" desde la ventana rapida del atajo global.
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let gone = false;
+    void onOpenConversation((id) => {
+      void refresh().then(() => setSelected(id));
+    }).then((unlisten) => {
       if (gone) unlisten();
       else off = unlisten;
     });

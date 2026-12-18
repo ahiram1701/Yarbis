@@ -2574,6 +2574,25 @@
         }
       }
     },
+    "/api/screen/capture": {
+      "post": {
+        "summary": "Capture Screen",
+        "description": "Captura la pantalla del equipo del motor y la guarda como adjunto (\"Compartir pantalla\").",
+        "operationId": "capture_screen_api_screen_capture_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/attachments/{attachment_id}": {
       "get": {
         "summary": "Attachment Info",

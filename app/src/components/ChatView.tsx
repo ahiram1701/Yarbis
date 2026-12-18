@@ -1,4 +1,6 @@
-import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, AudioLines, Mic as MicIcon, Telescope, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Camera, MonitorUp, Loader2, AudioLines, Mic as MicIcon, Telescope, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
+import { CameraCapture, canUseCamera } from "./CameraCapture";
+import { isDesktop } from "../lib/desktop";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, chatMode, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
@@ -219,18 +221,32 @@ export function ChatView({
     if (window.matchMedia?.("(pointer: fine)").matches) textarea.current?.focus();
   }, [conversationId]);
 
-  const submit = () => {
+  const submit = async () => {
     const text = draft.trim();
     if (!text || chat.busy || uploading) return;
     setDraft("");
-    const attachments = pending;
+    let attachments = pending;
     setPending([]);
     stick.current = true;
     feedback("send");
     setEnergy((n) => n + 1);
-    void chat.send(text, attachments, research ? { research: true } : {});
+    const deep = research;
     setResearch(false);
+    // Compartiendo pantalla: cada mensaje lleva una captura nueva.
+    if (sharingScreen) {
+      try {
+        const info = await api.captureScreen();
+        attachments = [...attachments, { id: info.id, view: { name: info.name, mediaType: info.media_type } }];
+      } catch (e) {
+        chat.setError(`No pude capturar la pantalla: ${String(e)}`);
+      }
+    }
+    void chat.send(text, attachments, deep ? { research: true } : {});
   };
+
+  const [sharingScreen, setSharingScreen] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const desktop = isDesktop();
 
   const suggest = (text: string) => {
     setDraft(text);
@@ -484,6 +500,32 @@ export function ChatView({
           <button type="button" aria-label="Adjuntar" title="Adjuntar ficheros" className="btn-icon pointer-coarse:size-10" onClick={() => fileInput.current?.click()}>
             <Paperclip className="size-4" />
           </button>
+          {canUseCamera() && (
+            <button type="button" aria-label="Foto con la cámara" title="Hacer una foto con la cámara" className="btn-icon pointer-coarse:size-10" onClick={() => setCamera(true)}>
+              <Camera className="size-4" />
+            </button>
+          )}
+          {desktop && (
+            <button
+              type="button"
+              aria-label="Compartir pantalla"
+              aria-pressed={sharingScreen}
+              title={sharingScreen ? "Dejar de compartir la pantalla" : "Compartir pantalla: cada mensaje lleva una captura"}
+              className={`btn-icon pointer-coarse:size-10 ${sharingScreen ? "text-accent" : ""}`}
+              onClick={() => setSharingScreen((v) => !v)}
+            >
+              <MonitorUp className="size-4" />
+            </button>
+          )}
+          {camera && (
+            <CameraCapture
+              onClose={() => setCamera(false)}
+              onPhoto={(file) => {
+                setCamera(false);
+                void attach([file]);
+              }}
+            />
+          )}
           <textarea
             ref={textarea}
             // Movil: al abrir el teclado, seguir viendo el ultimo mensaje si ya estabas abajo.
@@ -509,7 +551,7 @@ export function ChatView({
               } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
                 // En el movil Intro es salto de linea; se envia con el boton.
                 e.preventDefault();
-                submit();
+                void submit();
               }
             }}
           />
@@ -552,7 +594,7 @@ export function ChatView({
               <Square className="size-3.5 fill-current" />
             </button>
           ) : (
-            <button type="button" aria-label="Enviar" title="Enviar (Intro)" className="btn-icon-primary send-btn pointer-coarse:size-10" disabled={!draft.trim() || uploading > 0 || chat.busy} onClick={submit}>
+            <button type="button" aria-label="Enviar" title="Enviar (Intro)" className="btn-icon-primary send-btn pointer-coarse:size-10" disabled={!draft.trim() || uploading > 0 || chat.busy} onClick={() => void submit()}>
               <ArrowUp className="size-4" />
             </button>
           )}

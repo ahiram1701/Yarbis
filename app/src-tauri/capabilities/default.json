@@ -4,13 +4,15 @@
   "description": "Permisos de la ventana principal",
   "windows": [
     "main",
-    "artifact-*"
+    "artifact-*",
+    "quick"
   ],
   "permissions": [
     "core:default",
     "process:allow-restart",
     "notification:default",
     "core:webview:allow-create-webview-window",
-    "core:window:allow-set-title"
+    "core:window:allow-set-title",
+    "core:window:allow-hide"
   ]
 }
