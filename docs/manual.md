@@ -33,7 +33,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 
 ## 3a. Búsqueda web e investigación
 - Yarbis busca en la web cuando la respuesta depende de datos actuales y cita cada dato con un número: pulsa el número para abrir la fuente; debajo de la respuesta tienes la lista de fuentes.
-- **Investigar a fondo** (el telescopio, junto al cuadro de mensaje): para preguntas grandes. Divide la pregunta, lanza varios subagentes investigadores en paralelo, contrasta fuentes y entrega un informe en un artefacto con citas y lista de fuentes. En este modo lee páginas sin pedir permiso cada vez.
+- **Investigar a fondo**: pídeselo con tus palabras («investiga a fondo…», «hazme un informe sobre…»). Divide la pregunta, lanza varios subagentes investigadores en paralelo, contrasta fuentes y entrega un informe en un artefacto con citas y lista de fuentes. En el modo Preguntar te pide permiso antes de abrir cada página (puedes tocar «Permitir siempre»).
 - **Ajustes → Búsqueda web**: el buscador. Sin configurar nada usa la búsqueda web de Ollama (si tienes clave de Ollama Cloud) o, como último recurso, Wikipedia. Para buscar en toda la web añade una clave gratuita de Tavily o Brave Search, o la URL de tu propio SearXNG.
 
 ## 3c. Intérprete de Python
@@ -51,7 +51,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 - **Cámara** (icono de cámara): haz una foto y adjúntala. En el modo voz, el botón de cámara hace que Yarbis vea lo que tienes delante (una foto por turno).
 
 ## 3b. Voz
-- **Dictar**: el botón del micrófono, junto al cuadro de mensaje, graba hasta que lo vuelves a pulsar y escribe lo que dijiste.
+- **Dictar**: en el ordenador, el botón del micrófono junto al cuadro de mensaje graba hasta que lo vuelves a pulsar y escribe lo que dijiste. En el móvil usa el dictado del teclado.
 - **Modo voz** (el botón de la onda, con el cuadro vacío): conversación manos libres. Yarbis te escucha, detecta cuándo terminas de hablar, responde en voz alta frase a frase mientras piensa y vuelve a escucharte. Si hablas mientras responde, se calla y te atiende (interrupción). Cuando una acción necesita permiso, te lo pregunta en voz alta y le respondes «sí» o «no». En modo voz responde más corto y sin formato.
 - **Ajustes → Voz**: quién te entiende (Whisper en tu equipo, privado y sin conexión, o un proveedor de la nube compatible con OpenAI) y quién habla (las voces del sistema, Piper en tu equipo o la nube), con voz, velocidad e idioma. La voz local descarga sus modelos la primera vez (de 75 MB a 1,6 GB según el modelo de Whisper que elijas); «Preparar voz» lo hace por adelantado.
 

@@ -11,7 +11,7 @@ from yarbis.core.messages import Message
 from yarbis.permissions import Mode
 from yarbis.providers.base import ModelRequest, PTextDelta, PToolCall
 from yarbis.providers.fake import FakeProvider
-from yarbis.search import SearchError, backends, format_results, search
+from yarbis.search import SearchError, backends, format_results, search, wants_research
 from yarbis.secrets import MemorySecretStore
 
 WIKI = "https://es.wikipedia.org/w/api.php"
@@ -99,12 +99,27 @@ async def test_tool_and_research_mode(make_runtime):
     runtime.settings.permissions.mode = Mode.ASK
     conv = await runtime.store.create_conversation()
 
-    # Modo investigacion: web_fetch no pregunta y el prompt trae las instrucciones.
+    # Investigacion: el prompt trae las instrucciones, pero leer paginas sigue pidiendo
+    # permiso en modo Preguntar (se aprueba aqui).
+    asked: list[str] = []
     run_id = await runtime.runs.start(conv.id, Message.user("investiga madrid"), research=True)
-    await runtime.runs.wait(run_id)
+    async for _, event in runtime.runs.subscribe(run_id):
+        if event.type == "permission.requested":
+            asked.append(event.tool)
+            runtime.runs.resolve_permission(run_id, event.request_id, allowed=True)
     assert "# Investigacion a fondo" in seen[0].system
+    assert "web_fetch" in asked  # no se salta el permiso
     messages = await runtime.store.load_messages(conv.id)
     outputs = [b for m in messages for b in m.content if getattr(b, "type", "") == "tool_result"]
     text = " ".join(str(getattr(b, "content", "")) for b in outputs)
     assert "[1] Madrid" in text and "URL: https://es.wikipedia.org/wiki/Madrid" in text
-    assert "HTTP 200" in text  # web_fetch se ejecuto sin pedir permiso
+    assert "HTTP 200" in text
+
+
+def test_wants_research():
+    assert wants_research("Investiga a fondo el mercado de baterías")
+    assert wants_research("investigar en profundidad la IA en México")
+    assert wants_research("hazme un informe sobre Teotihuacan")
+    assert wants_research("Deep research on solar panels")
+    assert not wants_research("busca el clima en Madrid")
+    assert not wants_research("investiga quién ganó ayer")

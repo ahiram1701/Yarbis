@@ -216,6 +216,20 @@ def format_results(results: list[SearchResult], numbers: dict[str, int], engine:
     return f"Resultados ({ENGINE_LABELS.get(engine, engine)}):\n\n{body}{note}"
 
 
+_RESEARCH_ASK = re.compile(
+    r"\binvestig\w*\s+(?:\w+\s+){0,3}?(?:a\s+fondo|en\s+profundidad|exhaustiv\w*|complet\w*)"
+    r"|\binvestigaci[oó]n\s+(?:a\s+fondo|en\s+profundidad|exhaustiva|completa|profunda)"
+    r"|\bdeep\s+research\b|\bresearch\s+(?:in\s+depth|thoroughly)\b"
+    r"|\b(?:haz(?:me)?|prepara(?:me)?|escr[ií]be(?:me)?)\s+(?:un|una)\s+(?:informe|investigaci[oó]n)\b",
+    re.IGNORECASE,
+)
+
+
+def wants_research(text: str) -> bool:
+    """El mensaje pide una investigacion a fondo (sin boton: basta con pedirlo)."""
+    return bool(_RESEARCH_ASK.search(text))
+
+
 RESEARCH_PROMPT = """
 # Investigacion a fondo
 El usuario ha pedido una investigacion a fondo. Trabaja asi:

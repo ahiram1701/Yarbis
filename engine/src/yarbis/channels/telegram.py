@@ -19,6 +19,7 @@ import httpx
 from yarbis.core.events import RunFailed, RunFinished
 from yarbis.core.messages import Message
 from yarbis.core.run_manager import ConversationBusyError, RunState
+from yarbis.search import wants_research
 from yarbis.storage import NotificationInfo
 
 if TYPE_CHECKING:
@@ -155,7 +156,10 @@ class TelegramChannel:
         hours = self.runtime.settings.proactive.approval_hours
         try:
             run_id = await self.runtime.runs.start(
-                conversation_id, Message.user(text), approval_timeout=hours * 3600
+                conversation_id,
+                Message.user(text),
+                approval_timeout=hours * 3600,
+                research=wants_research(text),
             )
         except ConversationBusyError:
             await self.send("Sigo con lo anterior; espera a que termine.")

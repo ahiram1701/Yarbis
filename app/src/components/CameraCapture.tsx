@@ -1,5 +1,6 @@
 import { Camera, SwitchCamera, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export function canUseCamera(): boolean {
   return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
@@ -58,13 +59,14 @@ export function CameraCapture({ onPhoto, onClose }: { onPhoto: (file: File) => v
     }
   };
 
-  return (
-    <div role="dialog" aria-label="Cámara" className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
+  // En el body: dentro del cuadro de mensaje (con su filtro de cristal) 'fixed' no cubre la pantalla.
+  return createPortal(
+    <div role="dialog" aria-label="Cámara" className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="flex w-full max-w-xl flex-col gap-3 rounded-xl border border-border bg-panel p-3 shadow-xl">
         {error ? (
           <p className="p-6 text-center text-sm text-danger">{error}</p>
         ) : (
-          <video ref={video} playsInline muted className="aspect-video w-full rounded-lg bg-black object-contain" />
+          <video ref={video} autoPlay playsInline muted className="aspect-video w-full rounded-lg bg-black object-contain" />
         )}
         <div className="flex items-center justify-between">
           <button type="button" className="btn-icon" aria-label="Cerrar la cámara" onClick={onClose}>
@@ -83,6 +85,7 @@ export function CameraCapture({ onPhoto, onClose }: { onPhoto: (file: File) => v
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

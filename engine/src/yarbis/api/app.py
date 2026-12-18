@@ -84,6 +84,7 @@ from yarbis.providers.factory import friendly_error
 from yarbis.remote import local_addresses, service_installed, uninstall_service
 from yarbis.remote_pairing import CODE_SECONDS, DevicePairing
 from yarbis.runtime import Runtime
+from yarbis.search import wants_research
 from yarbis.secrets import SecretStoreError
 from yarbis.storage import (
     ArtifactDataError,
@@ -331,9 +332,8 @@ def create_app(
         except AttachmentError as exc:
             raise HTTPException(422, str(exc)) from exc
         try:
-            run_id = await runtime.runs.start(
-                conversation_id, message, voice=body.voice, research=body.research
-            )
+            research = body.research or wants_research(body.text)
+            run_id = await runtime.runs.start(conversation_id, message, voice=body.voice, research=research)
         except ConversationBusyError as exc:
             raise HTTPException(409, str(exc)) from exc
         return RunRef(run_id=run_id)
