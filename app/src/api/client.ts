@@ -16,6 +16,8 @@ import {
   type FollowupInfo,
   type FollowupPatch,
   type Health,
+  type UpdateReport,
+  type UpdateStatus,
   type ArtifactDetail,
   type VoiceStatus,
   type NotificationInfo,
@@ -169,6 +171,12 @@ export class ApiClient {
   }
 
   health = () => this.request<Health>("GET", "/api/health");
+  /** Version actual y la nueva que encontro la app de escritorio. */
+  appUpdate = () => this.request<UpdateStatus>("GET", "/api/app/update");
+  /** El escritorio informa lo que encontro y en que paso va. */
+  reportAppUpdate = (report: UpdateReport) => this.request<UpdateStatus>("POST", "/api/app/update/status", report);
+  /** Pide a la app de escritorio que instale la version nueva. */
+  installAppUpdate = () => this.request<UpdateStatus>("POST", "/api/app/update/install");
   listConversations = (projectId?: string, includeArchived = false) => {
     const params = new URLSearchParams();
     if (projectId) params.set("project_id", projectId);

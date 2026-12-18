@@ -7,7 +7,7 @@ import { useCameraStream } from "../lib/camera";
 import { CLOUD_VOICES } from "../lib/model-choices";
 import { Mic, Speaker, cleanForSpeech, looksUnfinished, primeAudio, splitSentences, systemVoices, yesOrNo } from "../lib/voice";
 import { canUseCamera, grabFrame } from "./CameraCapture";
-import { VoiceOrb, type OrbState } from "./VoiceOrb";
+import { VoiceAvatar, type VoiceState } from "./VoiceAvatar";
 
 type Chat = ReturnType<typeof useChat>;
 type Phase = "preparing" | "listening" | "transcribing" | "thinking" | "speaking" | "paused" | "error";
@@ -393,7 +393,7 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   const permission = chat.state.permissions[0];
   const label = phase === "paused" ? "Pulsa el micro para seguir" : LABELS[phase];
   const busyTalking = phase === "speaking" || phase === "thinking";
-  const orbState: OrbState =
+  const orbState: VoiceState =
     phase === "error" || phase === "paused" || muted ? "off" : phase === "speaking" ? "speaking" : phase === "thinking" || phase === "transcribing" ? "thinking" : phase === "listening" ? "listening" : "idle";
   const orbSize = seeing && bigCam ? 96 : 184;
 
@@ -458,7 +458,7 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
         onClick={() => busyTalking && interrupt()}
         title={busyTalking ? "Toca para interrumpir" : undefined}
       >
-        <VoiceOrb state={orbState} micLevel={muted ? 0 : level} speakerLevel={() => speaker.current?.level() ?? 0} size={orbSize} />
+        <VoiceAvatar state={orbState} micLevel={muted ? 0 : level} speakerLevel={() => speaker.current?.level() ?? 0} size={orbSize} />
         <p className="text-lg font-medium" aria-live="polite" data-testid="voice-phase">
           {muted && phase === "listening" ? "Micrófono silenciado" : label}
         </p>

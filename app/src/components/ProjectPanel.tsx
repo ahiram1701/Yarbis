@@ -79,7 +79,7 @@ export function ProjectPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center border-b border-border px-5 py-3">
+      <header className="flex items-center border-b border-border py-3 pl-12 pr-5 md:px-5">
         <h1 className="font-medium">Proyecto: {project.name}</h1>
         <button type="button" aria-label="Cerrar proyecto" className="btn-icon ml-auto" onClick={onClose}>
           <X className="size-5" />

@@ -52,7 +52,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 
 ## 3b. Voz
 - **Dictar**: en el ordenador, el botón del micrófono junto al cuadro de mensaje graba hasta que lo vuelves a pulsar y escribe lo que dijiste. En el móvil usa el dictado del teclado.
-- **Modo voz** (el botón de la onda, con el cuadro vacío): conversación manos libres. Yarbis te escucha, detecta cuándo terminas de hablar, responde en voz alta frase a frase mientras piensa y vuelve a escucharte. Si hablas mientras responde, se calla y te atiende (interrupción). Cuando una acción necesita permiso, te lo pregunta en voz alta y le respondes «sí» o «no». En modo voz responde más corto y sin formato.
+- **Modo voz** (el botón de la onda, con el cuadro vacío): conversación manos libres. Yarbis te escucha, detecta cuándo terminas de hablar, responde en voz alta frase a frase mientras piensa y vuelve a escucharte. Si hablas mientras responde, se calla y te atiende (interrupción). En pantalla se ve tu avatar, que reacciona a tu voz y a la suya. Cuando una acción necesita permiso, te lo pregunta en voz alta y le respondes «sí» o «no». En modo voz responde más corto y sin formato.
 - **Ajustes → Voz**: quién te entiende (Whisper en tu equipo, privado y sin conexión, o un proveedor de la nube compatible con OpenAI) y quién habla (las voces del sistema, Piper en tu equipo o la nube), con voz, velocidad e idioma. La voz local descarga sus modelos la primera vez (de 75 MB a 1,6 GB según el modelo de Whisper que elijas); «Preparar voz» lo hace por adelantado.
 
 ## 4. Memoria
@@ -91,6 +91,8 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 4. **iPhone:** la app añadida a la pantalla de inicio no comparte datos con Safari, así que al abrirla pide un código. En Yarbis de escritorio pulsa "Código para el celular" y escribe los 6 dígitos (caduca en 5 minutos y sirve una vez). Queda emparejada aunque la cierres.
 
 **Avisos en el celular:** en la app del móvil abre la campana y pulsa "Activar avisos en este dispositivo". Te llegarán los resultados de las tareas programadas y las aprobaciones pendientes aunque la app esté cerrada (en iPhone, desde iOS 16.4 y solo con la app añadida a la pantalla de inicio). "Probar" envía un aviso de prueba. Los avisos viajan cifrados de extremo a extremo y respetan las horas de silencio. Renovar o revocar el acceso móvil los desactiva.
+
+**Actualizar desde el celular:** cuando la app de la computadora encuentra una versión nueva, te llega un aviso y aparece un banner con **Actualizar** (también en Ajustes → General → Actualizaciones). Al pulsarlo, la computadora la instala en cuanto termine lo que esté haciendo y se reinicia sola; la app del celular se reconecta sola y te avisa cuando ya se actualizó. Hace falta que Yarbis esté abierto en la computadora (aunque sea en la bandeja).
 
 Lo que hagas en el móvil (conversaciones nuevas, mensajes, aprobaciones) aparece al instante en el escritorio, y al revés.
 

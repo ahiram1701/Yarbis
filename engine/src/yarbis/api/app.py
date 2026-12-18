@@ -66,6 +66,7 @@ from yarbis.api.schemas import (
     Transcription,
 )
 from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware, new_token
+from yarbis.app_updates import UpdateReport, UpdateStatus, UpdateUnavailableError
 from yarbis.attachments import IMAGE_TYPES, MAX_UPLOAD_BYTES, AttachmentError
 from yarbis.channels.telegram import PAIRING_SECONDS, TOKEN_SECRET
 from yarbis.checkpoints import CheckpointError, FileChange
@@ -154,6 +155,28 @@ def create_app(
     @app.get("/api/health")
     async def health() -> Health:
         return Health(version=__version__, idle=runtime.runs.idle)
+
+    # ------------------------------------------- actualizaciones de la app
+
+    @app.get("/api/app/update")
+    async def app_update() -> UpdateStatus:
+        """Version actual y la nueva que encontro la app de escritorio (si hay)."""
+        return runtime.updates.status()
+
+    @app.post("/api/app/update/status")
+    async def app_update_report(body: UpdateReport) -> UpdateStatus:
+        """La app de escritorio informa lo que encontro y en que paso va."""
+        return await runtime.updates.report(body)
+
+    @app.post("/api/app/update/install")
+    async def app_update_install() -> UpdateStatus:
+        """Pide a la app de escritorio que instale (espera a que el motor quede libre)."""
+        try:
+            status = runtime.updates.request_install()
+        except UpdateUnavailableError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        await runtime.store.audit("app.update.requested", {"version": status.available})
+        return status
 
     @app.get("/api/events")
     async def engine_events() -> StreamingResponse:
