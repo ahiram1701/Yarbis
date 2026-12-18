@@ -33,11 +33,14 @@ export function ChatView({
   onActivity,
   headerMenu,
   initialSearch,
+  escapeCancels = true,
 }: {
   /** Menu «⋯» de la conversacion (lo pone App, que tiene proyectos y acciones). */
   headerMenu?: (conversation: ConversationInfo, actions: { rename: () => void; copyMarkdown: () => void }) => ReactNode;
   /** Abrir con la busqueda dentro de la conversacion ya escrita (desde la barra lateral). */
   initialSearch?: string;
+  /** Esc en el cuadro de mensaje cancela la respuesta (en la ventana rapida Esc la oculta). */
+  escapeCancels?: boolean;
   api: ApiClient;
   conversationId: string;
   defaultMode: Mode;
@@ -223,7 +226,9 @@ export function ChatView({
 
   const submit = async () => {
     const text = draft.trim();
-    if (!text || chat.busy || uploading) return;
+    // `sending` cubre la captura de pantalla previa: sin el, un segundo envio se perderia.
+    if (!text || chat.busy || uploading || sending.current) return;
+    sending.current = true;
     setDraft("");
     let attachments = pending;
     setPending([]);
@@ -241,8 +246,13 @@ export function ChatView({
         chat.setError(`No pude capturar la pantalla: ${String(e)}`);
       }
     }
-    void chat.send(text, attachments, deep ? { research: true } : {});
+    try {
+      await chat.send(text, attachments, deep ? { research: true } : {});
+    } finally {
+      sending.current = false;
+    }
   };
+  const sending = useRef(false);
 
   const [sharingScreen, setSharingScreen] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -545,7 +555,7 @@ export function ChatView({
               }
             }}
             onKeyDown={(e) => {
-              if (e.key === "Escape" && chat.running) {
+              if (e.key === "Escape" && chat.running && escapeCancels) {
                 e.preventDefault();
                 void chat.cancel();
               } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {

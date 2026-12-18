@@ -55,7 +55,7 @@ export function QuickWindow({ api }: { api: ApiClient }) {
       <div className="min-h-0 flex-1">
         {error && <p className="p-4 text-sm text-danger">{error}</p>}
         {conversationId && (
-          <ChatView key={conversationId} api={api} conversationId={conversationId} defaultMode={mode} defaultModel={model} onActivity={() => {}} />
+          <ChatView key={conversationId} api={api} conversationId={conversationId} defaultMode={mode} defaultModel={model} onActivity={() => {}} escapeCancels={false} />
         )}
       </div>
     </div>
