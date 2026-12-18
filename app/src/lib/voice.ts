@@ -205,6 +205,11 @@ export class Mic {
   }
 
   private async open(): Promise<void> {
+    await this.closeGraph(); // si se reabre tras cerrarlo el sistema, fuera lo anterior
+    this.chunks = [];
+    this.preroll = [];
+    this.recording = false;
+    this.detector.reset();
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
@@ -273,21 +278,30 @@ export class Mic {
   /** Deja de escuchar y, en modo manual, entrega lo grabado (true si habia algo). */
   async stop(): Promise<boolean> {
     const emitted = this.mode === "manual" && this.ctx ? this.emit(this.ctx.sampleRate) : false;
-    this.node?.disconnect();
-    this.stream?.getTracks().forEach((t) => {
-      t.onended = null;
-      t.stop();
-    });
-    await this.ctx?.close().catch(() => undefined);
-    this.node = null;
-    this.stream = null;
-    this.ctx = null;
+    await this.closeGraph();
     this.chunks = [];
     this.preroll = [];
     this.recording = false;
     this.detector.reset();
     this.release();
     return emitted;
+  }
+
+  /** Desconecta el procesador, para las pistas y cierra el contexto de audio. */
+  private async closeGraph(): Promise<void> {
+    if (this.node) {
+      this.node.onaudioprocess = null;
+      this.node.disconnect();
+    }
+    this.stream?.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
+    const ctx = this.ctx;
+    this.node = null;
+    this.stream = null;
+    this.ctx = null;
+    await ctx?.close().catch(() => undefined);
   }
 
   private release() {
@@ -324,6 +338,8 @@ function audioElement(): HTMLAudioElement {
 export function primeAudio(): void {
   if (typeof window === "undefined") return;
   const audio = audioElement();
+  // Ya desbloqueado y sonando una respuesta: no tocarlo (cortaria la frase).
+  if (!audio.paused && !audio.ended) return;
   audio.src = SILENCE;
   void audio.play().catch(() => undefined);
   if (typeof speechSynthesis !== "undefined") {
