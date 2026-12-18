@@ -34,7 +34,7 @@ function fakeApi(status: UpdateStatus) {
   return { api: api as unknown as ApiClient, raw: api, emit: (type: string) => listener({ type }) };
 }
 
-const BASE: UpdateStatus = { current: "2.16.0", available: "2.17.0", notes: null, state: "idle", error: null, desktop_connected: true };
+const BASE: UpdateStatus = { current: "2.16.0", available: "2.17.0", notes: null, state: "idle", error: null, desktop_connected: true, install_requested: false };
 
 describe("actualizar desde la PWA", () => {
   afterEach(cleanup);

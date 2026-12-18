@@ -51,6 +51,13 @@ async def test_report_notifies_once_and_install_reaches_desktop(make_runtime):
 
         assert (await http.post("/api/app/update/install", headers=HEADERS)).status_code == 200
         assert "app.update.install" in published
+        # Si el escritorio no estaba escuchando, lo ve en la respuesta a su siguiente informe.
+        status = (await http.post("/api/app/update/status", json=report, headers=HEADERS)).json()
+        assert status["install_requested"]
+        # En cuanto empieza a instalar, el pedido se da por recibido.
+        installing = {**report, "state": "installing"}
+        status = (await http.post("/api/app/update/status", json=installing, headers=HEADERS)).json()
+        assert not status["install_requested"]
 
         # Una «nueva» igual a la instalada ya no se ofrece ni se puede instalar.
         await http.post("/api/app/update/status", json={"available": __version__}, headers=HEADERS)

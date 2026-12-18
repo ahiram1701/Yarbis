@@ -3326,6 +3326,11 @@ export interface components {
             current: string;
             /** Desktop Connected */
             desktop_connected: boolean;
+            /**
+             * Install Requested
+             * @default false
+             */
+            install_requested: boolean;
         };
         /** Usage */
         Usage: {

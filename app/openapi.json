@@ -7619,6 +7619,11 @@
           "desktop_connected": {
             "type": "boolean",
             "title": "Desktop Connected"
+          },
+          "install_requested": {
+            "type": "boolean",
+            "title": "Install Requested",
+            "default": false
           }
         },
         "type": "object",

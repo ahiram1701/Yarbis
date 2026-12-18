@@ -46,6 +46,9 @@ class UpdateReport(BaseModel):
 class UpdateStatus(UpdateReport):
     current: str
     desktop_connected: bool
+    # Pedido desde el movil y aun no empezado: el escritorio lo ve en la respuesta a su
+    # siguiente informe (por si estaba desconectado cuando se publico el evento).
+    install_requested: bool = False
 
 
 class UpdateUnavailableError(Exception):
@@ -59,6 +62,7 @@ class AppUpdates:
         self.version = version
         self.last_report: UpdateReport = UpdateReport()
         self._seen: float | None = None
+        self._requested: str | None = None  # version pedida desde el movil
 
     # ------------------------------------------------------------- persistencia
 
@@ -96,12 +100,21 @@ class AppUpdates:
         # Una version "disponible" igual a la actual ya esta instalada.
         if report.available == self.version:
             report = report.model_copy(update={"available": None, "notes": None})
-        return UpdateStatus(current=self.version, desktop_connected=connected, **report.model_dump())
+        requested = self._requested is not None and self._requested == report.available
+        return UpdateStatus(
+            current=self.version,
+            desktop_connected=connected,
+            install_requested=requested,
+            **report.model_dump(),
+        )
 
     async def report(self, report: UpdateReport) -> UpdateStatus:
         self._seen = clock.monotonic()
         changed = report != self.last_report
         self.last_report = report
+        # Ya empezo (o fallo), o cambio la version: el pedido se da por recibido.
+        if report.state != "idle" or report.available != self._requested:
+            self._requested = None
         version = report.available
         if version and version != self.version and self._load().get("notified") != version:
             self._save(notified=version)
@@ -122,5 +135,6 @@ class AppUpdates:
             )
         if not status.available:
             raise UpdateUnavailableError("Ya tienes la versión más reciente.")
+        self._requested = status.available
         self.runtime.events.publish("app.update.install")
-        return status
+        return self.status()

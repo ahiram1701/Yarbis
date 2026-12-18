@@ -77,9 +77,17 @@ function DesktopUpdates({ api }: { api: ApiClient }) {
   const stateRef = useRef({ state, error });
   stateRef.current = { state, error };
 
+  const installRef = useRef<() => void>(() => {});
+  // La respuesta trae si el movil pidio instalar: asi no se pierde el pedido aunque el
+  // evento llegara con el canal de eventos caido (se informa al reconectar y cada 30 min).
   const report = useCallback(
     (found: UpdateInfo | null = updateRef.current, now = stateRef.current) =>
-      void api.reportAppUpdate({ available: found?.version ?? null, notes: found?.notes ?? null, state: now.state, error: now.error }).catch(() => {}),
+      void api
+        .reportAppUpdate({ available: found?.version ?? null, notes: found?.notes ?? null, state: now.state, error: now.error })
+        .then((status) => {
+          if (status.install_requested && found) installRef.current();
+        })
+        .catch(() => {}),
     [api],
   );
 
@@ -105,6 +113,7 @@ function DesktopUpdates({ api }: { api: ApiClient }) {
       busy.current = false;
     }
   }, [api]);
+  installRef.current = () => void install();
 
   const check = useCallback(
     async ({ installIfHidden = true } = {}) => {
@@ -198,7 +207,8 @@ export function useRemoteUpdate(api: ApiClient) {
     }
   }, [api]);
 
-  return { status, requested, requestError, install, refresh };
+  // Tambien cuenta un pedido hecho desde otro dispositivo (o antes de recargar).
+  return { status, requested: requested || Boolean(status?.install_requested), requestError, install, refresh };
 }
 
 /**
