@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.16.0](https://github.com/ahiram1701/Yarbis/compare/v2.15.3...v2.16.0) (2026-12-18)
+
+
+### Novedades
+
+* **voz:** interrumpir de verdad, entender mejor, orbe, subtítulos, voz y velocidad, y cámara en el modo voz ([#107](https://github.com/ahiram1701/Yarbis/issues/107)) ([9bef355](https://github.com/ahiram1701/Yarbis/commit/9bef35563e338807e6778c688bd37ae6e820bef7))
+
 ## [2.15.3](https://github.com/ahiram1701/Yarbis/compare/v2.15.2...v2.15.3) (2026-12-18)
 
 
