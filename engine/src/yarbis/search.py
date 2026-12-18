@@ -220,7 +220,7 @@ _RESEARCH_ASK = re.compile(
     r"\binvestig\w*\s+(?:\w+\s+){0,3}?(?:a\s+fondo|en\s+profundidad|exhaustiv\w*|complet\w*)"
     r"|\binvestigaci[oó]n\s+(?:a\s+fondo|en\s+profundidad|exhaustiva|completa|profunda)"
     r"|\bdeep\s+research\b|\bresearch\s+(?:in\s+depth|thoroughly)\b"
-    r"|\b(?:haz(?:me)?|prepara(?:me)?|escr[ií]be(?:me)?)\s+(?:un|una)\s+(?:informe|investigaci[oó]n)\b",
+    r"|\b(?:haz(?:me)?|prepara(?:me)?|escr[ií]be(?:me)?)\s+una\s+investigaci[oó]n\b",
     re.IGNORECASE,
 )
 

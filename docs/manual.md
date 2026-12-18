@@ -33,7 +33,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 
 ## 3a. Búsqueda web e investigación
 - Yarbis busca en la web cuando la respuesta depende de datos actuales y cita cada dato con un número: pulsa el número para abrir la fuente; debajo de la respuesta tienes la lista de fuentes.
-- **Investigar a fondo**: pídeselo con tus palabras («investiga a fondo…», «hazme un informe sobre…»). Divide la pregunta, lanza varios subagentes investigadores en paralelo, contrasta fuentes y entrega un informe en un artefacto con citas y lista de fuentes. En el modo Preguntar te pide permiso antes de abrir cada página (puedes tocar «Permitir siempre»).
+- **Investigar a fondo**: pídeselo con tus palabras («investiga a fondo…», «hazme una investigación sobre…»). Divide la pregunta, lanza varios subagentes investigadores en paralelo, contrasta fuentes y entrega un informe en un artefacto con citas y lista de fuentes. En el modo Preguntar te pide permiso antes de abrir cada página (puedes tocar «Permitir siempre»).
 - **Ajustes → Búsqueda web**: el buscador. Sin configurar nada usa la búsqueda web de Ollama (si tienes clave de Ollama Cloud) o, como último recurso, Wikipedia. Para buscar en toda la web añade una clave gratuita de Tavily o Brave Search, o la URL de tu propio SearXNG.
 
 ## 3c. Intérprete de Python

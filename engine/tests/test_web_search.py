@@ -119,7 +119,8 @@ async def test_tool_and_research_mode(make_runtime):
 def test_wants_research():
     assert wants_research("Investiga a fondo el mercado de baterías")
     assert wants_research("investigar en profundidad la IA en México")
-    assert wants_research("hazme un informe sobre Teotihuacan")
+    assert wants_research("hazme una investigación sobre Teotihuacan")
+    assert not wants_research("hazme un informe de este archivo")
     assert wants_research("Deep research on solar panels")
     assert not wants_research("busca el clima en Madrid")
     assert not wants_research("investiga quién ganó ayer")
