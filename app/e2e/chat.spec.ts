@@ -188,6 +188,7 @@ test("adjuntar un documento y trabajar dentro de un proyecto", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   await page.getByLabel("Elegir ficheros").setInputFiles({ name: "informe.md", mimeType: "text/markdown", buffer: Buffer.from("# Ventas\nSubieron un 20%.") });
   await expect(page.getByLabel("Adjuntos pendientes")).toContainText("informe.md");
+  await expect(page.getByRole("button", { name: "Quitar informe.md" })).toBeVisible(); // subida terminada
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await box.fill("resume esto");
   await box.press("Enter");
@@ -251,6 +252,7 @@ test("crear artefactos html, react y markdown y verlos en el panel", async ({ pa
 test("apps con datos guardados, exportar a Word y galeria de artefactos", async ({ page }) => {
   await page.goto(open);
   await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Mensaje" });
   const panel = page.getByRole("complementary", { name: "Artefacto" });
 
