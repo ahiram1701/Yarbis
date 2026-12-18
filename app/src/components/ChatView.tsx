@@ -495,7 +495,8 @@ export function ChatView({
             ))}
           </div>
         )}
-        <div className="holo-corners chat-column flex items-end gap-2 rounded-2xl border border-border bg-panel p-2">
+        {/* Movil: el texto ocupa su propia fila arriba y los botones van debajo (si no, con tantos botones el cuadro queda de una letra). */}
+        <div className="holo-corners chat-column flex flex-wrap items-end gap-2 rounded-2xl border border-border bg-panel p-2 md:flex-nowrap">
           <input
             ref={fileInput}
             type="file"
@@ -541,7 +542,7 @@ export function ChatView({
             // Movil: al abrir el teclado, seguir viendo el ultimo mensaje si ya estabas abajo.
             onFocus={() => stick.current && setTimeout(() => bottom.current?.scrollIntoView({ block: "end" }), 300)}
             aria-label="Mensaje"
-            className="max-h-[40dvh] min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 outline-none"
+            className="max-h-[40dvh] min-h-[2.5rem] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 outline-none max-md:order-first max-md:basis-full"
             enterKeyHint={touch ? "enter" : "send"}
             placeholder={research ? "¿Qué quieres que investigue a fondo?" : `Escribe a ${appearance.assistant_name}…`}
             rows={1}
@@ -597,7 +598,7 @@ export function ChatView({
               <AudioLines className="size-4" />
             </button>
           )}
-          <div className="relative shrink-0 rounded-full">
+          <div className="relative shrink-0 rounded-full max-md:ml-auto">
           {energy > 0 && <span key={energy} className="energy-ring" aria-hidden />}
           {chat.running ? (
             <button type="button" aria-label="Detener" title="Detener (Esc)" className="btn-icon pointer-coarse:size-10 border border-border" onClick={() => void chat.cancel()}>

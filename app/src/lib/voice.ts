@@ -1,3 +1,4 @@
+import { beginAudioCapture, endAudioCapture } from "./sounds";
 /**
  * Voz en la app: captar el micro (con deteccion de cuando hablas), convertirlo a WAV
  * para el motor, y leer en voz alta la respuesta frase a frase mientras llega.
@@ -182,11 +183,26 @@ export class Mic {
   private preroll: Float32Array[] = [];
   private recording = false;
   paused = false;
+  private capturing = false;
 
   constructor(private readonly events: MicEvents = {}, private readonly mode: "vad" | "manual" = "vad") {}
 
   async start(): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no deja usar el micrófono (hace falta HTTPS).");
+    if (!this.capturing) {
+      this.capturing = true;
+      beginAudioCapture();
+    }
+    try {
+      await this.open();
+    } catch (e) {
+      // Falle donde falle (permiso, AudioContext...): micro apagado y sesion de audio devuelta.
+      await this.stop();
+      throw e;
+    }
+  }
+
+  private async open(): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
@@ -258,6 +274,13 @@ export class Mic {
     this.preroll = [];
     this.recording = false;
     this.detector.reset();
+    this.release();
+  }
+
+  private release() {
+    if (!this.capturing) return;
+    this.capturing = false;
+    endAudioCapture();
   }
 }
 

@@ -21,15 +21,37 @@ interface AudioSessionNavigator {
   audioSession?: { type: string };
 }
 
-function setSessionType(mode: Feedback) {
+// Microfonos abiertos (dictado, modo voz). Con "ambient" o "playback" Safari de iPhone
+// rechaza la captura ("AudioSession category is not compatible with audio capture"):
+// mientras haya alguno, la sesion vuelve a "auto" (WebKit elige grabar y reproducir por el
+// altavoz) y los sonidos no la cambian.
+let captures = 0;
+
+function applySession(type: string) {
   const session = (navigator as unknown as AudioSessionNavigator).audioSession;
-  if (!session) return;
+  if (!session || session.type === type) return;
   try {
-    // "playback" ignora el interruptor de silencio; "ambient" lo respeta (y no corta la musica).
-    session.type = mode === "sound_always" ? "playback" : "ambient";
+    session.type = type;
   } catch {
     // Navegadores sin soporte completo: se queda como este.
   }
+}
+
+function setSessionType(mode: Feedback) {
+  if (captures > 0) return;
+  // "playback" ignora el interruptor de silencio; "ambient" lo respeta (y no corta la musica).
+  applySession(mode === "sound_always" ? "playback" : "ambient");
+}
+
+/** Antes de pedir el microfono. Cada llamada necesita su `endAudioCapture`. */
+export function beginAudioCapture(): void {
+  captures++;
+  applySession("auto");
+}
+
+export function endAudioCapture(): void {
+  captures = Math.max(0, captures - 1);
+  if (captures === 0) setSessionType(currentAppearance().ui_feedback);
 }
 
 function context(mode: Feedback): AudioContext | null {
