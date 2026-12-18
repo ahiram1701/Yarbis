@@ -2879,6 +2879,12 @@ export interface components {
              * @default false
              */
             voice: boolean;
+            /**
+             * Research
+             * @description Investigacion a fondo (Deep Research)
+             * @default false
+             */
+            research: boolean;
         };
         /** ServiceStatus */
         ServiceStatus: {
@@ -2924,6 +2930,7 @@ export interface components {
             remote?: components["schemas"]["RemoteSettings"];
             appearance?: components["schemas"]["AppearanceSettings"];
             voice?: components["schemas"]["VoiceSettings"];
+            web?: components["schemas"]["WebSettings"];
         };
         /** SettingsView */
         SettingsView: {
@@ -3280,6 +3287,40 @@ export interface components {
             download: components["schemas"]["VoiceDownload"];
             /** Piper Voices */
             piper_voices: string[];
+        };
+        /**
+         * WebSettings
+         * @description Busqueda web: motor y claves (las claves viven en el almacen seguro).
+         */
+        WebSettings: {
+            /**
+             * Search Backend
+             * @description auto = el primero que tenga clave; Wikipedia como ultimo recurso
+             * @default auto
+             * @enum {string}
+             */
+            search_backend: "auto" | "tavily" | "brave" | "ollama" | "searxng" | "wikipedia";
+            /**
+             * Searxng Url
+             * @description URL de tu SearXNG (con formato JSON activado)
+             * @default
+             */
+            searxng_url: string;
+            /**
+             * Tavily Secret
+             * @default tavily-api-key
+             */
+            tavily_secret: string;
+            /**
+             * Brave Secret
+             * @default brave-api-key
+             */
+            brave_secret: string;
+            /**
+             * Wikipedia Language
+             * @default es
+             */
+            wikipedia_language: string;
         };
     };
     responses: never;

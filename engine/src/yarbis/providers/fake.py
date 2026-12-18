@@ -113,6 +113,7 @@ def demo_script(request: ModelRequest) -> Turn:
     """Guion de `yarbis serve --fake-provider` (e2e y demos sin modelo real).
 
     - "escribe <texto>": pide `write_file` de nota.txt (dispara un permiso en modo ask).
+    - "busca <consulta>": usa `web_search` y responde citando [n].
     - "delega <tarea>": lanza un subagente explorer que responde con la tarea.
     - "artefacto html|react|markdown": crea un artefacto de ejemplo.
     - "forja": propone la herramienta `shout`; "grita <texto>": la usa (si esta aprobada).
@@ -124,6 +125,12 @@ def demo_script(request: ModelRequest) -> Turn:
     last = request.messages[-1]
     if "subagente" in request.system:  # dentro de un subagente
         return [PTextDelta(text=f"Subagente informa: {request.messages[0].text}")]
+    if last.tool_results and last.tool_results[0].tool_use_id == "demo-search":
+        found = re.findall(r"^\[(\d+)\] (.+)$", str(last.tool_results[0].content), re.M)
+        if not found:
+            return [PTextDelta(text=f"No pude: {last.tool_results[0].content}")]
+        cites = " ".join(f"{title} [{n}]." for n, title in found[:2])
+        return [PTextDelta(text=f"Esto encontré: {cites}")]
     if last.tool_results and last.tool_results[0].tool_use_id.startswith(DEMO_IDS):
         return [PTextDelta(text=f"Resultado: {last.tool_results[0].content}")]
     if last.tool_results:
@@ -138,6 +145,8 @@ def demo_script(request: ModelRequest) -> Turn:
     if text.lower() == "proyecto?":
         match = re.search(r"# Proyecto: (.+)", request.system)
         return [PTextDelta(text=f"Proyecto activo: {match.group(1) if match else 'ninguno'}")]
+    if text.lower().startswith("busca "):
+        return [PToolCall(id="demo-search", name="web_search", input={"query": text[6:], "count": 3})]
     if text.lower().startswith("delega "):
         args = {"task": text[7:], "agent_type": "explorer"}
         return [PToolCall(id="demo-agent", name="spawn_agent", input=args)]

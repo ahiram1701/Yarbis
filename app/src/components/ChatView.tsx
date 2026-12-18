@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, AudioLines, Mic as MicIcon, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, AudioLines, Mic as MicIcon, Telescope, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, chatMode, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
@@ -61,6 +61,7 @@ export function ChatView({
   const [artifact, setArtifact] = useState<{ id: string; refresh: number } | null>(null);
   const latest = chat.state.artifact;
   const [voiceMode, setVoiceMode] = useState(false);
+  const [research, setResearch] = useState(false);
   const [dictation, setDictation] = useState<"off" | "recording" | "transcribing">("off");
   const dictationMic = useRef<Mic | null>(null);
 
@@ -142,6 +143,20 @@ export function ChatView({
     );
   };
   const lastUser = chat.state.items.findLastIndex((i) => i.kind === "user");
+  // Por cada item: los resultados de web_search de su turno (desde el ultimo mensaje tuyo).
+  const turnSearches = useMemo(() => {
+    const out: (string | undefined)[][] = [];
+    let current: (string | undefined)[] = [];
+    chat.state.items.forEach((item, i) => {
+      if (item.kind === "user") {
+        current = [];
+      } else if (item.kind === "assistant") {
+        current.push(...item.tools.filter((t) => t.name === "web_search").map((t) => t.output));
+      }
+      out[i] = current;
+    });
+    return out;
+  }, [chat.state.items]);
   const lastItem = chat.state.items.at(-1);
   // Escribiendo la respuesta: el avatar vivo «habla».
   const speaking = lastItem?.kind === "assistant" && lastItem.streaming && lastItem.text.length > 0;
@@ -213,7 +228,8 @@ export function ChatView({
     stick.current = true;
     feedback("send");
     setEnergy((n) => n + 1);
-    void chat.send(text, attachments);
+    void chat.send(text, attachments, research ? { research: true } : {});
+    setResearch(false);
   };
 
   const suggest = (text: string) => {
@@ -352,6 +368,7 @@ export function ChatView({
           )}
           {chat.state.items.map((item, i, items) => {
             const at = item.kind !== "notice" ? item.at : undefined;
+            const searchOutputs = item.kind === "assistant" ? turnSearches[i] : undefined;
             const prev = items.slice(0, i).findLast((p) => p.kind !== "notice" && p.at);
             const prevAt = prev && prev.kind !== "notice" ? prev.at : undefined;
             const newDay = Boolean(at && (!prevAt || dayKey(prevAt) !== dayKey(at)));
@@ -367,6 +384,7 @@ export function ChatView({
             <div data-item={item.key} data-kind={item.kind} className={`rounded-xl transition-shadow ${flash === item.key ? "search-flash" : ""}`}>
             <MessageView
               item={item}
+              searchOutputs={searchOutputs}
               onEdit={
                 i === lastUser && !chat.busy && chat.state.permissions.length === 0
                   ? (text) => {
@@ -472,7 +490,7 @@ export function ChatView({
             aria-label="Mensaje"
             className="max-h-[40dvh] min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 outline-none"
             enterKeyHint={touch ? "enter" : "send"}
-            placeholder={`Escribe a ${appearance.assistant_name}…`}
+            placeholder={research ? "¿Qué quieres que investigue a fondo?" : `Escribe a ${appearance.assistant_name}…`}
             rows={1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -494,6 +512,16 @@ export function ChatView({
               }
             }}
           />
+          <button
+            type="button"
+            aria-label="Investigar a fondo"
+            title="Investigar a fondo: busca en muchas fuentes y entrega un informe con citas"
+            aria-pressed={research}
+            className={`btn-icon shrink-0 pointer-coarse:size-10 ${research ? "bg-accent/15 text-accent" : ""}`}
+            onClick={() => setResearch((r) => !r)}
+          >
+            <Telescope className="size-4" />
+          </button>
           <button
             type="button"
             aria-label={dictation === "recording" ? "Terminar dictado" : "Dictar"}

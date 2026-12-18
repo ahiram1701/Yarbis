@@ -10,7 +10,7 @@ import httpx
 from pydantic import Field
 
 from yarbis.permissions import Risk
-from yarbis.tools.base import ToolError, tool
+from yarbis.tools.base import ToolContext, ToolError, tool
 
 MAX_BYTES = 3_000_000
 _BLOCK_TAGS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article"}
@@ -63,3 +63,29 @@ async def web_fetch(url: Annotated[str, Field(description="URL http(s) a descarg
     if "html" in kind:
         body = html_to_text(body)
     return f"[HTTP {response.status_code}] {response.url}\n\n{body}"
+
+
+@tool(risk=Risk.READ, category="web", timeout=60)
+async def web_search(
+    query: Annotated[str, Field(min_length=1, description="Lo que buscar, como en un buscador")],
+    count: Annotated[int, Field(ge=1, le=20, description="Cuantos resultados")] = 8,
+    *,
+    ctx: ToolContext,
+) -> str:
+    """Busca en la web. Devuelve resultados numerados [n] con titulo, URL y extracto.
+
+    Cita en tu respuesta con [n] lo que saques de cada fuente. Para leer una pagina
+    entera usa web_fetch con su URL.
+    """
+    from yarbis.search import SearchError, format_results, search
+
+    web = ctx.extras.get("web")
+    if web is None:
+        raise ToolError("La busqueda web no esta disponible aqui.")
+    settings, secrets = web()
+    numbers: dict[str, int] = ctx.extras.setdefault("web_sources", {})
+    try:
+        engine, results = await search(query, count, settings, secrets)
+    except SearchError as exc:
+        raise ToolError(f"No pude buscar: {exc}") from exc
+    return format_results(results, numbers, engine)

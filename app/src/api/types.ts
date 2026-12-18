@@ -21,7 +21,7 @@ export type ToolUseBlock = S["ToolUseBlock"];
 export type ToolResultBlock = S["ToolResultBlock"];
 export type ProviderSettings = Out<S["ProviderSettings"]>;
 export type PermissionSettings = Out<S["PermissionSettings"]>;
-export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "proactive" | "telegram" | "memory" | "remote" | "appearance" | "voice"> & {
+export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "proactive" | "telegram" | "memory" | "remote" | "appearance" | "voice" | "web"> & {
   providers: ProviderSettings[];
   permissions: PermissionSettings;
   proactive: Omit<Out<S["ProactiveSettings"]>, "tasks"> & { tasks: Out<S["ScheduledTask"]>[] };
@@ -30,6 +30,7 @@ export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "p
   remote: Out<S["RemoteSettings"]>;
   appearance: Out<S["AppearanceSettings"]>;
   voice: Out<S["VoiceSettings"]>;
+  web: Out<S["WebSettings"]>;
 };
 export type SettingsView = { settings: Settings; secrets: S["SecretStatus"][] };
 export type ToolInfo = S["ToolInfo"];
@@ -126,3 +127,4 @@ export type AppIconStatus = S["AppIconStatus"];
 
 export type VoiceSettings = Out<S["VoiceSettings"]>;
 export type VoiceStatus = Out<S["VoiceStatus"]>;
+export type WebSettings = Out<S["WebSettings"]>;

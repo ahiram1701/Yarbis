@@ -186,11 +186,12 @@ export class ApiClient {
     this.request<{ run_id: string }>("POST", `/api/conversations/${id}/edit`, { text });
   search = (q: string) => this.request<SearchHit[]>("GET", `/api/search?q=${encodeURIComponent(q)}`);
   deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
-  sendMessage = (id: string, text: string, attachmentIds: string[] = [], voice = false) =>
+  sendMessage = (id: string, text: string, attachmentIds: string[] = [], opts: { voice?: boolean; research?: boolean } = {}) =>
     this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, {
       text,
       attachment_ids: attachmentIds,
-      ...(voice ? { voice: true } : {}),
+      ...(opts.voice ? { voice: true } : {}),
+      ...(opts.research ? { research: true } : {}),
     });
   voiceStatus = () => this.request<VoiceStatus>("GET", "/api/voice/status");
   voicePrepare = () => this.request<VoiceStatus>("POST", "/api/voice/prepare");

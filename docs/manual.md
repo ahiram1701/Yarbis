@@ -31,6 +31,11 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
   - **Compartir**: crea un enlace de solo lectura y revócalo cuando quieras. Se abre desde otros dispositivos si tienes activado el acceso desde el móvil (Ajustes → Móvil).
   - **Apps vivas**: las apps React pueden usar `recharts`, `d3` y `lucide-react`, guardar datos entre visitas (`yarbis.storage`, hasta 5 MB) y preguntar a la IA (`yarbis.ask`). La primera vez que una app quiere usar la IA te pide permiso.
 
+## 3a. Búsqueda web e investigación
+- Yarbis busca en la web cuando la respuesta depende de datos actuales y cita cada dato con un número: pulsa el número para abrir la fuente; debajo de la respuesta tienes la lista de fuentes.
+- **Investigar a fondo** (el telescopio, junto al cuadro de mensaje): para preguntas grandes. Divide la pregunta, lanza varios subagentes investigadores en paralelo, contrasta fuentes y entrega un informe en un artefacto con citas y lista de fuentes. En este modo lee páginas sin pedir permiso cada vez.
+- **Ajustes → Búsqueda web**: el buscador. Sin configurar nada usa la búsqueda web de Ollama (si tienes clave de Ollama Cloud) o, como último recurso, Wikipedia. Para buscar en toda la web añade una clave gratuita de Tavily o Brave Search, o la URL de tu propio SearXNG.
+
 ## 3b. Voz
 - **Dictar**: el botón del micrófono, junto al cuadro de mensaje, graba hasta que lo vuelves a pulsar y escribe lo que dijiste.
 - **Modo voz** (el botón de la onda, con el cuadro vacío): conversación manos libres. Yarbis te escucha, detecta cuándo terminas de hablar, responde en voz alta frase a frase mientras piensa y vuelve a escucharte. Si hablas mientras responde, se calla y te atiende (interrupción). Cuando una acción necesita permiso, te lo pregunta en voz alta y le respondes «sí» o «no». En modo voz responde más corto y sin formato.

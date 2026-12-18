@@ -54,6 +54,7 @@ from yarbis.remote import (
     tailscale_serve_ensure,
     tailscale_serve_remove,
 )
+from yarbis.search import RESEARCH_PROMPT
 from yarbis.secrets import KeyringSecretStore, SecretStore, SecretStoreError
 from yarbis.skills import Skill, load_skills, prompt_section
 from yarbis.storage import AttachmentInfo, ProjectInfo, Store, create_engine_for, migrate
@@ -576,7 +577,12 @@ class Runtime:
         return followup_prompt(can_create=proactive.followups_by_yarbis)
 
     async def _runner_factory(
-        self, conversation_id: str, approver: Approver, forced_mode: str | None = None, voice: bool = False
+        self,
+        conversation_id: str,
+        approver: Approver,
+        forced_mode: str | None = None,
+        voice: bool = False,
+        research: bool = False,
     ) -> tuple[AgentRunner, ToolContext]:
         info = await self.store.get_conversation(conversation_id)
         conv, project = await self.conversation_context(info.settings if info else {})
@@ -590,7 +596,12 @@ class Runtime:
             # Ejecucion desatendida (seguimiento): nunca mas permisiva que el modo forzado.
             mode = Mode(forced_mode)
         workspace = WorkspaceGuard(self.workspace_path(conv))
-        policy = PermissionPolicy(mode=mode, rules=self.settings.permissions.rules())
+        rules = self.settings.permissions.rules()
+        if research:
+            # Investigar es leer muchas paginas: en este modo web_fetch no pregunta cada vez
+            # (sigue sin descargar ficheros ni salir de http/https; las reglas deny mandan).
+            rules = [*rules, Rule(action="allow", tool="web_fetch")]
+        policy = PermissionPolicy(mode=mode, rules=rules)
 
         async def audit(entry: dict[str, object]) -> None:
             await self.store.audit(
@@ -610,9 +621,11 @@ class Runtime:
             extra=prompt_section(skills)
             + (await self.project_prompt(project) if project else "")
             + self._followup_prompt()
-            + (VOICE_PROMPT if voice else ""),
+            + (VOICE_PROMPT if voice else "")
+            + (RESEARCH_PROMPT if research else ""),
         )
-        config = AgentConfig(model=model, system_prompt=base_prompt, max_turns=self.settings.max_turns)
+        max_turns = max(self.settings.max_turns, 40) if research else self.settings.max_turns
+        config = AgentConfig(model=model, system_prompt=base_prompt, max_turns=max_turns)
 
         def build_subagent(agent: AgentType, depth: int) -> AgentRunner:
             # Interseccion con las herramientas del padre; sin crear mas al limite.
@@ -646,6 +659,7 @@ class Runtime:
                     "project_id": conv.get("project_id"),
                     "followup_settings": lambda: self.settings.proactive,
                     "attachments": self,
+                    "web": lambda: (self.settings.web, self.secrets),
                 },
             )
 
@@ -670,6 +684,7 @@ class Runtime:
                 "project_id": conv.get("project_id"),
                 "followup_settings": lambda: self.settings.proactive,
                 "attachments": self,
+                "web": lambda: (self.settings.web, self.secrets),
             },
         )
         ctx.on_close.append(hub.close)

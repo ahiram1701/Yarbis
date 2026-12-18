@@ -222,6 +222,8 @@ class TestSettings:
             "ollama-cloud-api-key",
             "puter-worker-secret",
             "telegram-bot-token",
+            "tavily-api-key",
+            "brave-api-key",
         }
         assert not any(s["configured"] for s in view["secrets"])
 
