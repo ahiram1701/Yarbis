@@ -1,0 +1,211 @@
+import { Download, Loader2, Volume2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { ApiClient } from "../api/client";
+import type { Settings, VoiceSettings, VoiceStatus } from "../api/types";
+import { Speaker, systemVoices } from "../lib/voice";
+
+const WHISPER: { id: VoiceSettings["whisper_model"]; label: string }[] = [
+  { id: "tiny", label: "Mínimo (75 MB, el más rápido)" },
+  { id: "base", label: "Básico (145 MB, rápido)" },
+  { id: "small", label: "Bueno (480 MB)" },
+  { id: "medium", label: "Muy bueno (1,5 GB, lento sin GPU)" },
+  { id: "large-v3-turbo", label: "El mejor (1,6 GB, lento sin GPU)" },
+];
+
+/** Ajustes → Voz: quién te entiende, quién habla y con qué voz. */
+export function VoiceSection({ api, settings, update }: { api: ApiClient; settings: Settings; update: (patch: Partial<Settings>) => void }) {
+  const voice = settings.voice;
+  const set = (patch: Partial<VoiceSettings>) => update({ voice: { ...voice, ...patch } });
+  const [status, setStatus] = useState<VoiceStatus | null>(null);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => systemVoices());
+  const [testing, setTesting] = useState(false);
+  const cloudProviders = settings.providers.filter((p) => p.kind === "openai_compat");
+
+  useEffect(() => {
+    if (typeof speechSynthesis === "undefined") return;
+    const load = () => setVoices(systemVoices());
+    speechSynthesis.addEventListener("voiceschanged", load);
+    return () => speechSynthesis.removeEventListener("voiceschanged", load);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => {
+      const next = await api.voiceStatus().catch(() => null);
+      if (!alive) return;
+      setStatus(next);
+      if (next?.download.state === "downloading") setTimeout(() => void poll(), 1000);
+    };
+    void poll();
+    return () => {
+      alive = false;
+    };
+  }, [api, voice.stt, voice.tts, voice.whisper_model, voice.piper_voice, voice.cloud_provider]);
+
+  const prepare = async () => {
+    setStatus(await api.voicePrepare());
+    const tick = async () => {
+      const next = await api.voiceStatus();
+      setStatus(next);
+      if (next.download.state === "downloading") setTimeout(() => void tick(), 1000);
+    };
+    setTimeout(() => void tick(), 800);
+  };
+
+  const test = async () => {
+    setTesting(true);
+    const speaker = new Speaker({
+      engine: voice.tts,
+      fetchAudio: (text) => api.speak(text),
+      systemVoice: voice.system_voice,
+      speed: voice.speed,
+      language: voice.language,
+    });
+    speaker.say(`Hola, soy ${settings.appearance.assistant_name}. Así sueno.`);
+    await speaker.idle();
+    setTesting(false);
+  };
+
+  const spanishFirst = [...voices].sort((a, b) => Number(b.lang.startsWith("es")) - Number(a.lang.startsWith("es")));
+  const needsLocal = voice.stt === "local" || voice.tts === "local";
+  const downloading = status?.download.state === "downloading";
+
+  return (
+    <section className="space-y-4">
+      <h2 className="section-title">Voz</h2>
+      <p className="text-sm text-muted">
+        Pulsa el micrófono del chat para dictar, o la onda para hablar con {settings.appearance.assistant_name} manos libres: te
+        escucha, responde en voz alta y puedes interrumpirle hablando.
+      </p>
+
+      <label className="field">
+        <span>Quién te entiende</span>
+        <select className="input" aria-label="Reconocimiento de voz" value={voice.stt} onChange={(e) => set({ stt: e.target.value as VoiceSettings["stt"] })}>
+          <option value="local">En tu equipo (Whisper, privado, sin conexión)</option>
+          <option value="cloud">En la nube (OpenAI, Groq u otro compatible)</option>
+        </select>
+      </label>
+      {voice.stt === "local" && (
+        <label className="field">
+          <span>Modelo de Whisper</span>
+          <select className="input" aria-label="Modelo de Whisper" value={voice.whisper_model} onChange={(e) => set({ whisper_model: e.target.value as VoiceSettings["whisper_model"] })}>
+            {WHISPER.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      <label className="field">
+        <span>Quién habla</span>
+        <select className="input" aria-label="Voz de las respuestas" value={voice.tts} onChange={(e) => set({ tts: e.target.value as VoiceSettings["tts"] })}>
+          <option value="system">Voces del sistema (al instante)</option>
+          <option value="local">En tu equipo (Piper, natural y sin conexión)</option>
+          <option value="cloud">En la nube (OpenAI u otro compatible)</option>
+        </select>
+      </label>
+      {voice.tts === "system" && (
+        <label className="field">
+          <span>Voz del sistema</span>
+          <select className="input" aria-label="Voz del sistema" value={voice.system_voice} onChange={(e) => set({ system_voice: e.target.value })}>
+            <option value="">La predeterminada</option>
+            {spanishFirst.map((v) => (
+              <option key={v.name} value={v.name}>
+                {v.name} ({v.lang})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {voice.tts === "local" && (
+        <label className="field">
+          <span>Voz de Piper</span>
+          <select className="input" aria-label="Voz de Piper" value={voice.piper_voice} onChange={(e) => set({ piper_voice: e.target.value })}>
+            {(status?.piper_voices ?? [voice.piper_voice]).map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {(voice.stt === "cloud" || voice.tts === "cloud") && (
+        <div className="space-y-2 rounded-lg border border-border p-3">
+          <label className="field">
+            <span>Proveedor en la nube</span>
+            <select className="input" aria-label="Proveedor de voz" value={voice.cloud_provider} onChange={(e) => set({ cloud_provider: e.target.value })}>
+              <option value="">El predeterminado</option>
+              {cloudProviders.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label || p.id}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {voice.stt === "cloud" && (
+              <label className="field">
+                <span>Modelo para entender</span>
+                <input className="input" aria-label="Modelo de transcripción" value={voice.cloud_stt_model} onChange={(e) => set({ cloud_stt_model: e.target.value.trim() })} />
+              </label>
+            )}
+            {voice.tts === "cloud" && (
+              <>
+                <label className="field">
+                  <span>Modelo de voz</span>
+                  <input className="input" aria-label="Modelo de voz" value={voice.cloud_tts_model} onChange={(e) => set({ cloud_tts_model: e.target.value.trim() })} />
+                </label>
+                <label className="field">
+                  <span>Voz</span>
+                  <input className="input" aria-label="Nombre de la voz" value={voice.cloud_voice} onChange={(e) => set({ cloud_voice: e.target.value.trim() })} />
+                </label>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="field">
+          <span>Velocidad: {voice.speed.toFixed(1)}×</span>
+          <input type="range" min={0.5} max={2} step={0.1} aria-label="Velocidad de la voz" value={voice.speed} onChange={(e) => set({ speed: Number(e.target.value) })} />
+        </label>
+        <label className="field">
+          <span>Idioma al entender</span>
+          <select className="input" aria-label="Idioma de la voz" value={voice.language} onChange={(e) => set({ language: e.target.value })}>
+            <option value="es">Español</option>
+            <option value="en">Inglés</option>
+            <option value="">Detectar solo</option>
+          </select>
+        </label>
+      </div>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>Modo voz: volver a escuchar después de cada respuesta</span>
+        <input type="checkbox" role="switch" className="switch" aria-label="Volver a escuchar" checked={voice.auto_listen} onChange={(e) => set({ auto_listen: e.target.checked })} />
+      </label>
+
+      <div className="flex flex-wrap items-center gap-2" data-testid="voice-status">
+        {needsLocal && status && !status.local_installed && (
+          <p className="text-sm text-danger">Esta instalación no incluye la voz local: usa la nube o las voces del sistema.</p>
+        )}
+        {needsLocal && status?.local_installed && (
+          <button type="button" className="btn" disabled={downloading || (status.stt_ready && status.tts_ready)} onClick={() => void prepare()}>
+            {downloading ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+            {status.stt_ready && status.tts_ready
+              ? "Voz lista"
+              : downloading
+                ? `Descargando ${status.download.what} ${Math.round(status.download.progress * 100) || ""}${status.download.progress ? " %" : ""}`
+                : "Preparar voz (descarga los modelos)"}
+          </button>
+        )}
+        <button type="button" className="btn" disabled={testing || (voice.tts !== "system" && !status?.tts_ready)} onClick={() => void test()}>
+          <Volume2 className="size-4" /> {testing ? "Hablando…" : "Probar voz"}
+        </button>
+        {status?.download.state === "error" && <span className="text-sm text-danger">{status.download.error}</span>}
+      </div>
+    </section>
+  );
+}

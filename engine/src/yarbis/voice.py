@@ -1,0 +1,337 @@
+"""Voz: transcribir lo que dices y leer en voz alta las respuestas.
+
+- Local (sin red tras la primera descarga): faster-whisper para entender y Piper para
+  hablar. Los modelos se descargan la primera vez a `<home>/models`.
+- Nube: los endpoints OpenAI-compatibles `/audio/transcriptions` y `/audio/speech`
+  de un proveedor `openai_compat` (OpenAI, Groq, un servidor local...).
+- "system": la voz del sistema la pone la app (speechSynthesis); el motor no hace nada.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+import threading
+import wave
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+import httpx
+from pydantic import BaseModel
+
+from yarbis.config import ProviderSettings, Settings, VoiceSettings
+from yarbis.secrets import SecretStore
+
+log = logging.getLogger(__name__)
+
+PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
+PIPER_VOICES: dict[str, str] = {
+    "es_MX-claude-high": "es/es_MX/claude/high",
+    "es_MX-ald-medium": "es/es_MX/ald/medium",
+    "es_ES-davefx-medium": "es/es_ES/davefx/medium",
+    "es_ES-sharvard-medium": "es/es_ES/sharvard/medium",
+    "es_AR-daniela-high": "es/es_AR/daniela/high",
+    "en_US-lessac-medium": "en/en_US/lessac/medium",
+}
+MAX_SPEAK_CHARS = 4000
+
+
+class VoiceError(Exception):
+    pass
+
+
+class VoiceDownload(BaseModel):
+    state: Literal["idle", "downloading", "ready", "error"] = "idle"
+    what: str = ""
+    progress: float = 0.0
+    error: str = ""
+
+
+class VoiceStatus(BaseModel):
+    stt: str
+    tts: str
+    stt_ready: bool
+    tts_ready: bool
+    local_installed: bool
+    download: VoiceDownload
+    piper_voices: list[str]
+
+
+def local_installed() -> bool:
+    try:
+        import faster_whisper  # noqa: F401  # pyright: ignore[reportUnusedImport, reportMissingImports]
+        import piper_tts  # noqa: F401  # pyright: ignore[reportUnusedImport, reportMissingImports]
+    except ImportError:
+        return False
+    return True
+
+
+@dataclass
+class VoiceService:
+    home: Path
+    settings: Callable[[], Settings]
+    secrets: SecretStore
+    download: VoiceDownload = field(default_factory=VoiceDownload)
+    _whisper: dict[str, Any] = field(default_factory=dict[str, Any])
+    _piper: dict[str, Any] = field(default_factory=dict[str, Any])
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+    _task: asyncio.Task[None] | None = None
+
+    @property
+    def models(self) -> Path:
+        return self.home / "models"
+
+    @property
+    def voice(self) -> VoiceSettings:
+        return self.settings().voice
+
+    # ------------------------------------------------------------------ estado
+
+    def _piper_files(self, name: str) -> tuple[Path, Path]:
+        base = self.models / "piper" / name
+        return base.with_suffix(".onnx"), base.with_suffix(".onnx.json")
+
+    def _whisper_dir(self) -> Path:
+        return self.models / "whisper"
+
+    def _whisper_downloaded(self, model: str) -> bool:
+        return any(self._whisper_dir().glob(f"models--*faster-whisper-{model}*/snapshots/*/model.bin"))
+
+    def status(self) -> VoiceStatus:
+        voice = self.voice
+        installed = local_installed()
+        if voice.stt == "local":
+            stt_ready = installed and self._whisper_downloaded(voice.whisper_model)
+        else:
+            stt_ready = self._cloud(voice) is not None
+        if voice.tts == "local":
+            tts_ready = installed and all(p.exists() for p in self._piper_files(voice.piper_voice))
+        elif voice.tts == "cloud":
+            tts_ready = self._cloud(voice) is not None
+        else:
+            tts_ready = True
+        return VoiceStatus(
+            stt=voice.stt,
+            tts=voice.tts,
+            stt_ready=stt_ready,
+            tts_ready=tts_ready,
+            local_installed=installed,
+            download=self.download,
+            piper_voices=list(PIPER_VOICES),
+        )
+
+    # -------------------------------------------------------------- descargas
+
+    def prepare(self) -> VoiceStatus:
+        """Descarga en segundo plano lo que falte para la voz local."""
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._prepare())
+        return self.status()
+
+    async def _prepare(self) -> None:
+        voice = self.voice
+        try:
+            if (voice.stt == "local" or voice.tts == "local") and not local_installed():
+                raise VoiceError("Esta instalación no incluye la voz local (faster-whisper y Piper).")
+            if voice.tts == "local":
+                await self._download_piper(voice.piper_voice)
+            if voice.stt == "local" and not self._whisper_downloaded(voice.whisper_model):
+                self.download = VoiceDownload(state="downloading", what=f"Whisper {voice.whisper_model}")
+                await asyncio.to_thread(self._load_whisper, voice.whisper_model)
+            self.download = VoiceDownload(state="ready")
+        except Exception as exc:
+            log.warning("Preparando la voz: %s", exc)
+            self.download = VoiceDownload(state="error", error=str(exc))
+
+    async def _download_piper(self, name: str) -> None:
+        if name not in PIPER_VOICES:
+            raise VoiceError(f"Voz desconocida: {name}")
+        model, config = self._piper_files(name)
+        if model.exists() and config.exists():
+            return
+        model.parent.mkdir(parents=True, exist_ok=True)
+        path = PIPER_VOICES[name]
+        async with httpx.AsyncClient(follow_redirects=True, timeout=60) as http:
+            for target, suffix, weight in ((config, ".onnx.json", 0.02), (model, ".onnx", 0.98)):
+                if target.exists():
+                    continue
+                self.download = VoiceDownload(state="downloading", what=f"voz {name}")
+                tmp = target.with_suffix(target.suffix + ".part")
+                async with http.stream("GET", f"{PIPER_BASE}/{path}/{name}{suffix}") as response:
+                    response.raise_for_status()
+                    total = int(response.headers.get("content-length") or 0)
+                    done = 0
+                    with tmp.open("wb") as handle:
+                        async for chunk in response.aiter_bytes(1 << 16):
+                            handle.write(chunk)
+                            done += len(chunk)
+                            if total:
+                                base = 0.0 if suffix == ".onnx.json" else 0.02
+                                self.download.progress = round(base + weight * done / total, 3)
+                tmp.replace(target)
+
+    # ------------------------------------------------------------ transcribir
+
+    def _load_whisper(self, model: str) -> Any:
+        with self._lock:
+            if model not in self._whisper:
+                from faster_whisper import WhisperModel  # pyright: ignore[reportMissingImports]
+
+                self._whisper.clear()  # un solo modelo en memoria
+                self._whisper[model] = WhisperModel(
+                    model, device="cpu", compute_type="int8", download_root=str(self._whisper_dir())
+                )
+            return self._whisper[model]
+
+    def _transcribe_local(self, audio: bytes, language: str) -> str:
+        model = self._load_whisper(self.voice.whisper_model)
+        source: Any = wav_to_float32(audio)
+        if source is None:  # otro formato: lo decodifica PyAV
+            source = io.BytesIO(audio)
+        # El nombre del asistente como contexto: si no, Whisper oye "Jarvis" en vez de "Yarbis".
+        name = self.settings().appearance.assistant_name
+        segments, _ = model.transcribe(
+            source, language=language or None, beam_size=1, vad_filter=True, initial_prompt=f"{name}."
+        )
+        return " ".join(s.text.strip() for s in segments).strip()
+
+    async def transcribe(self, audio: bytes, filename: str = "voz.wav") -> str:
+        voice = self.voice
+        if not audio:
+            return ""
+        if voice.stt == "local":
+            if not local_installed():
+                raise VoiceError("Esta instalación no incluye la voz local: elige la nube en Ajustes → Voz.")
+            return await asyncio.to_thread(self._transcribe_local, audio, voice.language)
+        cloud = self._require_cloud(voice)
+        async with httpx.AsyncClient(timeout=120) as http:
+            response = await http.post(
+                f"{cloud[0].base_url.rstrip('/')}/audio/transcriptions",
+                headers=cloud[1],
+                data={
+                    "model": voice.cloud_stt_model,
+                    **({"language": voice.language} if voice.language else {}),
+                },
+                files={"file": (filename, audio)},
+            )
+        _check(response)
+        return str(response.json().get("text", "")).strip()
+
+    # ------------------------------------------------------------------ hablar
+
+    def _load_piper(self, name: str) -> Any:
+        with self._lock:
+            if name not in self._piper:
+                from piper_tts import PiperVoice  # pyright: ignore[reportMissingImports]
+
+                model, config = self._piper_files(name)
+                if not model.exists():
+                    raise VoiceError("La voz aún no está descargada: pulsa «Preparar voz» en Ajustes → Voz.")
+                self._piper.clear()
+                self._piper[name] = PiperVoice.load(model, config_path=config)
+            return self._piper[name]
+
+    def _speak_local(self, text: str) -> bytes:
+        from piper_tts import SynthesisConfig  # pyright: ignore[reportMissingImports]
+
+        piper = self._load_piper(self.voice.piper_voice)
+        out = io.BytesIO()
+        with wave.open(out, "wb") as wav:
+            piper.synthesize_wav(text, wav, syn_config=SynthesisConfig(length_scale=1 / self.voice.speed))
+        return out.getvalue()
+
+    async def speak(self, text: str) -> tuple[str, bytes]:
+        """Audio (tipo MIME, bytes) del texto con el motor elegido."""
+        voice = self.voice
+        text = text.strip()[:MAX_SPEAK_CHARS]
+        if not text:
+            raise VoiceError("No hay nada que leer")
+        if voice.tts == "system":
+            raise VoiceError("La voz del sistema la pone la app, no el motor")
+        if voice.tts == "local":
+            if not local_installed():
+                raise VoiceError("Esta instalación no incluye la voz local.")
+            return "audio/wav", await asyncio.to_thread(self._speak_local, text)
+        cloud = self._require_cloud(voice)
+        async with httpx.AsyncClient(timeout=120) as http:
+            response = await http.post(
+                f"{cloud[0].base_url.rstrip('/')}/audio/speech",
+                headers=cloud[1],
+                json={
+                    "model": voice.cloud_tts_model,
+                    "voice": voice.cloud_voice,
+                    "input": text,
+                    "speed": voice.speed,
+                    "response_format": "mp3",
+                },
+            )
+        _check(response)
+        return response.headers.get("content-type", "audio/mpeg"), response.content
+
+    # -------------------------------------------------------------------- nube
+
+    def _cloud(self, voice: VoiceSettings) -> tuple[ProviderSettings, dict[str, str]] | None:
+        settings = self.settings()
+        try:
+            provider = settings.provider(voice.cloud_provider or None)
+        except KeyError:
+            return None
+        if provider.kind != "openai_compat" or not provider.base_url:
+            return None
+        key = self.secrets.get(provider.secret_name) if provider.secret_name else None
+        return provider, ({"Authorization": f"Bearer {key}"} if key else {})
+
+    def _require_cloud(self, voice: VoiceSettings) -> tuple[ProviderSettings, dict[str, str]]:
+        found = self._cloud(voice)
+        if found is None:
+            raise VoiceError(
+                "La voz en la nube necesita un proveedor compatible con OpenAI (Ajustes → Voz → Proveedor)."
+            )
+        return found
+
+
+def wav_to_float32(audio: bytes, rate: int = 16_000) -> Any:
+    """WAV PCM de 16 bits -> array float32 mono a `rate` Hz (lo que pide Whisper), o None."""
+    if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return None
+    import numpy as np
+
+    try:
+        with wave.open(io.BytesIO(audio)) as wav:
+            if wav.getsampwidth() != 2:
+                return None
+            channels, source_rate = wav.getnchannels(), wav.getframerate()
+            frames = wav.readframes(wav.getnframes())
+    except (wave.Error, EOFError):
+        return None
+    samples = np.frombuffer(frames, dtype="<i2").astype(np.float32) / 32768.0
+    if channels > 1:
+        samples = samples.reshape(-1, channels).mean(axis=1)
+    if source_rate != rate and len(samples):
+        positions = np.linspace(0, len(samples) - 1, int(len(samples) * rate / source_rate))
+        samples = np.interp(positions, np.arange(len(samples)), samples).astype(np.float32)
+    return samples
+
+
+def _check(response: httpx.Response) -> None:
+    if response.is_success:
+        return
+    try:
+        detail = response.json().get("error", {})
+        message = detail.get("message") if isinstance(detail, dict) else str(detail)
+    except ValueError:
+        message = response.text[:200]
+    raise VoiceError(f"El proveedor de voz respondió {response.status_code}: {message}")
+
+
+VOICE_PROMPT = """
+# Modo voz
+El usuario te habla por voz y escucha tu respuesta leída en voz alta. Responde como
+en una conversación hablada: frases cortas y naturales, sin Markdown, sin tablas,
+sin listas largas ni bloques de código (si hace falta código o un documento, crea un
+artefacto y di en una frase qué has hecho). Ve al grano; si el tema es largo, ofrece
+seguir en vez de soltarlo todo.
+"""

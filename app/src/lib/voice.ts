@@ -1,0 +1,378 @@
+/**
+ * Voz en la app: captar el micro (con deteccion de cuando hablas), convertirlo a WAV
+ * para el motor, y leer en voz alta la respuesta frase a frase mientras llega.
+ */
+
+export const SAMPLE_RATE = 16_000;
+
+// ------------------------------------------------------------------ texto
+
+/** Quita el Markdown y lo que no tiene sentido leer en voz alta. */
+export function cleanForSpeech(text: string): string {
+  return text
+    .replace(/```[\s\S]*?(```|$)/g, " ") // bloques de codigo (tambien sin cerrar)
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\s*\[(\d+)\]/g, "") // citas [1]
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*\|.*\|\s*$/gm, " ") // tablas
+    .replace(/(\*\*|__|\*|_|~~)(.+?)\1/g, "$2")
+    .replace(/https?:\/\/\S+/g, "el enlace")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const SENTENCE_END = /([.!?¡¿…;:]+["»”')\]]*\s+|\n\s*\n|\n(?=\s*[-*\d#>]))/g;
+
+/**
+ * Corta el texto que va llegando en frases completas. Devuelve las frases listas
+ * y lo que queda pendiente (una frase a medias). Con `final` lo devuelve todo.
+ */
+export function splitSentences(buffer: string, final = false, minChars = 24): { ready: string[]; rest: string } {
+  const ready: string[] = [];
+  let start = 0;
+  let pending = "";
+  for (const match of buffer.matchAll(SENTENCE_END)) {
+    const end = (match.index ?? 0) + match[0].length;
+    pending += buffer.slice(start, end);
+    start = end;
+    // Frases muy cortas ("Vale.") se juntan con la siguiente: suena mas natural.
+    if (cleanForSpeech(pending).length >= minChars) {
+      ready.push(pending);
+      pending = "";
+    }
+  }
+  let rest = pending + buffer.slice(start);
+  if (final && rest.trim()) {
+    ready.push(rest);
+    rest = "";
+  }
+  return { ready: ready.map(cleanForSpeech).filter(Boolean), rest };
+}
+
+/** "Si", "vale", "adelante"... -> true; "no", "cancela"... -> false; otra cosa -> null. */
+export function yesOrNo(text: string): boolean | null {
+  const t = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z ]/g, " ")
+    .trim();
+  if (/^(no|nop|nel|cancela|cancelar|deniega|denegar|para|detente|mejor no)\b/.test(t)) return false;
+  if (/^(si|sip|simon|vale|ok|okay|claro|adelante|hazlo|dale|permitir|permite|de acuerdo|va|sale|correcto)\b/.test(t)) return true;
+  return null;
+}
+
+// ------------------------------------------------------------------- audio
+
+/** Mezcla a mono y remuestrea a `rate` Hz (interpolacion lineal). */
+export function resample(input: Float32Array, fromRate: number, rate = SAMPLE_RATE): Float32Array {
+  if (fromRate === rate) return input;
+  const length = Math.max(0, Math.floor((input.length * rate) / fromRate));
+  const out = new Float32Array(length);
+  const step = fromRate / rate;
+  for (let i = 0; i < length; i++) {
+    const pos = i * step;
+    const left = Math.floor(pos);
+    const right = Math.min(left + 1, input.length - 1);
+    const frac = pos - left;
+    out[i] = input[left] * (1 - frac) + input[right] * frac;
+  }
+  return out;
+}
+
+/** Float32 mono -> WAV PCM 16 bits. */
+export function encodeWav(samples: Float32Array, rate = SAMPLE_RATE): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const text = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+export function rms(frame: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
+  return Math.sqrt(sum / (frame.length || 1));
+}
+
+/**
+ * Detector de voz por energia con suelo de ruido adaptativo. Se le pasan trozos de
+ * audio (~20-100 ms) y avisa cuando empiezas a hablar y cuando terminas.
+ */
+export class SpeechDetector {
+  noise = 0.004;
+  speaking = false;
+  /** Multiplica el umbral (mas alto mientras Yarbis habla, para no oirse a si mismo). */
+  sensitivity = 1;
+  private voiced = 0;
+  private silence = 0;
+
+  constructor(
+    private readonly opts: { startMs: number; endMs: number; minLevel: number } = { startMs: 160, endMs: 900, minLevel: 0.012 },
+  ) {}
+
+  /** Devuelve "start", "end" o null. */
+  push(level: number, ms: number): "start" | "end" | null {
+    const threshold = Math.max(this.opts.minLevel, this.noise * 3) * this.sensitivity;
+    const loud = level > threshold;
+    if (!this.speaking) {
+      if (!loud) this.noise = this.noise * 0.95 + level * 0.05; // aprende el ruido de fondo
+      this.voiced = loud ? this.voiced + ms : Math.max(0, this.voiced - ms);
+      if (this.voiced >= this.opts.startMs) {
+        this.speaking = true;
+        this.silence = 0;
+        return "start";
+      }
+      return null;
+    }
+    this.silence = loud ? 0 : this.silence + ms;
+    if (this.silence >= this.opts.endMs) {
+      this.speaking = false;
+      this.voiced = 0;
+      return "end";
+    }
+    return null;
+  }
+
+  reset() {
+    this.speaking = false;
+    this.voiced = 0;
+    this.silence = 0;
+  }
+}
+
+export interface MicEvents {
+  /** Nivel 0..1 aproximado, para animar. */
+  onLevel?: (level: number) => void;
+  onSpeechStart?: () => void;
+  /** Lo que dijiste, en WAV de 16 kHz. */
+  onUtterance?: (wav: Blob, seconds: number) => void;
+}
+
+/** El micro abierto: detecta frases (modo voz) o graba hasta `stop` (dictado). */
+export class Mic {
+  readonly detector = new SpeechDetector();
+  private ctx: AudioContext | null = null;
+  private stream: MediaStream | null = null;
+  private node: ScriptProcessorNode | null = null;
+  private chunks: Float32Array[] = [];
+  private preroll: Float32Array[] = [];
+  private recording = false;
+  paused = false;
+
+  constructor(private readonly events: MicEvents = {}, private readonly mode: "vad" | "manual" = "vad") {}
+
+  async start(): Promise<void> {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no deja usar el micrófono (hace falta HTTPS).");
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    });
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    this.ctx = new Ctx();
+    await this.ctx.resume();
+    const source = this.ctx.createMediaStreamSource(this.stream);
+    // ScriptProcessor: obsoleto pero universal, y no necesita cargar un modulo (CSP).
+    this.node = this.ctx.createScriptProcessor(2048, 1, 1);
+    const rate = this.ctx.sampleRate;
+    const frameMs = (2048 / rate) * 1000;
+    this.node.onaudioprocess = (e) => {
+      const frame = new Float32Array(e.inputBuffer.getChannelData(0));
+      const level = rms(frame);
+      this.events.onLevel?.(Math.min(1, level * 12));
+      if (this.mode === "manual") {
+        if (!this.paused) this.chunks.push(frame);
+        return;
+      }
+      if (this.paused) return;
+      const change = this.detector.push(level, frameMs);
+      if (!this.recording) {
+        this.preroll.push(frame);
+        if (this.preroll.length > Math.ceil(400 / frameMs)) this.preroll.shift(); // 0,4 s antes del inicio
+      } else {
+        this.chunks.push(frame);
+      }
+      if (change === "start") {
+        this.recording = true;
+        this.chunks = [...this.preroll];
+        this.preroll = [];
+        this.events.onSpeechStart?.();
+      } else if (change === "end") {
+        this.recording = false;
+        this.emit(rate);
+      } else if (this.recording && this.chunks.length * frameMs > 30_000) {
+        this.recording = false; // como mucho 30 s por frase
+        this.detector.reset();
+        this.emit(rate);
+      }
+    };
+    source.connect(this.node);
+    this.node.connect(this.ctx.destination);
+  }
+
+  private emit(rate: number) {
+    const total = this.chunks.reduce((n, c) => n + c.length, 0);
+    const all = new Float32Array(total);
+    let offset = 0;
+    for (const c of this.chunks) {
+      all.set(c, offset);
+      offset += c.length;
+    }
+    this.chunks = [];
+    if (total / rate < 0.35) return; // un golpe, no una frase
+    this.events.onUtterance?.(encodeWav(resample(all, rate)), total / rate);
+  }
+
+  /** Deja de escuchar y, en modo manual, entrega lo grabado. */
+  async stop(): Promise<void> {
+    if (this.mode === "manual" && this.ctx) this.emit(this.ctx.sampleRate);
+    this.node?.disconnect();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    await this.ctx?.close().catch(() => undefined);
+    this.node = null;
+    this.stream = null;
+    this.ctx = null;
+    this.chunks = [];
+    this.preroll = [];
+    this.recording = false;
+    this.detector.reset();
+  }
+}
+
+// ---------------------------------------------------------------- hablar
+
+export interface SpeakerOptions {
+  engine: "system" | "local" | "cloud";
+  /** Audio de una frase (motor local o nube). */
+  fetchAudio?: (text: string) => Promise<Blob>;
+  systemVoice?: string;
+  speed?: number;
+  language?: string;
+  onSpeaking?: (speaking: boolean) => void;
+}
+
+export function systemVoices(): SpeechSynthesisVoice[] {
+  return typeof speechSynthesis === "undefined" ? [] : speechSynthesis.getVoices();
+}
+
+/** Cola de frases que se leen en orden; `stop` lo corta todo (interrupcion). */
+export class Speaker {
+  private queue: string[] = [];
+  private playing = false;
+  private generation = 0;
+  private audio: HTMLAudioElement | null = null;
+  private prefetch = new Map<string, Promise<Blob>>();
+  private idleWaiters: (() => void)[] = [];
+
+  constructor(public opts: SpeakerOptions) {}
+
+  get busy(): boolean {
+    return this.playing || this.queue.length > 0;
+  }
+
+  say(sentence: string) {
+    const text = sentence.trim();
+    if (!text) return;
+    this.queue.push(text);
+    if (this.opts.engine !== "system" && this.opts.fetchAudio && !this.prefetch.has(text)) {
+      this.prefetch.set(text, this.opts.fetchAudio(text)); // pide el audio mientras suena el anterior
+    }
+    if (!this.playing) void this.loop(this.generation);
+  }
+
+  /** Espera a que termine de hablar. */
+  idle(): Promise<void> {
+    if (!this.busy) return Promise.resolve();
+    return new Promise((resolve) => this.idleWaiters.push(resolve));
+  }
+
+  stop() {
+    this.generation++;
+    this.queue = [];
+    this.prefetch.clear();
+    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+    if (this.audio) {
+      this.audio.pause();
+      URL.revokeObjectURL(this.audio.src);
+      this.audio = null;
+    }
+    this.finish();
+  }
+
+  private finish() {
+    if (this.playing) {
+      this.playing = false;
+      this.opts.onSpeaking?.(false);
+    }
+    const waiters = this.idleWaiters;
+    this.idleWaiters = [];
+    waiters.forEach((w) => w());
+  }
+
+  private async loop(generation: number) {
+    this.playing = true;
+    this.opts.onSpeaking?.(true);
+    while (this.queue.length && generation === this.generation) {
+      const text = this.queue.shift()!;
+      try {
+        if (this.opts.engine === "system" || !this.opts.fetchAudio) await this.speakSystem(text);
+        else await this.playAudio(text, generation);
+      } catch (error) {
+        console.warn("No se pudo leer en voz alta:", error);
+      }
+    }
+    if (generation === this.generation) this.finish();
+  }
+
+  private speakSystem(text: string): Promise<void> {
+    return new Promise((resolve) => {
+      if (typeof speechSynthesis === "undefined") return resolve();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = this.opts.language || "es-ES";
+      utterance.rate = this.opts.speed ?? 1;
+      const voice = systemVoices().find((v) => v.name === this.opts.systemVoice);
+      if (voice) utterance.voice = voice;
+      utterance.onend = () => resolve();
+      utterance.onerror = () => resolve();
+      speechSynthesis.speak(utterance);
+    });
+  }
+
+  private async playAudio(text: string, generation: number): Promise<void> {
+    const pending = this.prefetch.get(text) ?? this.opts.fetchAudio!(text);
+    this.prefetch.delete(text);
+    const blob = await pending;
+    if (generation !== this.generation) return;
+    const audio = new Audio(URL.createObjectURL(blob));
+    this.audio = audio;
+    await new Promise<void>((resolve) => {
+      audio.onended = () => resolve();
+      audio.onerror = () => resolve();
+      audio.play().catch(() => resolve());
+    });
+    URL.revokeObjectURL(audio.src);
+    if (this.audio === audio) this.audio = null;
+  }
+}

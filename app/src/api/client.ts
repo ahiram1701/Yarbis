@@ -17,6 +17,7 @@ import {
   type FollowupPatch,
   type Health,
   type ArtifactDetail,
+  type VoiceStatus,
   type NotificationInfo,
   type ScheduledTaskStatus,
   type TelegramStatus,
@@ -132,14 +133,26 @@ export class ApiClient {
   }
 
   private async request<T>(method: string, path: string, body?: unknown, init: { keepalive?: boolean } = {}): Promise<T> {
+    const response = await this.fetchRaw(method, path, body, init);
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  }
+
+  /** Como `request`, pero devuelve el cuerpo como Blob (audio, ficheros exportados). */
+  private async blob(method: string, path: string, body?: unknown): Promise<Blob> {
+    return (await this.fetchRaw(method, path, body)).blob();
+  }
+
+  private async fetchRaw(method: string, path: string, body?: unknown, init: { keepalive?: boolean } = {}): Promise<Response> {
+    const isForm = typeof FormData !== "undefined" && body instanceof FormData;
     const response = await this.fetchImpl(`${this.conn.baseUrl}${path}`, {
       method,
       ...init,
       headers: {
         Authorization: `Bearer ${this.conn.token}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined || isForm ? {} : { "Content-Type": "application/json" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
     if (!response.ok) {
       let detail = response.statusText;
@@ -152,8 +165,7 @@ export class ApiClient {
       if (response.status === 401) this.emit({ type: "unauthorized" });
       throw new ApiError(response.status, detail);
     }
-    if (response.status === 204) return undefined as T;
-    return (await response.json()) as T;
+    return response;
   }
 
   health = () => this.request<Health>("GET", "/api/health");
@@ -174,8 +186,20 @@ export class ApiClient {
     this.request<{ run_id: string }>("POST", `/api/conversations/${id}/edit`, { text });
   search = (q: string) => this.request<SearchHit[]>("GET", `/api/search?q=${encodeURIComponent(q)}`);
   deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
-  sendMessage = (id: string, text: string, attachmentIds: string[] = []) =>
-    this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, { text, attachment_ids: attachmentIds });
+  sendMessage = (id: string, text: string, attachmentIds: string[] = [], voice = false) =>
+    this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, {
+      text,
+      attachment_ids: attachmentIds,
+      ...(voice ? { voice: true } : {}),
+    });
+  voiceStatus = () => this.request<VoiceStatus>("GET", "/api/voice/status");
+  voicePrepare = () => this.request<VoiceStatus>("POST", "/api/voice/prepare");
+  transcribe = async (audio: Blob, name = "voz.wav") => {
+    const form = new FormData();
+    form.append("file", audio, name);
+    return this.request<{ text: string }>("POST", "/api/voice/transcribe", form);
+  };
+  speak = (text: string) => this.blob("POST", "/api/voice/speak", { text });
   regenerate = (id: string) => this.request<{ run_id: string }>("POST", `/api/conversations/${id}/regenerate`);
   cancelRun = (runId: string) => this.request<void>("POST", `/api/runs/${runId}/cancel`);
   decidePermission = (runId: string, requestId: string, allowed: boolean, remember = false) =>

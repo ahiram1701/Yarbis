@@ -2426,6 +2426,116 @@
         }
       }
     },
+    "/api/voice/status": {
+      "get": {
+        "summary": "Voice Status",
+        "operationId": "voice_status_api_voice_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/prepare": {
+      "post": {
+        "summary": "Voice Prepare",
+        "operationId": "voice_prepare_api_voice_prepare_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/transcribe": {
+      "post": {
+        "summary": "Voice Transcribe",
+        "operationId": "voice_transcribe_api_voice_transcribe_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_voice_transcribe_api_voice_transcribe_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcription"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/speak": {
+      "post": {
+        "summary": "Voice Speak",
+        "operationId": "voice_speak_api_voice_speak_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/attachments": {
       "post": {
         "summary": "Upload Attachment",
@@ -4024,6 +4134,21 @@
           "file"
         ],
         "title": "Body_upload_attachment_api_attachments_post"
+      },
+      "Body_voice_transcribe_api_voice_transcribe_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_voice_transcribe_api_voice_transcribe_post"
       },
       "Capabilities": {
         "properties": {
@@ -6628,6 +6753,12 @@
             "type": "array",
             "maxItems": 20,
             "title": "Attachment Ids"
+          },
+          "voice": {
+            "type": "boolean",
+            "title": "Voice",
+            "description": "Llega por voz: respuesta pensada para escucharla",
+            "default": false
           }
         },
         "type": "object",
@@ -6727,6 +6858,9 @@
           },
           "appearance": {
             "$ref": "#/components/schemas/AppearanceSettings"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/VoiceSettings"
           }
         },
         "type": "object",
@@ -6779,6 +6913,21 @@
           "enabled"
         ],
         "title": "SkillInfo"
+      },
+      "SpeakRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "SpeakRequest"
       },
       "SubagentEvent": {
         "properties": {
@@ -7126,6 +7275,19 @@
         ],
         "title": "ToolUseBlock"
       },
+      "Transcription": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Transcription"
+      },
       "Usage": {
         "properties": {
           "type": {
@@ -7194,6 +7356,177 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VoiceDownload": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "downloading",
+              "ready",
+              "error"
+            ],
+            "title": "State",
+            "default": "idle"
+          },
+          "what": {
+            "type": "string",
+            "title": "What",
+            "default": ""
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress",
+            "default": 0.0
+          },
+          "error": {
+            "type": "string",
+            "title": "Error",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "VoiceDownload"
+      },
+      "VoiceSettings": {
+        "properties": {
+          "stt": {
+            "type": "string",
+            "enum": [
+              "local",
+              "cloud"
+            ],
+            "title": "Stt",
+            "description": "local = Whisper en tu equipo",
+            "default": "local"
+          },
+          "whisper_model": {
+            "type": "string",
+            "enum": [
+              "tiny",
+              "base",
+              "small",
+              "medium",
+              "large-v3-turbo"
+            ],
+            "title": "Whisper Model",
+            "default": "base"
+          },
+          "tts": {
+            "type": "string",
+            "enum": [
+              "system",
+              "local",
+              "cloud"
+            ],
+            "title": "Tts",
+            "description": "system = voces del sistema; local = Piper",
+            "default": "system"
+          },
+          "piper_voice": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Piper Voice",
+            "default": "es_MX-claude-high"
+          },
+          "system_voice": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "System Voice",
+            "description": "Nombre de la voz del sistema",
+            "default": ""
+          },
+          "cloud_provider": {
+            "type": "string",
+            "title": "Cloud Provider",
+            "description": "Proveedor openai_compat; vacio = el predeterminado",
+            "default": ""
+          },
+          "cloud_stt_model": {
+            "type": "string",
+            "title": "Cloud Stt Model",
+            "default": "whisper-1"
+          },
+          "cloud_tts_model": {
+            "type": "string",
+            "title": "Cloud Tts Model",
+            "default": "tts-1"
+          },
+          "cloud_voice": {
+            "type": "string",
+            "title": "Cloud Voice",
+            "default": "alloy"
+          },
+          "speed": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 0.5,
+            "title": "Speed",
+            "default": 1.0
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Language",
+            "description": "Idioma al transcribir; vacio = detectar",
+            "default": "es"
+          },
+          "auto_listen": {
+            "type": "boolean",
+            "title": "Auto Listen",
+            "description": "Modo voz: volver a escuchar tras cada respuesta",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "VoiceSettings",
+        "description": "Conversacion por voz: quien entiende (stt) y quien habla (tts)."
+      },
+      "VoiceStatus": {
+        "properties": {
+          "stt": {
+            "type": "string",
+            "title": "Stt"
+          },
+          "tts": {
+            "type": "string",
+            "title": "Tts"
+          },
+          "stt_ready": {
+            "type": "boolean",
+            "title": "Stt Ready"
+          },
+          "tts_ready": {
+            "type": "boolean",
+            "title": "Tts Ready"
+          },
+          "local_installed": {
+            "type": "boolean",
+            "title": "Local Installed"
+          },
+          "download": {
+            "$ref": "#/components/schemas/VoiceDownload"
+          },
+          "piper_voices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Piper Voices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stt",
+          "tts",
+          "stt_ready",
+          "tts_ready",
+          "local_installed",
+          "download",
+          "piper_voices"
+        ],
+        "title": "VoiceStatus"
       }
     }
   }

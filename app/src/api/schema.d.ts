@@ -924,6 +924,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/voice/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Voice Status */
+        get: operations["voice_status_api_voice_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Voice Prepare */
+        post: operations["voice_prepare_api_voice_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Voice Transcribe */
+        post: operations["voice_transcribe_api_voice_transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/speak": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Voice Speak */
+        post: operations["voice_speak_api_voice_speak_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/attachments": {
         parameters: {
             query?: never;
@@ -1625,6 +1693,14 @@ export interface components {
         };
         /** Body_upload_attachment_api_attachments_post */
         Body_upload_attachment_api_attachments_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_voice_transcribe_api_voice_transcribe_post */
+        Body_voice_transcribe_api_voice_transcribe_post: {
             /**
              * File
              * Format: binary
@@ -2797,6 +2873,12 @@ export interface components {
             text: string;
             /** Attachment Ids */
             attachment_ids?: string[];
+            /**
+             * Voice
+             * @description Llega por voz: respuesta pensada para escucharla
+             * @default false
+             */
+            voice: boolean;
         };
         /** ServiceStatus */
         ServiceStatus: {
@@ -2841,6 +2923,7 @@ export interface components {
             telegram?: components["schemas"]["TelegramSettings"];
             remote?: components["schemas"]["RemoteSettings"];
             appearance?: components["schemas"]["AppearanceSettings"];
+            voice?: components["schemas"]["VoiceSettings"];
         };
         /** SettingsView */
         SettingsView: {
@@ -2858,6 +2941,11 @@ export interface components {
             source: string;
             /** Enabled */
             enabled: boolean;
+        };
+        /** SpeakRequest */
+        SpeakRequest: {
+            /** Text */
+            text: string;
         };
         /**
          * SubagentEvent
@@ -3040,6 +3128,11 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** Transcription */
+        Transcription: {
+            /** Text */
+            text: string;
+        };
         /** Usage */
         Usage: {
             /**
@@ -3072,6 +3165,121 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VoiceDownload */
+        VoiceDownload: {
+            /**
+             * State
+             * @default idle
+             * @enum {string}
+             */
+            state: "idle" | "downloading" | "ready" | "error";
+            /**
+             * What
+             * @default
+             */
+            what: string;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+        };
+        /**
+         * VoiceSettings
+         * @description Conversacion por voz: quien entiende (stt) y quien habla (tts).
+         */
+        VoiceSettings: {
+            /**
+             * Stt
+             * @description local = Whisper en tu equipo
+             * @default local
+             * @enum {string}
+             */
+            stt: "local" | "cloud";
+            /**
+             * Whisper Model
+             * @default base
+             * @enum {string}
+             */
+            whisper_model: "tiny" | "base" | "small" | "medium" | "large-v3-turbo";
+            /**
+             * Tts
+             * @description system = voces del sistema; local = Piper
+             * @default system
+             * @enum {string}
+             */
+            tts: "system" | "local" | "cloud";
+            /**
+             * Piper Voice
+             * @default es_MX-claude-high
+             */
+            piper_voice: string;
+            /**
+             * System Voice
+             * @description Nombre de la voz del sistema
+             * @default
+             */
+            system_voice: string;
+            /**
+             * Cloud Provider
+             * @description Proveedor openai_compat; vacio = el predeterminado
+             * @default
+             */
+            cloud_provider: string;
+            /**
+             * Cloud Stt Model
+             * @default whisper-1
+             */
+            cloud_stt_model: string;
+            /**
+             * Cloud Tts Model
+             * @default tts-1
+             */
+            cloud_tts_model: string;
+            /**
+             * Cloud Voice
+             * @default alloy
+             */
+            cloud_voice: string;
+            /**
+             * Speed
+             * @default 1
+             */
+            speed: number;
+            /**
+             * Language
+             * @description Idioma al transcribir; vacio = detectar
+             * @default es
+             */
+            language: string;
+            /**
+             * Auto Listen
+             * @description Modo voz: volver a escuchar tras cada respuesta
+             * @default true
+             */
+            auto_listen: boolean;
+        };
+        /** VoiceStatus */
+        VoiceStatus: {
+            /** Stt */
+            stt: string;
+            /** Tts */
+            tts: string;
+            /** Stt Ready */
+            stt_ready: boolean;
+            /** Tts Ready */
+            tts_ready: boolean;
+            /** Local Installed */
+            local_installed: boolean;
+            download: components["schemas"]["VoiceDownload"];
+            /** Piper Voices */
+            piper_voices: string[];
         };
     };
     responses: never;
@@ -5026,6 +5234,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtifactAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_status_api_voice_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceStatus"];
+                };
+            };
+        };
+    };
+    voice_prepare_api_voice_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceStatus"];
+                };
+            };
+        };
+    };
+    voice_transcribe_api_voice_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_voice_transcribe_api_voice_transcribe_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcription"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_speak_api_voice_speak_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeakRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -31,6 +31,11 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
   - **Compartir**: crea un enlace de solo lectura y revócalo cuando quieras. Se abre desde otros dispositivos si tienes activado el acceso desde el móvil (Ajustes → Móvil).
   - **Apps vivas**: las apps React pueden usar `recharts`, `d3` y `lucide-react`, guardar datos entre visitas (`yarbis.storage`, hasta 5 MB) y preguntar a la IA (`yarbis.ask`). La primera vez que una app quiere usar la IA te pide permiso.
 
+## 3b. Voz
+- **Dictar**: el botón del micrófono, junto al cuadro de mensaje, graba hasta que lo vuelves a pulsar y escribe lo que dijiste.
+- **Modo voz** (el botón de la onda, con el cuadro vacío): conversación manos libres. Yarbis te escucha, detecta cuándo terminas de hablar, responde en voz alta frase a frase mientras piensa y vuelve a escucharte. Si hablas mientras responde, se calla y te atiende (interrupción). Cuando una acción necesita permiso, te lo pregunta en voz alta y le respondes «sí» o «no». En modo voz responde más corto y sin formato.
+- **Ajustes → Voz**: quién te entiende (Whisper en tu equipo, privado y sin conexión, o un proveedor de la nube compatible con OpenAI) y quién habla (las voces del sistema, Piper en tu equipo o la nube), con voz, velocidad e idioma. La voz local descarga sus modelos la primera vez (de 75 MB a 1,6 GB según el modelo de Whisper que elijas); «Preparar voz» lo hace por adelantado.
+
 ## 4. Memoria
 Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes → Memoria** puedes buscar, añadir y borrar recuerdos, y elegir el modelo de embeddings: con él la búsqueda también entiende sinónimos; sin él, se usa solo texto completo.
 

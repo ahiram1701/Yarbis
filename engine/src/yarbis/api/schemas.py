@@ -67,6 +67,7 @@ class EditMessage(BaseModel):
 class SendMessage(BaseModel):
     text: str = Field(min_length=1)
     attachment_ids: list[str] = Field(default_factory=list[str], max_length=20)
+    voice: bool = Field(default=False, description="Llega por voz: respuesta pensada para escucharla")
 
 
 class RunRef(BaseModel):
@@ -278,3 +279,11 @@ class ArtifactAsk(BaseModel):
 
 class ArtifactAnswer(BaseModel):
     text: str
+
+
+class Transcription(BaseModel):
+    text: str
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
