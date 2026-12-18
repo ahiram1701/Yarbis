@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Camera, MonitorUp, Loader2, AudioLines, Mic as MicIcon, Telescope, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Camera, MonitorUp, Loader2, AudioLines, Mic as MicIcon, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
 import { CameraCapture, canUseCamera } from "./CameraCapture";
 import { isDesktop } from "../lib/desktop";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -66,7 +66,6 @@ export function ChatView({
   const [artifact, setArtifact] = useState<{ id: string; refresh: number } | null>(null);
   const latest = chat.state.artifact;
   const [voiceMode, setVoiceMode] = useState(false);
-  const [research, setResearch] = useState(false);
   const [dictation, setDictation] = useState<"off" | "recording" | "transcribing">("off");
   const dictationMic = useRef<Mic | null>(null);
 
@@ -236,8 +235,6 @@ export function ChatView({
     stick.current = true;
     feedback("send");
     setEnergy((n) => n + 1);
-    const deep = research;
-    setResearch(false);
     // Compartiendo pantalla: cada mensaje lleva una captura nueva.
     if (sharingScreen) {
       try {
@@ -248,7 +245,7 @@ export function ChatView({
       }
     }
     try {
-      await chat.send(text, attachments, deep ? { research: true } : {});
+      await chat.send(text, attachments);
     } finally {
       sending.current = false;
     }
@@ -545,7 +542,7 @@ export function ChatView({
             aria-label="Mensaje"
             className="max-h-[40dvh] min-h-[2.5rem] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 outline-none max-md:order-first max-md:basis-full"
             enterKeyHint={touch ? "enter" : "send"}
-            placeholder={research ? "¿Qué quieres que investigue a fondo?" : `Escribe a ${appearance.assistant_name}…`}
+            placeholder={`Escribe a ${appearance.assistant_name}…`}
             rows={1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -567,27 +564,20 @@ export function ChatView({
               }
             }}
           />
-          <button
-            type="button"
-            aria-label="Investigar a fondo"
-            title="Investigar a fondo: busca en muchas fuentes y entrega un informe con citas"
-            aria-pressed={research}
-            className={`btn-icon shrink-0 pointer-coarse:size-10 ${research ? "bg-accent/15 text-accent" : ""}`}
-            onClick={() => setResearch((r) => !r)}
-          >
-            <Telescope className="size-4" />
-          </button>
-          <button
-            type="button"
-            aria-label={dictation === "recording" ? "Terminar dictado" : "Dictar"}
-            title={dictation === "recording" ? "Terminar y escribir lo dicho" : "Dictar con la voz"}
-            aria-pressed={dictation === "recording"}
-            className={`btn-icon shrink-0 pointer-coarse:size-10 ${dictation === "recording" ? "animate-pulse text-danger" : ""}`}
-            disabled={dictation === "transcribing"}
-            onClick={() => void toggleDictation()}
-          >
-            {dictation === "transcribing" ? <Loader2 className="size-4 animate-spin" /> : <MicIcon className="size-4" />}
-          </button>
+          {/* En el movil el teclado ya trae dictado: el micro solo en el ordenador. */}
+          {!touch && (
+            <button
+              type="button"
+              aria-label={dictation === "recording" ? "Terminar dictado" : "Dictar"}
+              title={dictation === "recording" ? "Terminar y escribir lo dicho" : "Dictar con la voz"}
+              aria-pressed={dictation === "recording"}
+              className={`btn-icon shrink-0 pointer-coarse:size-10 ${dictation === "recording" ? "animate-pulse text-danger" : ""}`}
+              disabled={dictation === "transcribing"}
+              onClick={() => void toggleDictation()}
+            >
+              {dictation === "transcribing" ? <Loader2 className="size-4 animate-spin" /> : <MicIcon className="size-4" />}
+            </button>
+          )}
           {!draft.trim() && !chat.running && (
             <button
               type="button"

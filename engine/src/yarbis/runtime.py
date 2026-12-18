@@ -601,10 +601,6 @@ class Runtime:
             mode = Mode(forced_mode)
         workspace = WorkspaceGuard(self.workspace_path(conv))
         rules = self.settings.permissions.rules()
-        if research:
-            # Investigar es leer muchas paginas: en este modo web_fetch no pregunta cada vez
-            # (sigue sin descargar ficheros ni salir de http/https; las reglas deny mandan).
-            rules = [*rules, Rule(action="allow", tool="web_fetch")]
         policy = PermissionPolicy(mode=mode, rules=rules)
 
         async def audit(entry: dict[str, object]) -> None:
