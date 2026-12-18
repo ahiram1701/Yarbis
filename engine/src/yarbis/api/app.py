@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import subprocess
 from collections.abc import AsyncIterator, Iterable
 from pathlib import Path
-from typing import Annotated, Any
-from urllib.parse import urlencode
+from typing import Annotated, Any, Literal
+from urllib.parse import quote, urlencode
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Query, Response, UploadFile
@@ -17,9 +18,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from yarbis import __version__, app_icon
+from yarbis import __version__, app_icon, export
 from yarbis.api.schemas import (
     AppIconStatus,
+    ArtifactAnswer,
+    ArtifactAsk,
+    ArtifactData,
+    ArtifactPatch,
+    ArtifactShare,
     ConversationCreate,
     ConversationDetail,
     ConversationPatch,
@@ -71,11 +77,13 @@ from yarbis.legacy_import import ImportReport, import_legacy
 from yarbis.mcp import CatalogEntry, McpServerStatus, load_catalog
 from yarbis.plugins import PluginError, PluginInfo
 from yarbis.proactive import valid_schedule
+from yarbis.providers.factory import friendly_error
 from yarbis.remote import local_addresses, service_installed, uninstall_service
 from yarbis.remote_pairing import CODE_SECONDS, DevicePairing
 from yarbis.runtime import Runtime
 from yarbis.secrets import SecretStoreError
 from yarbis.storage import (
+    ArtifactDataError,
     ArtifactDetail,
     ArtifactInfo,
     AttachmentInfo,
@@ -780,6 +788,120 @@ def create_app(
         if found is None:
             raise HTTPException(404, "Artefacto no encontrado")
         return found
+
+    @app.get("/api/artifacts")
+    async def gallery(q: str = "") -> list[ArtifactInfo]:
+        return await runtime.store.all_artifacts(q)
+
+    @app.patch("/api/artifacts/{artifact_id}")
+    async def patch_artifact(artifact_id: str, body: ArtifactPatch) -> ArtifactDetail:
+        if not await runtime.store.update_artifact(
+            artifact_id, title=body.title, pinned=body.pinned, ai_allowed=body.ai_allowed
+        ):
+            raise HTTPException(404, "Artefacto no encontrado")
+        return await get_artifact(artifact_id)
+
+    @app.delete("/api/artifacts/{artifact_id}", status_code=204)
+    async def delete_artifact(artifact_id: str) -> Response:
+        if not await runtime.store.delete_artifact(artifact_id):
+            raise HTTPException(404, "Artefacto no encontrado")
+        return Response(status_code=204)
+
+    def share_url(token: str) -> str | None:
+        base = runtime.remote_url
+        return f"{base.rstrip('/')}/?share={token}" if base else None
+
+    @app.get("/api/artifacts/{artifact_id}/share")
+    async def artifact_share(artifact_id: str) -> ArtifactShare:
+        found = await get_artifact(artifact_id)
+        if not found.shared:
+            return ArtifactShare(shared=False)
+        token = await runtime.store.set_artifact_share(artifact_id, True)
+        return ArtifactShare(shared=True, token=token, url=share_url(token or ""))
+
+    @app.post("/api/artifacts/{artifact_id}/share")
+    async def share_artifact(artifact_id: str) -> ArtifactShare:
+        token = await runtime.store.set_artifact_share(artifact_id, True)
+        if token is None:
+            raise HTTPException(404, "Artefacto no encontrado")
+        return ArtifactShare(shared=True, token=token, url=share_url(token))
+
+    @app.delete("/api/artifacts/{artifact_id}/share", status_code=204)
+    async def unshare_artifact(artifact_id: str) -> Response:
+        if await runtime.store.set_artifact_share(artifact_id, False) is None:
+            raise HTTPException(404, "Artefacto no encontrado")
+        return Response(status_code=204)
+
+    # Publico (fuera de /api): solo lectura y solo con el token del enlace.
+    @app.get("/share/{token}.json")
+    async def shared_artifact(token: str) -> ArtifactDetail:
+        found = await runtime.store.artifact_by_share(token)
+        if found is None:
+            raise HTTPException(404, "Enlace no valido o revocado")
+        return found.model_copy(update={"conversation_id": "", "ai_allowed": False})
+
+    @app.get("/api/artifacts/{artifact_id}/export")
+    async def export_artifact(artifact_id: str, format: Literal["docx", "xlsx"]) -> Response:
+        found = await get_artifact(artifact_id)
+        try:
+            if format == "docx":
+                data = await asyncio.to_thread(export.markdown_to_docx, found.content, found.title)
+                media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            else:
+                data = await asyncio.to_thread(
+                    export.artifact_to_xlsx, found.kind, found.content, found.title
+                )
+                media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        except export.ExportError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        name = re.sub(r'[\\/:*?"<>|]+', "_", found.title).strip() or "artefacto"
+        return Response(
+            data,
+            media_type=media,
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}.{format}"},
+        )
+
+    # ------------------------------------------------- datos e IA de las apps
+
+    @app.get("/api/artifacts/{artifact_id}/data")
+    async def artifact_data_keys(artifact_id: str) -> list[str]:
+        await get_artifact(artifact_id)
+        return await runtime.store.artifact_data_keys(artifact_id)
+
+    @app.get("/api/artifacts/{artifact_id}/data/{key}")
+    async def get_artifact_data(artifact_id: str, key: str) -> ArtifactData:
+        raw = await runtime.store.get_artifact_data(artifact_id, key)
+        return ArtifactData(value=None if raw is None else json.loads(raw))
+
+    @app.put("/api/artifacts/{artifact_id}/data/{key}", status_code=204)
+    async def put_artifact_data(artifact_id: str, key: str, body: ArtifactData) -> Response:
+        if not key or len(key) > 200:
+            raise HTTPException(422, "Clave no valida")
+        try:
+            await runtime.store.put_artifact_data(
+                artifact_id, key, json.dumps(body.value, ensure_ascii=False)
+            )
+        except KeyError as exc:
+            raise HTTPException(404, "Artefacto no encontrado") from exc
+        except ArtifactDataError as exc:
+            raise HTTPException(413, str(exc)) from exc
+        return Response(status_code=204)
+
+    @app.delete("/api/artifacts/{artifact_id}/data/{key}", status_code=204)
+    async def delete_artifact_data(artifact_id: str, key: str) -> Response:
+        await runtime.store.delete_artifact_data(artifact_id, key)
+        return Response(status_code=204)
+
+    @app.post("/api/artifacts/{artifact_id}/ask")
+    async def artifact_ask(artifact_id: str, body: ArtifactAsk) -> ArtifactAnswer:
+        found = await get_artifact(artifact_id)
+        if not found.ai_allowed:
+            raise HTTPException(403, "Esta app aun no tiene permiso para usar la IA")
+        try:
+            text = await runtime.complete(body.prompt, body.system or "")
+        except Exception as exc:
+            raise HTTPException(502, friendly_error(runtime.settings.provider(None), exc)) from exc
+        return ArtifactAnswer(text=text)
 
     # ---------------------------------------------------- adjuntos y proyectos
 

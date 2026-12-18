@@ -252,3 +252,29 @@ class ProjectPatch(BaseModel):
 
 class ProjectFileAdd(BaseModel):
     attachment_id: str
+
+
+class ArtifactPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    pinned: bool | None = None
+    ai_allowed: bool | None = None
+
+
+class ArtifactShare(BaseModel):
+    shared: bool
+    token: str | None = None
+    # Enlace completo si el acceso movil/remoto esta activo (si no, no se puede abrir fuera).
+    url: str | None = None
+
+
+class ArtifactData(BaseModel):
+    value: Any = None
+
+
+class ArtifactAsk(BaseModel):
+    prompt: str = Field(min_length=1, max_length=50_000)
+    system: str | None = Field(default=None, max_length=10_000)
+
+
+class ArtifactAnswer(BaseModel):
+    text: str

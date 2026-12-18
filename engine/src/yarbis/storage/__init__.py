@@ -1,5 +1,6 @@
 from yarbis.storage.db import create_engine_for, migrate
 from yarbis.storage.store import (
+    ArtifactDataError,
     ArtifactDetail,
     ArtifactInfo,
     AttachmentHit,
@@ -16,6 +17,7 @@ from yarbis.storage.store import (
 )
 
 __all__ = [
+    "ArtifactDataError",
     "ArtifactDetail",
     "ArtifactInfo",
     "AttachmentHit",

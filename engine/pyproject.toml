@@ -29,6 +29,8 @@ dependencies = [
     "croniter>=7.0.0",
     "cryptography>=44",
     "pillow>=11",
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]

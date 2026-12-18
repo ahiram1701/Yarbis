@@ -44,7 +44,7 @@ from yarbis.memory import Embedder, MemoryIndex, OpenAICompatEmbedder
 from yarbis.permissions import Mode, PermissionPolicy, Rule, WorkspaceGuard
 from yarbis.plugins import PluginStore
 from yarbis.proactive import Notifier, Scheduler
-from yarbis.providers.base import ModelProvider
+from yarbis.providers.base import ModelProvider, ModelRequest, PTextDelta
 from yarbis.providers.factory import ModelInfo, build_provider, friendly_error, list_model_infos
 from yarbis.remote import (
     REMOTE_TOKEN_SECRET,
@@ -541,6 +541,19 @@ class Runtime:
                 lines.append("Ficheros: " + ", ".join(n for n, _ in texts))
                 lines.append("Son demasiado largos para incluirlos: busca en ellos con `project_search`.")
         return "\n".join(lines) + "\n"
+
+    async def complete(self, prompt: str, system: str = "", max_tokens: int | None = 4096) -> str:
+        """Una peticion al modelo por defecto, sin herramientas (apps de artefactos, utilidades)."""
+        provider = self.overrides.provider or build_provider(self.settings.provider(None), self.secrets)
+        model = self.overrides.model or self.settings.model_for(None)
+        request = ModelRequest(
+            model=model, system=system, messages=[Message.user(prompt)], max_tokens=max_tokens
+        )
+        parts: list[str] = []
+        async for event in provider.stream(request):
+            if isinstance(event, PTextDelta):
+                parts.append(event.text)
+        return "".join(parts)
 
     def workspace_path(self, conversation_settings: dict[str, Any] | None = None) -> Path:
         conv = conversation_settings or {}

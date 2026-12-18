@@ -1,4 +1,4 @@
-import { AlarmClock, Archive, Check, Folder, FolderPlus, MessageSquarePlus, MessageSquareText, Pencil, Pin, Search, Settings, X } from "lucide-react";
+import { AlarmClock, Archive, Check, Folder, FolderPlus, LayoutGrid, MessageSquarePlus, MessageSquareText, Pencil, Pin, Search, Settings, X } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ConversationInfo, ProjectInfo, SearchHit } from "../api/types";
@@ -44,6 +44,9 @@ export const Sidebar = forwardRef<
     loading?: boolean;
     onSettings: () => void;
     settingsOpen: boolean;
+    /** Galeria de artefactos (todas las conversaciones). */
+    onArtifacts?: () => void;
+    artifactsOpen?: boolean;
     /** Resultado «en mensajes»: abrir la conversacion buscando ese texto. */
     onOpenHit?: (id: string, query: string) => void;
   }
@@ -67,6 +70,8 @@ export const Sidebar = forwardRef<
     loading = false,
     onSettings,
     settingsOpen,
+    onArtifacts,
+    artifactsOpen = false,
     api,
     projects,
     project,
@@ -349,6 +354,16 @@ export const Sidebar = forwardRef<
         </label>
       </nav>
 
+      {onArtifacts && (
+        <button
+          type="button"
+          aria-current={artifactsOpen ? "page" : undefined}
+          className={`flex items-center gap-2 border-t border-border px-4 py-3 text-sm hover:bg-hover ${artifactsOpen ? "bg-hover font-medium" : ""}`}
+          onClick={onArtifacts}
+        >
+          <LayoutGrid className="size-4" /> Artefactos
+        </button>
+      )}
       <button
         type="button"
         aria-current={settingsOpen ? "page" : undefined}

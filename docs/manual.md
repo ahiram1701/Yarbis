@@ -25,7 +25,11 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 ## 3. Proyectos, adjuntos y artefactos
 - **Proyectos**: instrucciones propias y archivos de conocimiento (PDF, Word, texto). Yarbis los consulta con `project_search`.
 - **Adjuntos**: arrastra archivos o imágenes al chat (hasta 2 GB cada uno, con barra de progreso). Las fotos grandes se reducen solas antes de enviarlas al modelo (el original se conserva) y, si un documento no cabe entero en el mensaje, Yarbis lo busca y lo lee por partes.
-- **Artefactos**: cuando Yarbis crea un documento, código, HTML, React, SVG o un diagrama Mermaid, se abre en el panel lateral con su historial de versiones. El HTML y React se ejecutan en un iframe aislado, sin acceso a la app ni a la red.
+- **Artefactos**: cuando Yarbis crea un documento, código, HTML, una app React, un SVG o un diagrama Mermaid, se abre en el panel lateral con su historial de versiones. El HTML y React se ejecutan en un iframe aislado, sin acceso a la app ni a la red.
+  - **Galería**: **Artefactos**, en la barra lateral, reúne los de todas las conversaciones: busca, fija, renombra, borra o ve a la conversación de cada uno.
+  - **Ver y exportar**: pantalla completa (en el móvil siempre), ventana aparte, PDF o impresión, PNG (SVG y diagramas), Word (documentos) y Excel (tablas o CSV).
+  - **Compartir**: crea un enlace de solo lectura y revócalo cuando quieras. Se abre desde otros dispositivos si tienes activado el acceso desde el móvil (Ajustes → Móvil).
+  - **Apps vivas**: las apps React pueden usar `recharts`, `d3` y `lucide-react`, guardar datos entre visitas (`yarbis.storage`, hasta 5 MB) y preguntar a la IA (`yarbis.ask`). La primera vez que una app quiere usar la IA te pide permiso.
 
 ## 4. Memoria
 Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes → Memoria** puedes buscar, añadir y borrar recuerdos, y elegir el modelo de embeddings: con él la búsqueda también entiende sinónimos; sin él, se usa solo texto completo.

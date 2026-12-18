@@ -248,6 +248,38 @@ test("crear artefactos html, react y markdown y verlos en el panel", async ({ pa
   await expect(panel.getByRole("heading", { name: "Saludo" })).toBeVisible();
 });
 
+test("apps con datos guardados, exportar a Word y galeria de artefactos", async ({ page }) => {
+  await page.goto(open);
+  await page.getByRole("button", { name: "Crear conversación" }).click();
+  const box = page.getByRole("textbox", { name: "Mensaje" });
+  const panel = page.getByRole("complementary", { name: "Artefacto" });
+
+  // App React con recharts y window.yarbis.storage: cuenta sus visitas.
+  await box.fill("artefacto app");
+  await box.press("Enter");
+  const frame = page.frameLocator('[data-testid="artifact-frame"]');
+  await expect(frame.locator("#visitas")).toHaveText("Visitas: 1", { timeout: 15000 });
+  await expect(frame.locator(".recharts-bar-rectangle").first()).toBeVisible();
+
+  await box.fill("artefacto informe");
+  await box.press("Enter");
+  await expect(panel.getByRole("heading", { name: "Ventas", level: 2 })).toBeVisible();
+  await panel.getByRole("button", { name: "Exportar artefacto" }).click();
+  await expect(page.getByRole("menuitem", { name: "Excel (.xlsx)" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Word (.docx)" }).click();
+  expect((await download).suggestedFilename()).toBe("Ventas.docx");
+
+  // Galeria: la app vuelve a abrirse con sus datos (segunda visita).
+  await page.getByRole("button", { name: "Artefactos", exact: true }).click();
+  const items = page.getByTestId("gallery-item");
+  await expect(items.filter({ hasText: "Visitas" }).first()).toBeVisible();
+  await items.filter({ hasText: "Visitas" }).first().getByRole("button", { name: "Fijar" }).click();
+  await expect(items.first()).toContainText("Visitas");
+  await items.first().getByRole("button").first().click();
+  await expect(frame.locator("#visitas")).toHaveText("Visitas: 2", { timeout: 15000 });
+});
+
 test("crear una tarea programada, ejecutarla y ver el aviso", async ({ page }) => {
   await page.goto(open);
   await page.getByRole("button", { name: "Ajustes" }).click();
