@@ -14,7 +14,7 @@ describe("artifact-frame", () => {
   it("no deja que el codigo cierre su etiqueta script", () => {
     expect(escapeScript('a = "</script><img src=x>"')).toBe('a = "<\\/script><img src=x>"');
     const doc = reactDocument('var s = "</SCRIPT>";', { react: "module.exports = {};" });
-    expect(doc.match(/<\/script>/gi)).toHaveLength(1);
+    expect(doc.match(/<\/script>/gi)).toHaveLength(2); // puente + componente
     expect(doc).toContain('defs["react"]');
   });
 

@@ -11,13 +11,23 @@ export const FRAME_CSP =
 
 const HEAD = `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">`;
 
+/**
+ * `window.yarbis` dentro del iframe: guardar datos entre visitas y preguntar a la IA.
+ * Habla con la ventana de Yarbis por postMessage (el iframe no tiene red ni token); la
+ * ventana valida que el mensaje viene de este iframe y hace la llamada al motor.
+ */
+export const BRIDGE_SCRIPT = `(function(){var seq=0,wait={};
+window.addEventListener("message",function(e){var d=e.data;if(e.source!==parent||!d)return;if(d.yarbisPrint){window.print();return}if(d.yarbisReply===undefined)return;var w=wait[d.yarbisReply];if(!w)return;delete wait[d.yarbisReply];d.error?w[1](new Error(d.error)):w[0](d.value);});
+function call(op,args){return new Promise(function(ok,ko){var id=++seq;wait[id]=[ok,ko];parent.postMessage({yarbisCall:id,op:op,args:args||{}},"*");});}
+window.yarbis={storage:{get:function(k){return call("get",{key:String(k)})},set:function(k,v){return call("set",{key:String(k),value:v===undefined?null:JSON.parse(JSON.stringify(v))})},delete:function(k){return call("delete",{key:String(k)})},keys:function(){return call("keys")}},ask:function(p,o){return call("ask",{prompt:String(p),system:o&&o.system?String(o.system):undefined})}};})();`;
+
 /** Evita que un "</script" dentro del codigo cierre la etiqueta que lo contiene. */
 export function escapeScript(source: string): string {
   return source.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
 }
 
 export function htmlDocument(content: string): string {
-  return HEAD + content;
+  return `${HEAD}<script>${BRIDGE_SCRIPT}</script>${content}`;
 }
 
 export function svgDocument(svg: string): string {
@@ -38,12 +48,12 @@ window.process={env:{NODE_ENV:"production"}};
 var defs={},cache={};
 function show(e){var p=document.createElement("pre");p.style.cssText="color:#b00020;white-space:pre-wrap;padding:12px;font:13px monospace";p.textContent=String((e&&e.stack)||e);document.body.replaceChildren(p);}
 window.addEventListener("error",function(e){show(e.error||e.message)});
-function req(name){if(cache[name])return cache[name].exports;var d=defs[name];if(!d)throw new Error("Modulo no disponible en artefactos: "+name+" (solo react)");var m={exports:{}};cache[name]=m;d(m,m.exports,req);return m.exports;}
+function req(name){if(cache[name])return cache[name].exports;var d=defs[name];if(!d)throw new Error("Modulo no disponible en artefactos: "+name+" (hay react, recharts, d3 y lucide-react)");var m={exports:{}};cache[name]=m;d(m,m.exports,req);return m.exports;}
 ${defs}
 defs["__artifact"]=function(module,exports,require){${compiled}\n};
 try{var mod=req("__artifact");var App=mod.default||mod;if(typeof App!=="function")throw new Error("El artefacto debe exportar un componente por defecto (export default)");req("react-dom/client").createRoot(document.getElementById("root")).render(req("react").createElement(App));}catch(e){show(e)}
 `;
-  return `${HEAD}<style>body{margin:0;font-family:system-ui,sans-serif}</style><div id="root"></div><script>${escapeScript(script)}</script>`;
+  return `${HEAD}<script>${BRIDGE_SCRIPT}</script><style>body{margin:0;font-family:system-ui,sans-serif}</style><div id="root"></div><script>${escapeScript(script)}</script>`;
 }
 
 /** Extension de descarga segun el tipo ("code:python" -> ".py"). */

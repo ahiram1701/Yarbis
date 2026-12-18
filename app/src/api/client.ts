@@ -23,6 +23,8 @@ import {
   type RemoteStatus,
   type ImportReport,
   type ArtifactInfo,
+  type ArtifactPatch,
+  type ArtifactShare,
   type AttachmentInfo,
   type CatalogEntry,
   type ForgedVersion,
@@ -299,6 +301,31 @@ export class ApiClient {
     this.request<ArtifactInfo[]>("GET", `/api/conversations/${conversationId}/artifacts`);
   getArtifact = (id: string, version?: number) =>
     this.request<ArtifactDetail>("GET", `/api/artifacts/${id}${version ? `?version=${version}` : ""}`);
+  listAllArtifacts = (query = "") => this.request<ArtifactInfo[]>("GET", `/api/artifacts${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+  patchArtifact = (id: string, body: ArtifactPatch) => this.request<ArtifactDetail>("PATCH", `/api/artifacts/${id}`, body);
+  deleteArtifact = (id: string) => this.request<void>("DELETE", `/api/artifacts/${id}`);
+  artifactShare = (id: string) => this.request<ArtifactShare>("GET", `/api/artifacts/${id}/share`);
+  shareArtifact = (id: string) => this.request<ArtifactShare>("POST", `/api/artifacts/${id}/share`);
+  unshareArtifact = (id: string) => this.request<void>("DELETE", `/api/artifacts/${id}/share`);
+  artifactDataKeys = (id: string) => this.request<string[]>("GET", `/api/artifacts/${id}/data`);
+  getArtifactData = async (id: string, key: string) =>
+    (await this.request<{ value: unknown }>("GET", `/api/artifacts/${id}/data/${encodeURIComponent(key)}`)).value;
+  putArtifactData = (id: string, key: string, value: unknown) =>
+    this.request<void>("PUT", `/api/artifacts/${id}/data/${encodeURIComponent(key)}`, { value });
+  deleteArtifactData = (id: string, key: string) => this.request<void>("DELETE", `/api/artifacts/${id}/data/${encodeURIComponent(key)}`);
+  askFromArtifact = async (id: string, prompt: string, system?: string) =>
+    (await this.request<{ text: string }>("POST", `/api/artifacts/${id}/ask`, { prompt, system: system ?? null })).text;
+  /** Fichero de Office del artefacto (DOCX o XLSX) como Blob. */
+  async exportArtifact(id: string, format: "docx" | "xlsx"): Promise<Blob> {
+    const response = await this.fetchImpl(`${this.conn.baseUrl}/api/artifacts/${id}/export?format=${format}`, {
+      headers: { Authorization: `Bearer ${this.conn.token}` },
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { detail?: unknown };
+      throw new ApiError(response.status, typeof payload.detail === "string" ? payload.detail : response.statusText);
+    }
+    return response.blob();
+  }
   listProjects = () => this.request<ProjectInfo[]>("GET", "/api/projects");
   createProject = (name: string) => this.request<ProjectInfo>("POST", "/api/projects", { name });
   getProject = (id: string) => this.request<ProjectInfo>("GET", `/api/projects/${id}`);

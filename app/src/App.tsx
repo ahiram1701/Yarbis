@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient } from "./api/client";
 import { forgetConnection, isPaired, NotPairedError, resolveConnection, type EngineConnection } from "./api/connection";
 import type { ConversationInfo, Mode, ProjectInfo } from "./api/types";
+import { ArtifactGallery } from "./components/ArtifactGallery";
+import { ArtifactPanel } from "./components/ArtifactPanel";
 import { BootSequence } from "./components/BootSequence";
 import { ChatView } from "./components/ChatView";
 import { ConnectionBanner } from "./components/ConnectionBanner";
@@ -11,6 +13,7 @@ import { HoloBackdrop } from "./components/HoloBackdrop";
 import { PairScreen } from "./components/PairScreen";
 import { ProjectPanel } from "./components/ProjectPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { SharedArtifact } from "./components/SharedArtifact";
 import { Sidebar } from "./components/Sidebar";
 import { Toaster } from "./components/Toaster";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -23,7 +26,18 @@ import { feedback, unlockAudioOnGesture } from "./lib/sounds";
 import { toast } from "./lib/toast";
 import { followVisualViewport } from "./lib/viewport";
 
+const PARAMS = new URLSearchParams(window.location.search);
+/** Enlace publico de un artefacto: no necesita sesion ni motor emparejado. */
+const SHARE_TOKEN = PARAMS.get("share");
+/** Ventana propia de un artefacto (abierta desde el panel). */
+const STANDALONE_ARTIFACT = PARAMS.get("artifact");
+
 export function App({ connection }: { connection?: EngineConnection }) {
+  if (SHARE_TOKEN) return <SharedArtifact token={SHARE_TOKEN} />;
+  return <EngineApp connection={connection} />;
+}
+
+function EngineApp({ connection }: { connection?: EngineConnection }) {
   const [conn, setConn] = useState<EngineConnection | null>(connection ?? null);
   const [fatal, setFatal] = useState<string | null>(null);
   // Movil sin emparejar: pantalla del codigo (con el motivo, si se revoco el acceso).
@@ -84,6 +98,7 @@ export function App({ connection }: { connection?: EngineConnection }) {
         </span>
       </div>
     );
+  if (STANDALONE_ARTIFACT) return <ArtifactPanel api={api(conn)} artifactId={STANDALONE_ARTIFACT} refresh={0} standalone />;
   return <Workspace api={api(conn)} />;
 }
 
@@ -101,6 +116,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   // Resultado de busqueda «en mensajes»: abrir la conversacion con la busqueda ya escrita.
   const [jumpSearch, setJumpSearch] = useState<{ id: string; query: string; n: number } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showGallery, setShowGallery] = useState(false);
   const [projects, setProjects] = useState<ProjectInfo[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [editingProject, setEditingProject] = useState<string | null>(null);
@@ -310,7 +326,11 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
 
   // Presencia: el motor solo avisa de lo que no tienes delante.
   const presence = useRef<PresenceHandle | null>(null);
-  const viewing = showSettings || editingProject ? null : selected;
+  const viewing = showSettings || editingProject || showGallery ? null : selected;
+  // Abrir ajustes, un proyecto u otra conversacion cierra la galeria.
+  useEffect(() => {
+    if (showSettings || editingProject) setShowGallery(false);
+  }, [showSettings, editingProject]);
   useEffect(() => {
     presence.current = startPresence(api, null);
     return () => {
@@ -325,6 +345,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   // Avisos nativos del sistema en el escritorio (Tauri).
   const openFromNotification = useRef<(id: string) => void>(() => {});
   openFromNotification.current = (id: string) => {
+    setShowGallery(false);
     setShowSettings(false);
     setEditingProject(null);
     setMenu(false);
@@ -395,9 +416,17 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         onSelect={(id) => {
           setShowSettings(false);
           setEditingProject(null);
+          setShowGallery(false);
           setMenu(false);
           setSelected(id);
         }}
+        onArtifacts={() => {
+          setShowSettings(false);
+          setEditingProject(null);
+          setMenu(false);
+          setShowGallery(true);
+        }}
+        artifactsOpen={showGallery}
         onOpenHit={(id, query) => {
           setShowSettings(false);
           setEditingProject(null);
@@ -454,7 +483,17 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       <main className="holo-layer flex min-w-0 flex-1 flex-col">
         <UpdateBanner api={api} />
         <div className="min-h-0 flex-1">
-        {showSettings ? (
+        {showGallery ? (
+          <ArtifactGallery
+            api={api}
+            onClose={() => setShowGallery(false)}
+            onOpenConversation={(id) => {
+              setShowGallery(false);
+              setProject(null);
+              setSelected(id);
+            }}
+          />
+        ) : showSettings ? (
           <SettingsPanel api={api} onClose={() => setShowSettings(false)} onSaved={loadDefaults} onOpenConversation={(id) => openFromNotification.current(id)} />
         ) : editingProject ? (
           <ProjectPanel

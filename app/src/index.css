@@ -1179,3 +1179,20 @@ button {
   background-color: var(--color-accent);
   color: #fff;
 }
+
+/* Imprimir (o guardar como PDF) solo el artefacto abierto. */
+@media print {
+  body.printing-artifact * {
+    visibility: hidden;
+  }
+  body.printing-artifact .artifact-print,
+  body.printing-artifact .artifact-print * {
+    visibility: visible;
+  }
+  body.printing-artifact .artifact-print {
+    position: absolute;
+    inset: 0;
+    background: white;
+    color: black;
+  }
+}

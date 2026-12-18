@@ -64,6 +64,38 @@ DEMO_ARTIFACTS = {
         ),
     },
     "markdown": {"kind": "markdown", "title": "Notas", "content": "# Notas\n\n- uno\n- dos\n"},
+    "informe": {
+        "kind": "markdown",
+        "title": "Ventas",
+        "content": "# Ventas\n\n| mes | total |\n|---|---:|\n| enero | 120 |\n| febrero | 95 |\n",
+    },
+    "app": {
+        "kind": "react",
+        "title": "Visitas",
+        "content": (
+            'import { useEffect, useState } from "react";\n'
+            'import { BarChart, Bar, XAxis } from "recharts";\n\n'
+            "export default function Visitas() {\n"
+            "  const [n, setN] = useState(null);\n"
+            "  useEffect(() => {\n"
+            '    yarbis.storage.get("visitas").then((v) => {\n'
+            "      const next = (v || 0) + 1;\n"
+            "      setN(next);\n"
+            '      return yarbis.storage.set("visitas", next);\n'
+            "    });\n"
+            "  }, []);\n"
+            '  const data = [{ d: "lun", v: 3 }, { d: "mar", v: 5 }];\n'
+            "  return (\n"
+            "    <div>\n"
+            '      <p id="visitas">Visitas: {n ?? "..."}</p>\n'
+            "      <BarChart width={300} height={150} data={data}>\n"
+            '        <XAxis dataKey="d" /><Bar dataKey="v" fill="#0aa" />\n'
+            "      </BarChart>\n"
+            "    </div>\n"
+            "  );\n"
+            "}\n"
+        ),
+    },
 }
 
 DEMO_IDS = ("demo-agent", "demo-forge", "demo-shout", "demo-artifact", "demo-followup")

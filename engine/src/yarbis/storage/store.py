@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import re
+import secrets
 import unicodedata
 import uuid
 from collections.abc import Callable, Iterable
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from yarbis.core.messages import ContentBlock, Message
 from yarbis.storage.models import (
+    ArtifactDataRow,
     ArtifactRow,
     ArtifactVersionRow,
     AttachmentRow,
@@ -192,6 +194,10 @@ class ArtifactInfo(BaseModel):
     kind: str
     version: int
     updated_at: datetime
+    pinned: bool = False
+    shared: bool = False
+    ai_allowed: bool = False
+    conversation_title: str | None = None
 
 
 class ArtifactDetail(ArtifactInfo):
@@ -256,6 +262,28 @@ def _project(row: ProjectRow, files: list[AttachmentInfo]) -> ProjectInfo:
         updated_at=row.updated_at,
         files=files,
     )
+
+
+def _artifact_info(row: ArtifactRow, version: int, conversation_title: str | None = None) -> ArtifactInfo:
+    return ArtifactInfo(
+        id=row.id,
+        conversation_id=row.conversation_id,
+        title=row.title,
+        kind=row.kind,
+        version=version,
+        updated_at=row.updated_at,
+        pinned=bool(row.pinned),
+        shared=row.share_token is not None,
+        ai_allowed=bool(row.ai_allowed),
+        conversation_title=conversation_title,
+    )
+
+
+MAX_ARTIFACT_DATA_BYTES = 5 * 1024 * 1024
+
+
+class ArtifactDataError(ValueError):
+    pass
 
 
 def _fts_query(query: str) -> str:
@@ -747,14 +775,7 @@ class Store:
                 ArtifactVersionRow(artifact_id=row.id, version=version, content=content, run_id=run_id)
             )
             await session.flush()
-            return ArtifactInfo(
-                id=row.id,
-                conversation_id=conversation_id,
-                title=row.title,
-                kind=row.kind,
-                version=version,
-                updated_at=row.updated_at,
-            )
+            return _artifact_info(row, version)
 
     async def list_artifacts(self, conversation_id: str) -> list[ArtifactInfo]:
         async with self._session() as session:
@@ -765,17 +786,7 @@ class Store:
                 .group_by(ArtifactRow.id)
                 .order_by(ArtifactRow.created_at)
             )
-            return [
-                ArtifactInfo(
-                    id=a.id,
-                    conversation_id=a.conversation_id,
-                    title=a.title,
-                    kind=a.kind,
-                    version=v,
-                    updated_at=a.updated_at,
-                )
-                for a, v in rows
-            ]
+            return [_artifact_info(a, v) for a, v in rows]
 
     async def get_artifact(self, artifact_id: str, version: int | None = None) -> ArtifactDetail | None:
         async with self._session() as session:
@@ -793,15 +804,120 @@ class Store:
             if chosen is None:
                 return None
             return ArtifactDetail(
-                id=row.id,
-                conversation_id=row.conversation_id,
-                title=row.title,
-                kind=row.kind,
-                version=chosen.version,
-                updated_at=row.updated_at,
+                **_artifact_info(row, chosen.version).model_dump(),
                 content=chosen.content,
                 versions=[v.version for v in versions],
             )
+
+    async def all_artifacts(self, query: str = "", limit: int = 500) -> list[ArtifactInfo]:
+        """Galeria: los artefactos de todas las conversaciones (fijados primero, luego recientes)."""
+        async with self._session() as session:
+            stmt = (
+                select(ArtifactRow, func.max(ArtifactVersionRow.version), ConversationRow.title)
+                .join(ArtifactVersionRow, ArtifactVersionRow.artifact_id == ArtifactRow.id)
+                .join(ConversationRow, ConversationRow.id == ArtifactRow.conversation_id)
+                .group_by(ArtifactRow.id)
+                .order_by(ArtifactRow.pinned.desc(), ArtifactRow.updated_at.desc())
+                .limit(limit)
+            )
+            if query.strip():
+                like = f"%{query.strip()}%"
+                stmt = stmt.where(ArtifactRow.title.ilike(like) | ConversationRow.title.ilike(like))
+            rows = await session.execute(stmt)
+            return [_artifact_info(a, v, t) for a, v, t in rows]
+
+    async def update_artifact(
+        self,
+        artifact_id: str,
+        *,
+        title: str | None = None,
+        pinned: bool | None = None,
+        ai_allowed: bool | None = None,
+    ) -> bool:
+        async with self._session.begin() as session:
+            row = await session.get(ArtifactRow, artifact_id)
+            if row is None:
+                return False
+            if title is not None and title.strip():
+                row.title = title.strip()[:200]
+            if pinned is not None:
+                row.pinned = pinned
+            if ai_allowed is not None:
+                row.ai_allowed = ai_allowed
+            return True
+
+    async def delete_artifact(self, artifact_id: str) -> bool:
+        async with self._session.begin() as session:
+            row = await session.get(ArtifactRow, artifact_id)
+            if row is None:
+                return False
+            await session.execute(delete(ArtifactDataRow).where(ArtifactDataRow.artifact_id == artifact_id))
+            await session.execute(
+                delete(ArtifactVersionRow).where(ArtifactVersionRow.artifact_id == artifact_id)
+            )
+            await session.delete(row)
+            return True
+
+    async def set_artifact_share(self, artifact_id: str, enabled: bool) -> str | None:
+        """Crea (o reutiliza) el token del enlace publico, o lo revoca. None si no existe."""
+        async with self._session.begin() as session:
+            row = await session.get(ArtifactRow, artifact_id)
+            if row is None:
+                return None
+            if not enabled:
+                row.share_token = None
+                return ""
+            if row.share_token is None:
+                row.share_token = secrets.token_urlsafe(24)
+            return row.share_token
+
+    async def artifact_by_share(self, token: str) -> ArtifactDetail | None:
+        if not token:
+            return None
+        async with self._session() as session:
+            artifact_id = await session.scalar(select(ArtifactRow.id).where(ArtifactRow.share_token == token))
+        return await self.get_artifact(artifact_id) if artifact_id else None
+
+    async def artifact_data_keys(self, artifact_id: str) -> list[str]:
+        async with self._session() as session:
+            rows = await session.scalars(
+                select(ArtifactDataRow.key)
+                .where(ArtifactDataRow.artifact_id == artifact_id)
+                .order_by(ArtifactDataRow.key)
+            )
+            return list(rows)
+
+    async def get_artifact_data(self, artifact_id: str, key: str) -> str | None:
+        async with self._session() as session:
+            row = await session.get(ArtifactDataRow, (artifact_id, key))
+            return row.value if row else None
+
+    async def put_artifact_data(self, artifact_id: str, key: str, value: str) -> None:
+        """Guarda un valor JSON; el total por artefacto no pasa de MAX_ARTIFACT_DATA_BYTES."""
+        async with self._session.begin() as session:
+            if await session.get(ArtifactRow, artifact_id) is None:
+                raise KeyError(artifact_id)
+            used = await session.scalar(
+                select(func.coalesce(func.sum(func.length(ArtifactDataRow.value)), 0)).where(
+                    ArtifactDataRow.artifact_id == artifact_id, ArtifactDataRow.key != key
+                )
+            )
+            if int(used or 0) + len(value) > MAX_ARTIFACT_DATA_BYTES:
+                raise ArtifactDataError("La app supera los 5 MB de datos guardados")
+            row = await session.get(ArtifactDataRow, (artifact_id, key))
+            if row is None:
+                session.add(ArtifactDataRow(artifact_id=artifact_id, key=key, value=value))
+            else:
+                row.value = value
+                row.updated_at = utcnow()
+
+    async def delete_artifact_data(self, artifact_id: str, key: str) -> bool:
+        async with self._session.begin() as session:
+            row = await session.get(ArtifactDataRow, (artifact_id, key))
+            if row is None:
+                return False
+            await session.delete(row)
+            return True
 
     # ---------------------------------------------------------------- adjuntos
 

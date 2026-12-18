@@ -67,6 +67,8 @@ export interface EngineEvent {
 }
 export type ImportReport = Out<S["ImportReport"]>;
 export type ArtifactDetail = Out<S["ArtifactDetail"]>;
+export type ArtifactPatch = S["ArtifactPatch"];
+export type ArtifactShare = Out<S["ArtifactShare"]>;
 export type ProjectInfo = Omit<Out<S["ProjectInfo"]>, "files"> & { files: AttachmentInfo[] };
 export type PluginInfo = Out<S["PluginInfo"]>;
 export type Mode = S["PermissionSettings"]["mode"];
