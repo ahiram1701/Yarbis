@@ -33,7 +33,13 @@ const SENTENCE_END = /([.!?¡¿…;:]+["»”')\]]*\s+|\n\s*\n|\n(?=\s*[-*\d#>])
  * Corta el texto que va llegando en frases completas. Devuelve las frases listas
  * y lo que queda pendiente (una frase a medias). Con `final` lo devuelve todo.
  */
-export function splitSentences(buffer: string, final = false, minChars = 24): { ready: string[]; rest: string } {
+export function splitSentences(
+  buffer: string,
+  final = false,
+  minChars = 24,
+  /** Aun no se ha dicho nada: vale cortar en una coma para empezar a hablar antes. */
+  eager = false,
+): { ready: string[]; rest: string } {
   const ready: string[] = [];
   let start = 0;
   let pending = "";
@@ -48,11 +54,42 @@ export function splitSentences(buffer: string, final = false, minChars = 24): { 
     }
   }
   let rest = pending + buffer.slice(start);
+  if (eager && !ready.length && !final) {
+    const comma = /[,—–]\s+/g;
+    let cut = -1;
+    for (const m of rest.matchAll(comma)) {
+      const end = (m.index ?? 0) + m[0].length;
+      if (cleanForSpeech(rest.slice(0, end)).length >= 40) {
+        cut = end;
+        break;
+      }
+    }
+    if (cut > 0) {
+      ready.push(rest.slice(0, cut));
+      rest = rest.slice(cut);
+    }
+  }
   if (final && rest.trim()) {
     ready.push(rest);
     rest = "";
   }
   return { ready: ready.map(cleanForSpeech).filter(Boolean), rest };
+}
+
+/**
+ * La frase parece a medias (acaba en "y", "pero", "este...", una coma): seguramente
+ * solo estas pensando y vas a seguir hablando.
+ */
+export function looksUnfinished(text: string): boolean {
+  const t = text
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (!t) return false;
+  if (/(,|\.\.\.|…|-)$/.test(t)) return true;
+  const last = t.replace(/[^a-z\s]/g, " ").trim().split(/\s+/).pop() ?? "";
+  return ["y", "o", "e", "u", "pero", "que", "porque", "entonces", "este", "eh", "em", "mm", "ehh", "osea", "pues", "como", "de", "del", "la", "el", "los", "las", "un", "una", "con", "para", "por", "en", "a", "si", "cuando", "donde", "mi", "tu"].includes(last);
 }
 
 /** "Si", "vale", "adelante"... -> true; "no", "cancela"... -> false; otra cosa -> null. */
@@ -70,12 +107,30 @@ export function yesOrNo(text: string): boolean | null {
 
 // ------------------------------------------------------------------- audio
 
-/** Mezcla a mono y remuestrea a `rate` Hz (interpolacion lineal). */
+/**
+ * Remuestrea a `rate` Hz. Al bajar (48 kHz -> 16 kHz) promedia cada ventana: sin ese
+ * filtro, las frecuencias altas se "doblan" (aliasing) y Whisper entiende peor.
+ */
 export function resample(input: Float32Array, fromRate: number, rate = SAMPLE_RATE): Float32Array {
   if (fromRate === rate) return input;
   const length = Math.max(0, Math.floor((input.length * rate) / fromRate));
   const out = new Float32Array(length);
   const step = fromRate / rate;
+  if (step > 1) {
+    for (let i = 0; i < length; i++) {
+      const from = i * step;
+      const to = Math.min(input.length, from + step);
+      let sum = 0;
+      let weight = 0;
+      for (let k = Math.floor(from); k < Math.ceil(to); k++) {
+        const w = Math.min(k + 1, to) - Math.max(k, from); // parte de la muestra dentro de la ventana
+        sum += input[k] * w;
+        weight += w;
+      }
+      out[i] = weight ? sum / weight : 0;
+    }
+    return out;
+  }
   for (let i = 0; i < length; i++) {
     const pos = i * step;
     const left = Math.floor(pos);
@@ -126,28 +181,43 @@ export function rms(frame: Float32Array): number {
 export class SpeechDetector {
   noise = 0.004;
   speaking = false;
-  /** Multiplica el umbral (mas alto mientras Yarbis habla, para no oirse a si mismo). */
+  /** Multiplica el umbral (algo mas alto mientras Yarbis habla, para no oirse a si mismo). */
   sensitivity = 1;
+  /** Mientras Yarbis habla no aprende el "ruido": aprenderia su propio eco y dejaria de oirte. */
+  freezeNoise = false;
   private voiced = 0;
   private silence = 0;
+  private talked = 0;
+  private held = false;
 
-  constructor(
-    private readonly opts: { startMs: number; endMs: number; minLevel: number } = { startMs: 160, endMs: 900, minLevel: 0.012 },
-  ) {}
+  private readonly opts: { startMs: number; endMs: number; minLevel: number; holdMs: number };
 
-  /** Devuelve "start", "end" o null. */
-  push(level: number, ms: number): "start" | "end" | null {
+  constructor(opts: Partial<SpeechDetector["opts"]> = {}) {
+    this.opts = { startMs: 160, endMs: 1200, minLevel: 0.012, holdMs: 600, ...opts };
+  }
+
+  /**
+   * Devuelve "start", "hold" (llevas `holdMs` hablando: no era una tos), "end" o null.
+   */
+  push(level: number, ms: number): "start" | "hold" | "end" | null {
     const threshold = Math.max(this.opts.minLevel, this.noise * 3) * this.sensitivity;
     const loud = level > threshold;
     if (!this.speaking) {
-      if (!loud) this.noise = this.noise * 0.95 + level * 0.05; // aprende el ruido de fondo
+      if (!loud && !this.freezeNoise) this.noise = this.noise * 0.95 + level * 0.05; // aprende el ruido de fondo
       this.voiced = loud ? this.voiced + ms : Math.max(0, this.voiced - ms);
       if (this.voiced >= this.opts.startMs) {
         this.speaking = true;
         this.silence = 0;
+        this.talked = this.voiced;
+        this.held = false;
         return "start";
       }
       return null;
+    }
+    if (loud) this.talked += ms;
+    if (!this.held && this.talked >= this.opts.holdMs) {
+      this.held = true;
+      return "hold";
     }
     this.silence = loud ? 0 : this.silence + ms;
     if (this.silence >= this.opts.endMs) {
@@ -162,6 +232,8 @@ export class SpeechDetector {
     this.speaking = false;
     this.voiced = 0;
     this.silence = 0;
+    this.talked = 0;
+    this.held = false;
   }
 }
 
@@ -169,6 +241,8 @@ export interface MicEvents {
   /** Nivel 0..1 aproximado, para animar. */
   onLevel?: (level: number) => void;
   onSpeechStart?: () => void;
+  /** Sigues hablando tras ~0,6 s: es voz de verdad (para interrumpir sin esperar). */
+  onSpeechHold?: () => void;
   /** Lo que dijiste, en WAV de 16 kHz. */
   onUtterance?: (wav: Blob, seconds: number) => void;
   /** El sistema cerro el micro (pantalla bloqueada, otra app lo cogio...). */
@@ -243,6 +317,8 @@ export class Mic {
         this.chunks = [...this.preroll];
         this.preroll = [];
         this.events.onSpeechStart?.();
+      } else if (change === "hold") {
+        this.events.onSpeechHold?.();
       } else if (change === "end") {
         this.recording = false;
         this.emit(rate);
@@ -321,6 +397,8 @@ export interface SpeakerOptions {
   speed?: number;
   language?: string;
   onSpeaking?: (speaking: boolean) => void;
+  /** La frase que empieza a sonar (subtitulos); "" al callarse. */
+  onSentence?: (text: string) => void;
 }
 
 // Un solo <audio> para todas las respuestas. Safari (iPhone) solo deja sonar un audio
@@ -353,6 +431,25 @@ export function systemVoices(): SpeechSynthesisVoice[] {
   return typeof speechSynthesis === "undefined" ? [] : speechSynthesis.getVoices();
 }
 
+let decoder: AudioContext | null = null;
+
+/** Volumen (0..1) cada 50 ms de un audio; sin pasar el audio por WebAudio al sonar (iPhone). */
+async function envelopeOf(blob: Blob): Promise<number[]> {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return [];
+    decoder ??= new Ctx();
+    const buffer = await decoder.decodeAudioData(await blob.arrayBuffer());
+    const data = buffer.getChannelData(0);
+    const step = Math.max(1, Math.floor(buffer.sampleRate / 20));
+    const out: number[] = [];
+    for (let i = 0; i < data.length; i += step) out.push(Math.min(1, rms(data.subarray(i, i + step)) * 5));
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 /** Cola de frases que se leen en orden; `stop` lo corta todo (interrupcion). */
 export class Speaker {
   private queue: string[] = [];
@@ -362,8 +459,26 @@ export class Speaker {
   private ducked = false;
   private prefetch = new Map<string, Promise<Blob>>();
   private idleWaiters: (() => void)[] = [];
+  // Volumen de la frase que suena, en trozos de 50 ms (para animar el orbe).
+  private envelope: number[] = [];
 
   constructor(public opts: SpeakerOptions) {}
+
+  /** Cambia voz, velocidad... desde la siguiente frase. */
+  setOptions(patch: Partial<SpeakerOptions>) {
+    this.opts = { ...this.opts, ...patch };
+    this.prefetch.clear(); // el audio ya pedido seria con la voz anterior
+  }
+
+  /** Nivel 0..1 de la voz de Yarbis ahora mismo. */
+  level(): number {
+    if (!this.playing || this.ducked) return 0;
+    const audio = this.audio;
+    if (audio && this.envelope.length) return this.envelope[Math.floor(audio.currentTime * 20)] ?? 0;
+    // Voz del sistema: no hay audio que medir, un pulso de habla.
+    const t = performance.now() / 1000;
+    return 0.35 + 0.25 * Math.abs(Math.sin(t * 7)) * Math.abs(Math.sin(t * 2.3));
+  }
 
   get busy(): boolean {
     return this.playing || this.queue.length > 0;
@@ -416,6 +531,7 @@ export class Speaker {
   private finish() {
     if (this.playing) {
       this.playing = false;
+      this.opts.onSentence?.("");
       this.opts.onSpeaking?.(false);
     }
     const waiters = this.idleWaiters;
@@ -428,6 +544,7 @@ export class Speaker {
     this.opts.onSpeaking?.(true);
     while (this.queue.length && generation === this.generation) {
       const text = this.queue.shift()!;
+      this.opts.onSentence?.(text);
       try {
         if (this.opts.engine === "system" || !this.opts.fetchAudio) await this.speakSystem(text);
         else await this.playAudio(text, generation);
@@ -459,6 +576,8 @@ export class Speaker {
     const pending = this.prefetch.get(text) ?? this.opts.fetchAudio!(text);
     this.prefetch.delete(text);
     const blob = await pending;
+    if (generation !== this.generation) return;
+    this.envelope = await envelopeOf(blob);
     if (generation !== this.generation) return;
     const audio = audioElement();
     const url = URL.createObjectURL(blob);

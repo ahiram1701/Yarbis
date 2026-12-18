@@ -1,5 +1,6 @@
 import { Camera, Flashlight, Loader2, RotateCcw, SwitchCamera, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { touchDevice, useCameraStream } from "../lib/camera";
 import { createPortal } from "react-dom";
 
 export function canUseCamera(): boolean {
@@ -18,76 +19,14 @@ export async function grabFrame(video: HTMLVideoElement, quality = 0.9): Promise
   return new File([blob], `camara-${stamp}.jpg`, { type: "image/jpeg" });
 }
 
-const touch = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse) and (hover: none)").matches === true;
-
-/** Brillo medio (0-255) de una muestra pequeña del video. */
-function brightness(video: HTMLVideoElement, canvas: HTMLCanvasElement): number {
-  canvas.width = 32;
-  canvas.height = 18;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return 255;
-  ctx.drawImage(video, 0, 0, 32, 18);
-  const data = ctx.getImageData(0, 0, 32, 18).data;
-  let sum = 0;
-  for (let i = 0; i < data.length; i += 4) sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-  return sum / (data.length / 4);
-}
-
-type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
-
 /** Visor de la cámara: hacer una foto, revisarla y adjuntarla al mensaje. */
 export function CameraCapture({ onPhoto, onClose }: { onPhoto: (file: File) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
-  const track = useRef<MediaStreamTrack | null>(null);
-  // En el móvil, la de atrás: lo normal es fotografiar algo, no a uno mismo.
-  const [facing, setFacing] = useState<"user" | "environment">(touch ? "environment" : "user");
-  const [error, setError] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-  const [dark, setDark] = useState(false);
-  const [torch, setTorch] = useState<boolean | null>(null); // null: la cámara no tiene linterna
-  const [cameras, setCameras] = useState(2);
+  const { facing, flip, error: camError, ready, dark, torch, toggleTorch, canFlip } = useCameraStream(video);
+  const [shotError, setShotError] = useState<string | null>(null);
+  const error = camError ?? shotError;
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
-
-  useEffect(() => {
-    let stream: MediaStream | null = null;
-    let gone = false;
-    setReady(false);
-    setTorch(null);
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 } }, audio: false })
-      .then((s) => {
-        if (gone) return s.getTracks().forEach((t) => t.stop());
-        stream = s;
-        track.current = s.getVideoTracks()[0] ?? null;
-        const caps = (track.current?.getCapabilities?.() ?? {}) as TorchCapabilities;
-        setTorch(caps.torch ? false : null);
-        if (video.current) {
-          video.current.srcObject = s;
-          void video.current.play().catch(() => undefined);
-        }
-        // Con permiso ya se ven los nombres: sin segunda cámara, fuera el botón de cambiar.
-        void navigator.mediaDevices
-          .enumerateDevices()
-          .then((list) => !gone && setCameras(list.filter((d) => d.kind === "videoinput").length))
-          .catch(() => undefined);
-      })
-      .catch((e: unknown) => setError(e instanceof Error && e.name === "NotAllowedError" ? "No hay permiso para usar la cámara." : `No pude abrir la cámara: ${String(e)}`));
-    return () => {
-      gone = true;
-      track.current = null;
-      stream?.getTracks().forEach((t) => t.stop());
-    };
-  }, [facing]);
-
-  // Aviso de poca luz: si no, una imagen negra parece un fallo.
-  useEffect(() => {
-    if (!ready || photo) return;
-    const canvas = document.createElement("canvas");
-    const timer = window.setInterval(() => {
-      if (video.current?.videoWidth) setDark(brightness(video.current, canvas) < 18);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [ready, photo]);
+  const touch = touchDevice;
 
   useEffect(() => () => {
     if (photo) URL.revokeObjectURL(photo.url);
@@ -105,17 +44,7 @@ export function CameraCapture({ onPhoto, onClose }: { onPhoto: (file: File) => v
       const file = await grabFrame(video.current);
       setPhoto({ file, url: URL.createObjectURL(file) });
     } catch (e) {
-      setError(String(e));
-    }
-  };
-
-  const toggleTorch = async () => {
-    if (torch === null || !track.current) return;
-    try {
-      await track.current.applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] });
-      setTorch(!torch);
-    } catch {
-      setTorch(null);
+      setShotError(String(e));
     }
   };
 
@@ -135,7 +64,6 @@ export function CameraCapture({ onPhoto, onClose }: { onPhoto: (file: File) => v
                 autoPlay
                 playsInline
                 muted
-                onPlaying={() => setReady(true)}
                 // La frontal se ve como un espejo; la foto sale al derecho.
                 className={`size-full object-contain ${facing === "user" ? "-scale-x-100" : ""} ${photo ? "invisible" : ""}`}
               />
@@ -188,8 +116,8 @@ export function CameraCapture({ onPhoto, onClose }: { onPhoto: (file: File) => v
                 type="button"
                 className={round}
                 aria-label="Cambiar de cámara"
-                disabled={cameras < 2}
-                onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}
+                disabled={!canFlip}
+                onClick={flip}
               >
                 <SwitchCamera className="size-5" />
               </button>

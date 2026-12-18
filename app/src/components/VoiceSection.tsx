@@ -9,7 +9,7 @@ import { ChoiceInput } from "./ChoiceInput";
 const WHISPER: { id: VoiceSettings["whisper_model"]; label: string }[] = [
   { id: "tiny", label: "Mínimo (75 MB, el más rápido)" },
   { id: "base", label: "Básico (145 MB, rápido)" },
-  { id: "small", label: "Bueno (480 MB)" },
+  { id: "small", label: "Bueno (480 MB, más preciso pero unas 3 veces más lento)" },
   { id: "medium", label: "Muy bueno (1,5 GB, lento sin GPU)" },
   { id: "large-v3-turbo", label: "El mejor (1,6 GB, lento sin GPU)" },
 ];

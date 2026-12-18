@@ -195,9 +195,11 @@ export class ApiClient {
     });
   voiceStatus = () => this.request<VoiceStatus>("GET", "/api/voice/status");
   voicePrepare = () => this.request<VoiceStatus>("POST", "/api/voice/prepare");
-  transcribe = async (audio: Blob, name = "voz.wav") => {
+  /** `prompt`: lo ultimo que dijo el asistente (contexto para entender la respuesta). */
+  transcribe = async (audio: Blob, name = "voz.wav", prompt = "") => {
     const form = new FormData();
     form.append("file", audio, name);
+    if (prompt) form.append("prompt", prompt.slice(-500));
     return this.request<{ text: string }>("POST", "/api/voice/transcribe", form);
   };
   speak = (text: string) => this.blob("POST", "/api/voice/speak", { text });
