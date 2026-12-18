@@ -4212,6 +4212,12 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Prompt",
+            "default": ""
           }
         },
         "type": "object",

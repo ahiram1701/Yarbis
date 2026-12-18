@@ -219,28 +219,36 @@ class VoiceService:
                 )
             return self._whisper[model]
 
-    def _transcribe_local(self, audio: bytes, language: str) -> str:
+    def _transcribe_local(self, audio: bytes, language: str, context: str = "") -> str:
         model = self._load_whisper(self.voice.whisper_model)
         source: Any = wav_to_float32(audio)
         if source is None:  # otro formato: lo decodifica PyAV
             source = io.BytesIO(audio)
-        # El nombre del asistente como contexto: si no, Whisper oye "Jarvis" en vez de "Yarbis".
+        # El nombre del asistente y lo ultimo que dijo como contexto: Whisper acierta mas
+        # nombres y terminos ("Yarbis", no "Jarvis"; lo que te acaba de preguntar).
         name = self.settings().appearance.assistant_name
+        prompt = f"{name}. {context.strip()[-200:]}".strip()
         segments, _ = model.transcribe(
-            source, language=language or None, beam_size=1, vad_filter=True, initial_prompt=f"{name}."
+            source,
+            language=language or None,
+            beam_size=5,
+            vad_filter=True,
+            initial_prompt=prompt,
+            condition_on_previous_text=False,
         )
         # Trozos que Whisper cree que no son voz (ruido, respiracion): fuera.
         kept = [s.text.strip() for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0)]
         return drop_hallucination(" ".join(kept).strip())
 
-    async def transcribe(self, audio: bytes, filename: str = "voz.wav") -> str:
+    async def transcribe(self, audio: bytes, filename: str = "voz.wav", context: str = "") -> str:
+        """`context`: lo ultimo que dijo el asistente (ayuda a entender la respuesta)."""
         voice = self.voice
         if not audio:
             return ""
         if voice.stt == "local":
             if not local_installed():
                 raise VoiceError("Esta instalación no incluye la voz local: elige la nube en Ajustes → Voz.")
-            return await asyncio.to_thread(self._transcribe_local, audio, voice.language)
+            return await asyncio.to_thread(self._transcribe_local, audio, voice.language, context)
         cloud = self._require_cloud(voice)
         async with httpx.AsyncClient(timeout=120) as http:
             response = await http.post(
@@ -249,6 +257,7 @@ class VoiceService:
                 data={
                     "model": voice.cloud_stt_model,
                     **({"language": voice.language} if voice.language else {}),
+                    **({"prompt": context.strip()[-200:]} if context.strip() else {}),
                 },
                 files={"file": (filename, audio)},
             )
@@ -365,8 +374,10 @@ def _check(response: httpx.Response) -> None:
 VOICE_PROMPT = """
 # Modo voz
 El usuario te habla por voz y escucha tu respuesta leída en voz alta. Responde como
-en una conversación hablada: frases cortas y naturales, sin Markdown, sin tablas,
-sin listas largas ni bloques de código (si hace falta código o un documento, crea un
-artefacto y di en una frase qué has hecho). Ve al grano; si el tema es largo, ofrece
-seguir en vez de soltarlo todo.
+en una conversación por teléfono: normalmente de una a tres frases, naturales y sin
+Markdown, tablas, listas ni bloques de código (si hace falta código o un documento,
+crea un artefacto y di en una frase qué has hecho). Empieza con una frase corta que
+responda directamente, para que se te oiga enseguida. Ve al grano; si el tema es
+largo, da lo esencial y ofrece seguir. Pregunta al final solo si de verdad lo
+necesitas. Te pueden interrumpir en cualquier momento: si pasa, atiende a lo nuevo.
 """

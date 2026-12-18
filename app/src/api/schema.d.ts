@@ -1746,6 +1746,11 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
         };
         /** Capabilities */
         Capabilities: {

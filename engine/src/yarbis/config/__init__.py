@@ -201,6 +201,8 @@ class VoiceSettings(BaseModel):
     """Conversacion por voz: quien entiende (stt) y quien habla (tts)."""
 
     stt: Literal["local", "cloud"] = Field(default="local", description="local = Whisper en tu equipo")
+    # base: en un PC normal transcribe una frase en ~2 s; small acierta algo mas pero
+    # tarda ~3 veces mas, demasiado para conversar. Se puede elegir en Ajustes -> Voz.
     whisper_model: Literal["tiny", "base", "small", "medium", "large-v3-turbo"] = "base"
     tts: Literal["system", "local", "cloud"] = Field(
         default="system", description="system = voces del sistema; local = Piper"

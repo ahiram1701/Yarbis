@@ -1,11 +1,13 @@
-import { Camera, CameraOff, Mic as MicIcon, MicOff, Square, X } from "lucide-react";
+import { Camera, CameraOff, Flashlight, Mic as MicIcon, MicOff, Settings2, Square, SwitchCamera, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { VoiceSettings } from "../api/types";
 import type { useChat } from "../hooks/useChat";
-import { Mic, Speaker, cleanForSpeech, primeAudio, splitSentences, yesOrNo } from "../lib/voice";
-import { Avatar } from "./Avatar";
+import { useCameraStream } from "../lib/camera";
+import { CLOUD_VOICES } from "../lib/model-choices";
+import { Mic, Speaker, cleanForSpeech, looksUnfinished, primeAudio, splitSentences, systemVoices, yesOrNo } from "../lib/voice";
 import { canUseCamera, grabFrame } from "./CameraCapture";
+import { VoiceOrb, type OrbState } from "./VoiceOrb";
 
 type Chat = ReturnType<typeof useChat>;
 type Phase = "preparing" | "listening" | "transcribing" | "thinking" | "speaking" | "paused" | "error";
@@ -20,47 +22,43 @@ const LABELS: Record<Phase, string> = {
   error: "No puedo usar la voz",
 };
 
+/** Voz alta: un poco mas de umbral (no oirse a si mismo) sin dejar de oirte. */
+const SPEAKING_SENSITIVITY = 1.6;
+/** Si la frase se quedo a medias ("y...", "este..."), cuanto esperar a que sigas. */
+const UNFINISHED_WAIT_MS = 1500;
+
 /** Conversacion por voz manos libres: escucha, responde en voz alta y se deja interrumpir. */
 export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClient; chat: Chat; assistantName: string; onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>("preparing");
   const [detail, setDetail] = useState("");
   const [heard, setHeard] = useState("");
+  const [sentence, setSentence] = useState(""); // lo que Yarbis dice ahora (subtitulos)
   const [muted, setMuted] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const [level, setLevel] = useState(0);
   const chatRef = useRef(chat);
   chatRef.current = chat;
+
   // "Yarbis ve tu camara": un fotograma por turno junto a lo que dices.
   const [seeing, setSeeing] = useState(false);
+  const [bigCam, setBigCam] = useState(true);
+  const [flash, setFlash] = useState(false);
   const cam = useRef<HTMLVideoElement>(null);
+  const camera = useCameraStream(cam, { active: seeing });
   useEffect(() => {
-    if (!seeing) return;
-    let stream: MediaStream | null = null;
-    let gone = false;
-    navigator.mediaDevices
-      .getUserMedia({ video: { width: { ideal: 1280 } }, audio: false })
-      .then((s) => {
-        if (gone) return s.getTracks().forEach((t) => t.stop());
-        stream = s;
-        if (cam.current) {
-          cam.current.srcObject = s;
-          void cam.current.play();
-        }
-      })
-      .catch((e: unknown) => {
-        setSeeing(false);
-        setDetail(`No pude abrir la cámara: ${String(e)}`);
-      });
-    return () => {
-      gone = true;
-      stream?.getTracks().forEach((t) => t.stop());
-    };
-  }, [seeing]);
+    if (camera.error && seeing) {
+      setSeeing(false);
+      setDetail(camera.error);
+    }
+  }, [camera.error, seeing]);
   const snapshot = async () => {
     const video = cam.current;
-    if (!video?.videoWidth) return [];
+    if (!seeing || !video?.videoWidth) return [];
     try {
+      setFlash(true); // que se note cuando "mira"
+      setTimeout(() => setFlash(false), 350);
       const info = await api.uploadAttachment(await grabFrame(video, 0.8));
       return [{ id: info.id, view: { name: info.name, mediaType: info.media_type } }];
     } catch {
@@ -69,27 +67,52 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   };
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
+
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const mic = useRef<Mic | null>(null);
   const speaker = useRef<Speaker | null>(null);
   const voice = useRef<VoiceSettings | null>(null);
-  // Desde que item se lee la respuesta, cuanto texto ya se paso al lector y lo que queda a medias.
-  const turn = useRef<{ from: number; spoken: number; rest: string; waiting: boolean } | null>(null);
+  // Desde que item se lee la respuesta, cuanto texto ya se paso al lector, lo que queda a
+  // medias y cuantas frases se han dicho (la primera se corta antes, para hablar ya).
+  const turn = useRef<{ from: number; spoken: number; rest: string; waiting: boolean; said: number } | null>(null);
   const announced = useRef(new Set<string>());
-  // Has empezado a hablar mientras respondia: la voz baja y, si de verdad dices algo,
-  // se corta. Si era ruido (una tos, un portazo), sigue como si nada.
+  // Has empezado a hablar mientras respondia: la voz baja y, si sigues mas de ~0,6 s,
+  // se calla y se cancela al momento. Si era ruido (una tos), sigue como si nada.
   const bargeIn = useRef(false);
+  // Frase a medias esperando a que sigas ("quiero saber... eh...").
+  const pending = useRef<{ text: string; timer: number | null }>({ text: "", timer: null });
   const handleRef = useRef<(wav: Blob) => Promise<void>>(async () => {});
+  // Las frases se transcriben en orden y sin dejar de escuchar: si sigues hablando
+  // mientras transcribe la anterior, no se pierde nada.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const queued = useRef(0);
 
-  // Pantalla encendida mientras hablais: en el movil, al apagarse se corta el micro.
+  // Pantalla encendida mientras hablais y, al volver a la app, el micro otra vez abierto.
   useEffect(() => {
     type Lock = { release: () => Promise<void> };
     const nav = navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<Lock> } };
     let lock: Lock | null = null;
     const take = () => void nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => undefined);
     take();
-    const again = () => document.visibilityState === "visible" && take();
+    const again = () => {
+      if (document.visibilityState !== "visible") return;
+      take();
+      // El iPhone corta el micro al bloquear la pantalla: se reabre solo al desbloquear.
+      const m = mic.current;
+      if (m && !m.live && phaseRef.current !== "error" && phaseRef.current !== "preparing") {
+        void m
+          .start()
+          .then(() => {
+            setDetail("");
+            if (!speaker.current?.busy && !chatRef.current.running) listen();
+          })
+          .catch(() => {
+            setPhase("paused");
+            setDetail("El micrófono se cerró. Pulsa el micro para seguir.");
+          });
+      }
+    };
     document.addEventListener("visibilitychange", again);
     return () => {
       document.removeEventListener("visibilitychange", again);
@@ -99,7 +122,18 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
 
   const listen = () => {
     setPhase("listening");
-    if (mic.current) mic.current.detector.sensitivity = 1;
+    if (mic.current) {
+      mic.current.detector.sensitivity = 1;
+      mic.current.detector.freezeNoise = false;
+    }
+  };
+
+  /** Callarse y cortar la respuesta ya (salvo si espera un permiso). */
+  const cutOff = () => {
+    speaker.current?.stop();
+    const c = chatRef.current;
+    if (c.running && !c.state.permissions.length) void c.cancel();
+    turn.current = null;
   };
 
   // Arranque: ajustes, modelos (descarga si falta), micro.
@@ -126,14 +160,24 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
         systemVoice: settings.voice.system_voice,
         speed: settings.voice.speed,
         language: settings.voice.language,
+        onSentence: setSentence,
         onSpeaking: (on) => {
           if (on) setPhase("speaking");
-          if (mic.current) mic.current.detector.sensitivity = on ? 2.5 : 1; // que no se oiga a si mismo
+          const d = mic.current?.detector;
+          if (d) {
+            d.sensitivity = on ? SPEAKING_SENSITIVITY : 1;
+            d.freezeNoise = on; // su propio eco no es "ruido de fondo"
+          }
         },
       });
       const m = new Mic({
         onLevel: (l) => setLevel(l),
         onSpeechStart: () => {
+          // Sigues hablando: la frase a medias espera a esta.
+          if (pending.current.timer !== null) {
+            clearTimeout(pending.current.timer);
+            pending.current.timer = null;
+          }
           if (speaker.current?.busy) {
             bargeIn.current = true;
             speaker.current.duck(true);
@@ -141,9 +185,23 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
             bargeIn.current = true;
           }
         },
-        onUtterance: (wav) => void handleRef.current(wav),
+        onSpeechHold: () => {
+          // ~0,6 s de voz: no es una tos. Se calla ya, sin esperar a la transcripcion.
+          if (bargeIn.current && (speaker.current?.busy || chatRef.current.running)) {
+            cutOff();
+            setPhase("listening");
+          }
+        },
+        onUtterance: (wav) => {
+          queued.current++;
+          queue.current = queue.current
+            .then(() => handleRef.current(wav))
+            .finally(() => {
+              queued.current--;
+            });
+        },
         onEnded: () => {
-          // El sistema cerro el micro (pantalla bloqueada, llamada...): esperar a que lo reabras.
+          // El sistema cerro el micro (pantalla bloqueada, llamada...): al volver se reabre.
           setPhase("paused");
           setDetail("El micrófono se cerró. Pulsa el micro para seguir.");
         },
@@ -165,6 +223,7 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
     return () => {
       alive = false;
       speaker.current?.stop();
+      if (pending.current.timer !== null) clearTimeout(pending.current.timer);
       void mic.current?.stop();
     };
   }, [api]);
@@ -177,55 +236,77 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
     else listen();
   };
 
+  const lastReply = () => {
+    const items = chatRef.current.state.items;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      if (item.kind === "assistant" && item.text.trim()) return cleanForSpeech(item.text);
+    }
+    return "";
+  };
+
   const handleUtterance = async (wav: Blob) => {
-    const m = mic.current;
-    if (!m) return;
-    m.paused = true;
+    if (!mic.current) return;
     const interrupting = bargeIn.current;
     bargeIn.current = false;
     if (!interrupting) setPhase("transcribing");
     try {
-      const { text } = await api.transcribe(wav);
-      const said = text.trim();
+      // Lo ultimo que dijo Yarbis ayuda a Whisper a entender tu respuesta.
+      const { text } = await api.transcribe(wav, "voz.wav", lastReply());
+      const said = [pending.current.text, text.trim()].filter(Boolean).join(" ");
+      pending.current.text = "";
       if (!said) return resume();
       setHeard(said);
-      if (interrupting || speaker.current?.busy || chatRef.current.running) {
-        // Interrupcion de verdad: se calla y para la respuesta (salvo si espera permiso).
-        speaker.current?.stop();
-        if (chatRef.current.running && !chatRef.current.state.permissions.length) await chatRef.current.cancel();
-        turn.current = null;
-      }
-      setPhase("transcribing");
-      const current = chatRef.current;
-      const pendingPermission = current.state.permissions[0];
-      if (pendingPermission) {
-        const answer = yesOrNo(said);
-        if (answer === null) {
-          speaker.current?.say("Dime sí o no.");
-        } else {
-          speaker.current?.say(answer ? "Hecho." : "Vale, no lo hago.");
-          await current.decide(pendingPermission.request_id, answer);
-          setPhase("thinking");
-        }
+      if (interrupting || speaker.current?.busy || chatRef.current.running) cutOff();
+      // Frase a medias: espera un poco por si sigues ("y...", "este...").
+      if (looksUnfinished(said) && !chatRef.current.state.permissions.length) {
+        pending.current.text = said;
+        pending.current.timer = window.setTimeout(() => {
+          pending.current.timer = null;
+          // Ya estas diciendo (o se transcribe) la continuacion: se juntara con ella.
+          if (queued.current > 0 || mic.current?.detector.speaking) return;
+          const full = pending.current.text;
+          pending.current.text = "";
+          if (full) void process(full);
+        }, UNFINISHED_WAIT_MS);
+        listen();
         return;
       }
-      // Si acabas de interrumpir, espera a que la ejecucion anterior termine.
-      for (let i = 0; i < 40 && chatRef.current.busy; i++) await new Promise((r) => setTimeout(r, 100));
-      turn.current = { from: chatRef.current.state.items.length, spoken: 0, rest: "", waiting: true };
-      setPhase("thinking");
-      const sent = await chatRef.current.send(said, await snapshotRef.current(), { voice: true });
-      if (!sent) {
-        turn.current = null;
-        listen();
-      }
+      await process(said);
     } catch (e) {
       setDetail(e instanceof Error ? e.message : String(e));
       listen();
-    } finally {
-      if (mic.current) mic.current.paused = mutedRef.current;
     }
   };
   handleRef.current = handleUtterance;
+
+  /** Lo dicho ya completo: responder a un permiso o mandarlo como mensaje. */
+  const process = async (said: string) => {
+    setHeard(said);
+    setPhase("transcribing");
+    const current = chatRef.current;
+    const pendingPermission = current.state.permissions[0];
+    if (pendingPermission) {
+      const answer = yesOrNo(said);
+      if (answer === null) {
+        speaker.current?.say("Dime sí o no.");
+      } else {
+        speaker.current?.say(answer ? "Hecho." : "Vale, no lo hago.");
+        await current.decide(pendingPermission.request_id, answer);
+        setPhase("thinking");
+      }
+      return;
+    }
+    // Si acabas de interrumpir, espera a que la ejecucion anterior termine.
+    for (let i = 0; i < 40 && chatRef.current.busy; i++) await new Promise((r) => setTimeout(r, 100));
+    turn.current = { from: chatRef.current.state.items.length, spoken: 0, rest: "", waiting: true, said: 0 };
+    setPhase("thinking");
+    const sent = await chatRef.current.send(said, await snapshotRef.current(), { voice: true });
+    if (!sent) {
+      turn.current = null;
+      listen();
+    }
+  };
 
   // Lee la respuesta frase a frase mientras llega.
   useEffect(() => {
@@ -238,8 +319,9 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
     const fresh = text.slice(t.spoken);
     t.spoken = text.length;
     const finished = !chat.busy && t.waiting && chat.state.items.length > t.from;
-    const { ready, rest } = splitSentences(t.rest + fresh, finished);
+    const { ready, rest } = splitSentences(t.rest + fresh, finished, 24, t.said === 0);
     t.rest = rest;
+    t.said += ready.length;
     ready.forEach((s) => speaker.current?.say(s));
     if (finished) {
       t.waiting = false;
@@ -277,46 +359,123 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   }, [onClose]);
 
   const interrupt = () => {
-    speaker.current?.stop();
-    if (chat.running) void chat.cancel();
-    turn.current = null;
+    cutOff();
     listen();
   };
+  const interruptRef = useRef(interrupt);
+  interruptRef.current = interrupt;
 
-  const lastAssistant = [...chat.state.items].reverse().find((i) => i.kind === "assistant");
-  const reply = lastAssistant?.kind === "assistant" ? cleanForSpeech(lastAssistant.text) : "";
+  // Pantalla bloqueada: la respuesta sigue sonando y se puede parar desde ahi.
+  useEffect(() => {
+    const session = (navigator as Navigator & { mediaSession?: MediaSession }).mediaSession;
+    if (!session || typeof MediaMetadata === "undefined") return;
+    session.metadata = new MediaMetadata({ title: assistantName, artist: "Modo voz" });
+    const stop = () => interruptRef.current();
+    for (const action of ["pause", "stop"] as MediaSessionAction[]) {
+      try {
+        session.setActionHandler(action, stop);
+      } catch {
+        /* accion no soportada */
+      }
+    }
+    return () => {
+      session.metadata = null;
+      for (const action of ["pause", "stop"] as MediaSessionAction[]) {
+        try {
+          session.setActionHandler(action, null);
+        } catch {
+          /* idem */
+        }
+      }
+    };
+  }, [assistantName]);
+
   const permission = chat.state.permissions[0];
   const label = phase === "paused" ? "Pulsa el micro para seguir" : LABELS[phase];
+  const busyTalking = phase === "speaking" || phase === "thinking";
+  const orbState: OrbState =
+    phase === "error" || phase === "paused" || muted ? "off" : phase === "speaking" ? "speaking" : phase === "thinking" || phase === "transcribing" ? "thinking" : phase === "listening" ? "listening" : "idle";
+  const orbSize = seeing && bigCam ? 96 : 184;
 
   return (
-    <div role="dialog" aria-label="Modo voz" className="voice-mode fixed inset-0 z-50 flex flex-col items-center justify-between bg-bg/95 px-6 py-10 backdrop-blur-md">
-      <div className="flex w-full max-w-xl justify-end">
+    <div role="dialog" aria-label="Modo voz" className="voice-mode fixed inset-0 z-50 flex flex-col items-center justify-between gap-4 bg-bg/95 px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+      <div className="flex w-full max-w-xl items-center justify-between">
+        <button type="button" className="btn-icon" aria-label="Ajustes de la voz" aria-expanded={showSettings} title="Voz y velocidad" onClick={() => setShowSettings((v) => !v)}>
+          <Settings2 className="size-5" />
+        </button>
         <button type="button" className="btn-icon" aria-label="Salir del modo voz" title="Salir (Esc)" onClick={onClose}>
           <X className="size-5" />
         </button>
       </div>
 
-      <div className="flex flex-col items-center gap-6 text-center">
-        <div
-          className="rounded-full transition-transform duration-100"
-          style={{ transform: `scale(${phase === "listening" && !muted ? 1 + level * 0.25 : 1})` }}
-        >
-          <Avatar size={168} live thinking={phase === "thinking" || phase === "transcribing"} speaking={phase === "speaking"} />
+      {showSettings && <VoiceQuickSettings api={api} speaker={speaker.current} onClose={() => setShowSettings(false)} />}
+
+      {seeing && (
+        <div className={`relative w-full max-w-xl overflow-hidden rounded-2xl bg-black ${bigCam ? "min-h-0 flex-1" : "h-32 max-w-[12rem]"}`}>
+          <video
+            ref={cam}
+            autoPlay
+            playsInline
+            muted
+            aria-label="Vista de la cámara"
+            onClick={() => setBigCam((b) => !b)}
+            className={`size-full object-cover ${camera.facing === "user" ? "-scale-x-100" : ""}`}
+          />
+          {flash && <div className="pointer-events-none absolute inset-0 border-4 border-accent bg-white/20" />}
+          {camera.ready && camera.dark && (
+            <p role="status" className="absolute inset-x-0 top-2 mx-auto w-fit rounded-full bg-black/60 px-3 py-1 text-xs text-white">
+              Hay muy poca luz{camera.torch !== null ? ": prueba la linterna" : ""}
+            </p>
+          )}
+          <div className="absolute right-2 bottom-2 flex gap-2">
+            {camera.torch !== null && (
+              <button
+                type="button"
+                className={`grid size-10 place-items-center rounded-full bg-black/55 text-white ${camera.torch ? "bg-yellow-300 text-black" : ""}`}
+                aria-label={camera.torch ? "Apagar la linterna" : "Encender la linterna"}
+                aria-pressed={camera.torch}
+                onClick={() => void camera.toggleTorch()}
+              >
+                <Flashlight className="size-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="grid size-10 place-items-center rounded-full bg-black/55 text-white disabled:opacity-40"
+              aria-label="Cambiar de cámara"
+              disabled={!camera.canFlip}
+              onClick={camera.flip}
+            >
+              <SwitchCamera className="size-4" />
+            </button>
+          </div>
         </div>
+      )}
+
+      {/* Tocar mientras habla o piensa: se calla y te escucha. */}
+      <div
+        className={`flex flex-col items-center gap-4 text-center ${busyTalking ? "cursor-pointer" : ""}`}
+        onClick={() => busyTalking && interrupt()}
+        title={busyTalking ? "Toca para interrumpir" : undefined}
+      >
+        <VoiceOrb state={orbState} micLevel={muted ? 0 : level} speakerLevel={() => speaker.current?.level() ?? 0} size={orbSize} />
         <p className="text-lg font-medium" aria-live="polite" data-testid="voice-phase">
           {muted && phase === "listening" ? "Micrófono silenciado" : label}
         </p>
         {detail && <p className="max-w-md text-sm text-muted">{detail}</p>}
+        {phase === "speaking" && sentence && (
+          <p className="max-w-xl text-lg leading-snug" data-testid="voice-subtitle">
+            {sentence}
+          </p>
+        )}
         {heard && (
           <p className="max-w-md text-sm text-muted" data-testid="voice-heard">
             Tú: «{heard}»
           </p>
         )}
-        {reply && (phase === "speaking" || phase === "thinking") && (
-          <p className="line-clamp-4 max-w-xl text-base">{reply.slice(-400)}</p>
-        )}
+        {busyTalking && <p className="text-xs text-muted">Habla o toca para interrumpir</p>}
         {permission && (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-border p-3 text-sm">
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-border p-3 text-sm" onClick={(e) => e.stopPropagation()}>
             <span>
               {assistantName} quiere usar <b>{permission.tool}</b>. Di «sí» o «no».
             </span>
@@ -332,7 +491,6 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
         )}
       </div>
 
-      {seeing && <video ref={cam} playsInline muted aria-label="Vista de la cámara" className="h-28 rounded-lg bg-black object-cover" />}
       <div className="flex items-center gap-4">
         <button
           type="button"
@@ -367,7 +525,10 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
             aria-label={seeing ? "Dejar de mostrar la cámara" : `${assistantName} ve tu cámara`}
             title={seeing ? "Dejar de mostrar la cámara" : `${assistantName} ve tu cámara (una foto por turno)`}
             aria-pressed={seeing}
-            onClick={() => setSeeing((v) => !v)}
+            onClick={() => {
+              setBigCam(true);
+              setSeeing((v) => !v);
+            }}
           >
             {seeing ? <CameraOff className="size-6" /> : <Camera className="size-6" />}
           </button>
@@ -377,10 +538,98 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
           className="btn-icon size-14 rounded-full border border-border"
           aria-label="Interrumpir"
           title="Interrumpir"
-          disabled={phase !== "speaking" && phase !== "thinking"}
+          disabled={!busyTalking}
           onClick={interrupt}
         >
           <Square className="size-5 fill-current" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Voz y velocidad sin salir del modo voz (se guardan en los ajustes). */
+function VoiceQuickSettings({ api, speaker, onClose }: { api: ApiClient; speaker: Speaker | null; onClose: () => void }) {
+  const [voice, setVoice] = useState<VoiceSettings | null>(null);
+  const [piper, setPiper] = useState<string[]>([]);
+  const [system, setSystem] = useState(() => systemVoices());
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    void api.getSettings().then(({ settings }) => setVoice(settings.voice));
+    void api.voiceStatus().then((s) => setPiper(s.piper_voices ?? []));
+    if (typeof speechSynthesis !== "undefined") {
+      const load = () => setSystem(systemVoices());
+      speechSynthesis.addEventListener("voiceschanged", load);
+      return () => speechSynthesis.removeEventListener("voiceschanged", load);
+    }
+  }, [api]);
+
+  if (!voice) return null;
+  const lang = (voice.language || "es").slice(0, 2);
+  const options =
+    voice.tts === "local"
+      ? piper.map((v) => ({ value: v, label: v }))
+      : voice.tts === "cloud"
+        ? CLOUD_VOICES.map((v) => ({ value: v.value, label: v.value }))
+        : system.filter((v) => v.lang.toLowerCase().startsWith(lang)).map((v) => ({ value: v.name, label: v.name }));
+  const current = voice.tts === "local" ? voice.piper_voice : voice.tts === "cloud" ? voice.cloud_voice : voice.system_voice;
+  const key = voice.tts === "local" ? "piper_voice" : voice.tts === "cloud" ? "cloud_voice" : "system_voice";
+
+  const save = async (patch: Partial<VoiceSettings>) => {
+    const next = { ...voice, ...patch };
+    setVoice(next);
+    setSaving(true);
+    try {
+      const { settings } = await api.getSettings();
+      await api.putSettings({ ...settings, voice: next });
+      speaker?.setOptions({ systemVoice: next.system_voice, speed: next.speed });
+      // Voz de Piper nueva: que se descargue y cargue ya, no en la primera frase.
+      if (patch.piper_voice) await api.voicePrepare();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const tryIt = () => {
+    primeAudio();
+    speaker?.stop();
+    speaker?.say("Hola, así sueno ahora.");
+  };
+
+  return (
+    <div role="group" aria-label="Voz y velocidad" className="w-full max-w-sm rounded-xl border border-border bg-panel p-4 text-left text-sm shadow-lg">
+      <label className="mb-3 flex flex-col gap-1">
+        <span className="text-muted">Voz</span>
+        <select className="input" aria-label="Voz de las respuestas" value={current} disabled={saving} onChange={(e) => void save({ [key]: e.target.value })}>
+          {voice.tts === "system" && <option value="">La del sistema</option>}
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="mb-3 flex flex-col gap-1">
+        <span className="text-muted">Velocidad: {voice.speed.toFixed(2)}×</span>
+        <input
+          type="range"
+          min={0.75}
+          max={1.5}
+          step={0.05}
+          aria-label="Velocidad de la voz"
+          value={voice.speed}
+          onChange={(e) => setVoice({ ...voice, speed: Number(e.target.value) })}
+          onPointerUp={() => void save({ speed: voice.speed })}
+          onKeyUp={() => void save({ speed: voice.speed })}
+        />
+      </label>
+      <div className="flex justify-between gap-2">
+        <button type="button" className="btn" onClick={tryIt}>
+          Probar
+        </button>
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          Listo
         </button>
       </div>
     </div>

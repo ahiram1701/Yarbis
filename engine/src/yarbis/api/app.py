@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import quote, urlencode
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Query, Response, UploadFile
+from fastapi import FastAPI, Form, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -922,12 +922,14 @@ def create_app(
         return runtime.voice.prepare()
 
     @app.post("/api/voice/transcribe")
-    async def voice_transcribe(file: UploadFile) -> Transcription:
+    async def voice_transcribe(
+        file: UploadFile, prompt: Annotated[str, Form(max_length=2000)] = ""
+    ) -> Transcription:
         audio = await file.read(MAX_VOICE_BYTES + 1)
         if len(audio) > MAX_VOICE_BYTES:
             raise HTTPException(413, "El audio es demasiado largo")
         try:
-            text = await runtime.voice.transcribe(audio, file.filename or "voz.wav")
+            text = await runtime.voice.transcribe(audio, file.filename or "voz.wav", context=prompt)
         except VoiceError as exc:
             raise HTTPException(422, str(exc)) from exc
         return Transcription(text=text)

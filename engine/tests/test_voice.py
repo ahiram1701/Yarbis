@@ -71,13 +71,18 @@ async def test_cloud_transcribe_and_speak(make_runtime):
         status = (await http.get("/api/voice/status", headers=H)).json()
         assert status["stt_ready"] and status["tts_ready"] and status["stt"] == "cloud"
         text = await http.post(
-            "/api/voice/transcribe", files={"file": ("voz.wav", make_wav(), "audio/wav")}, headers=H
+            "/api/voice/transcribe",
+            files={"file": ("voz.wav", make_wav(), "audio/wav")},
+            data={"prompt": "¿Quieres que lo apunte?"},
+            headers=H,
         )
         assert text.json() == {"text": "hola Yarbis"}
         audio = await http.post("/api/voice/speak", json={"text": "Hola"}, headers=H)
         assert audio.content == b"ID3mp3" and audio.headers["content-type"] == "audio/mpeg"
     assert stt.calls[0].request.headers["authorization"] == "Bearer sk-test"
     assert b'name="language"' in stt.calls[0].request.content
+    # Lo ultimo que dijo el asistente va de contexto para entender mejor la respuesta.
+    assert "¿Quieres que lo apunte?".encode() in stt.calls[0].request.content
     sent = tts.calls[0].request.content
     assert b'"voice":"alloy"' in sent and b'"input":"Hola"' in sent
 
