@@ -90,6 +90,7 @@ from yarbis.webpush import PushError
 
 API_VERSION = "2"
 SSE_KEEPALIVE_SECONDS = 15.0
+UPLOAD_BLOCK = 1024 * 1024
 
 
 def _secret_names(runtime: Runtime) -> list[str]:
@@ -784,11 +785,22 @@ def create_app(
 
     @app.post("/api/attachments", status_code=201)
     async def upload_attachment(file: UploadFile) -> AttachmentInfo:
-        data = await file.read(MAX_UPLOAD_BYTES + 1)
+        # Por bloques a un temporal del almacen: un fichero de 2 GB no pasa entero por la RAM.
+        tmp = runtime.blobs.temp_path()
         try:
-            return await runtime.ingest(data, file.filename or "adjunto", file.content_type)
+            size = 0
+            with tmp.open("wb") as handle:
+                while block := await file.read(UPLOAD_BLOCK):
+                    size += len(block)
+                    if size > MAX_UPLOAD_BYTES:
+                        limit = MAX_UPLOAD_BYTES // (1024 * 1024 * 1024)
+                        raise HTTPException(413, f"El fichero supera {limit} GB")
+                    await asyncio.to_thread(handle.write, block)
+            return await runtime.ingest_file(tmp, file.filename or "adjunto", file.content_type)
         except AttachmentError as exc:
             raise HTTPException(422, str(exc)) from exc
+        finally:
+            tmp.unlink(missing_ok=True)
 
     @app.get("/api/attachments/{attachment_id}")
     async def attachment_info(attachment_id: str) -> AttachmentInfo:
@@ -800,10 +812,9 @@ def create_app(
     @app.get("/api/attachments/{attachment_id}/content")
     async def attachment_content(attachment_id: str) -> Response:
         info = await attachment_info(attachment_id)
-        data = await asyncio.to_thread(runtime.blobs.get, info.sha256)
-        # Nunca se sirve como HTML ejecutable en el origen de la API.
-        return Response(
-            data,
+        # Desde disco (puede pesar GB). Nunca se sirve como HTML ejecutable en el origen de la API.
+        return FileResponse(
+            runtime.blobs.path(info.sha256),
             media_type=info.media_type if info.media_type in IMAGE_TYPES else "application/octet-stream",
             headers={"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"},
         )

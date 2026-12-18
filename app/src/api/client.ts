@@ -200,10 +200,33 @@ export class ApiClient {
   listPlugins = () => this.request<PluginInfo[]>("GET", "/api/plugins");
   installPlugin = (source: string, replace = false) => this.request<PluginInfo[]>("POST", "/api/plugins", { source, replace });
   removePlugin = (name: string) => this.request<void>("DELETE", `/api/plugins/${name}`);
-  async uploadAttachment(file: File): Promise<AttachmentInfo> {
+  /** Sube un fichero (hasta 2 GB). Con `onProgress` va por XHR para saber cuanto lleva (0..1). */
+  async uploadAttachment(file: File, onProgress?: (fraction: number) => void): Promise<AttachmentInfo> {
     const form = new FormData();
     form.append("file", file, file.name);
-    const response = await this.fetchImpl(`${this.conn.baseUrl}/api/attachments`, {
+    const url = `${this.conn.baseUrl}/api/attachments`;
+    if (onProgress && typeof XMLHttpRequest !== "undefined") {
+      return new Promise<AttachmentInfo>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", url);
+        xhr.setRequestHeader("Authorization", `Bearer ${this.conn.token}`);
+        xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+        xhr.onerror = () => reject(new ApiError(0, "No se pudo subir el fichero"));
+        xhr.onload = () => {
+          let payload: unknown = null;
+          try {
+            payload = JSON.parse(xhr.responseText);
+          } catch {
+            /* respuesta sin JSON */
+          }
+          if (xhr.status >= 200 && xhr.status < 300) return resolve(payload as AttachmentInfo);
+          const detail = (payload as { detail?: unknown } | null)?.detail;
+          reject(new ApiError(xhr.status, typeof detail === "string" ? detail : xhr.statusText));
+        };
+        xhr.send(form);
+      });
+    }
+    const response = await this.fetchImpl(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.conn.token}` },
       body: form,

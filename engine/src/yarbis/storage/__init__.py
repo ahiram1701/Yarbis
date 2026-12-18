@@ -2,6 +2,7 @@ from yarbis.storage.db import create_engine_for, migrate
 from yarbis.storage.store import (
     ArtifactDetail,
     ArtifactInfo,
+    AttachmentHit,
     AttachmentInfo,
     AuditEntry,
     ConversationInfo,
@@ -17,6 +18,7 @@ from yarbis.storage.store import (
 __all__ = [
     "ArtifactDetail",
     "ArtifactInfo",
+    "AttachmentHit",
     "AttachmentInfo",
     "AuditEntry",
     "ConversationInfo",

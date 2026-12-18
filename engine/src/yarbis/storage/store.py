@@ -8,7 +8,7 @@ import logging
 import re
 import unicodedata
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import Any, Literal, cast
 
@@ -225,6 +225,11 @@ class KnowledgeHit(BaseModel):
     text: str
     attachment_id: str
     name: str
+
+
+class AttachmentHit(BaseModel):
+    text: str
+    pos: int
 
 
 def _attachment(row: AttachmentRow) -> AttachmentInfo:
@@ -923,6 +928,43 @@ class Store:
                 {"q": fts, "p": project_id, "n": limit},
             )
             return [KnowledgeHit(text=r[0], attachment_id=r[1], name=r[2]) for r in rows]
+
+    async def index_attachment(self, attachment_id: str, chunks: Iterable[tuple[int, str]]) -> None:
+        """Indexa el texto de un adjunto largo: (posicion en el texto, trozo), por lotes."""
+        insert = text("INSERT INTO attachment_fts (chunk, attachment_id, pos) VALUES (:c, :a, :p)")
+        async with self._session.begin() as session:
+            await session.execute(
+                text("DELETE FROM attachment_fts WHERE attachment_id = :a"), {"a": attachment_id}
+            )
+            batch: list[dict[str, object]] = []
+            for pos, chunk in chunks:
+                batch.append({"c": chunk, "a": attachment_id, "p": pos})
+                if len(batch) >= 500:
+                    await session.execute(insert, batch)
+                    batch = []
+            if batch:
+                await session.execute(insert, batch)
+
+    async def attachment_indexed(self, attachment_id: str) -> bool:
+        async with self._session() as session:
+            found = await session.execute(
+                text("SELECT 1 FROM attachment_fts WHERE attachment_id = :a LIMIT 1"), {"a": attachment_id}
+            )
+            return found.first() is not None
+
+    async def search_attachment(self, attachment_id: str, query: str, limit: int = 6) -> list[AttachmentHit]:
+        fts = _fts_query(query)
+        if not fts:
+            return []
+        async with self._session() as session:
+            rows = await session.execute(
+                text(
+                    "SELECT chunk, pos FROM attachment_fts "
+                    "WHERE attachment_fts MATCH :q AND attachment_id = :a ORDER BY rank LIMIT :n"
+                ),
+                {"q": fts, "a": attachment_id, "n": limit},
+            )
+            return [AttachmentHit(text=r[0], pos=int(r[1])) for r in rows]
 
     # --------------------------------------------------------------- auditoria
 
