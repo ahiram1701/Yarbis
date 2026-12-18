@@ -59,8 +59,10 @@ from yarbis.api.schemas import (
     ServiceStatus,
     SettingsView,
     SkillInfo,
+    SpeakRequest,
     TelegramStatus,
     ToolInfo,
+    Transcription,
 )
 from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware, new_token
 from yarbis.attachments import IMAGE_TYPES, MAX_UPLOAD_BYTES, AttachmentError
@@ -94,11 +96,13 @@ from yarbis.storage import (
     ProjectInfo,
     SearchHit,
 )
+from yarbis.voice import VoiceError, VoiceStatus
 from yarbis.webpush import PushError
 
 API_VERSION = "2"
 SSE_KEEPALIVE_SECONDS = 15.0
 UPLOAD_BLOCK = 1024 * 1024
+MAX_VOICE_BYTES = 25 * 1024 * 1024
 
 
 def _secret_names(runtime: Runtime) -> list[str]:
@@ -325,7 +329,7 @@ def create_app(
         except AttachmentError as exc:
             raise HTTPException(422, str(exc)) from exc
         try:
-            run_id = await runtime.runs.start(conversation_id, message)
+            run_id = await runtime.runs.start(conversation_id, message, voice=body.voice)
         except ConversationBusyError as exc:
             raise HTTPException(409, str(exc)) from exc
         return RunRef(run_id=run_id)
@@ -902,6 +906,35 @@ def create_app(
         except Exception as exc:
             raise HTTPException(502, friendly_error(runtime.settings.provider(None), exc)) from exc
         return ArtifactAnswer(text=text)
+
+    # -------------------------------------------------------------------- voz
+
+    @app.get("/api/voice/status")
+    async def voice_status() -> VoiceStatus:
+        return runtime.voice.status()
+
+    @app.post("/api/voice/prepare")
+    async def voice_prepare() -> VoiceStatus:
+        return runtime.voice.prepare()
+
+    @app.post("/api/voice/transcribe")
+    async def voice_transcribe(file: UploadFile) -> Transcription:
+        audio = await file.read(MAX_VOICE_BYTES + 1)
+        if len(audio) > MAX_VOICE_BYTES:
+            raise HTTPException(413, "El audio es demasiado largo")
+        try:
+            text = await runtime.voice.transcribe(audio, file.filename or "voz.wav")
+        except VoiceError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return Transcription(text=text)
+
+    @app.post("/api/voice/speak")
+    async def voice_speak(body: SpeakRequest) -> Response:
+        try:
+            media, audio = await runtime.voice.speak(body.text)
+        except VoiceError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return Response(audio, media_type=media, headers={"Cache-Control": "no-store"})
 
     # ---------------------------------------------------- adjuntos y proyectos
 

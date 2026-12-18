@@ -127,14 +127,14 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
   }, [api, conversationId]);
 
   const send = useCallback(
-    async (text: string, attachments: { id: string; view: UserAttachment }[] = []) => {
+    async (text: string, attachments: { id: string; view: UserAttachment }[] = [], opts: { voice?: boolean } = {}) => {
       if (!conversationId || sending.current || runIdRef.current) return false;
       setError(null);
       dispatch({ type: "user", text, attachments: attachments.map((a) => a.view) });
       sending.current = true;
       setStarting(true);
       try {
-        const { run_id } = await api.sendMessage(conversationId, text, attachments.map((a) => a.id));
+        const { run_id } = await api.sendMessage(conversationId, text, attachments.map((a) => a.id), opts.voice ?? false);
         followRun(run_id);
         activity.current?.();
       } catch (e) {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Yarbis usa el micrófono para que puedas hablarle (dictado y modo voz).</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Yarbis usa la cámara solo cuando le pides que vea algo.</string>
+</dict>
+</plist>

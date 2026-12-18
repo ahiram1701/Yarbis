@@ -60,6 +60,7 @@ from yarbis.storage import AttachmentInfo, ProjectInfo, Store, create_engine_for
 from yarbis.tools.base import ToolContext, ToolRegistry
 from yarbis.tools.builtin import builtin_registry
 from yarbis.tools.executor import Approver, ToolExecutor
+from yarbis.voice import VOICE_PROMPT, VoiceService
 from yarbis.webpush import PushService
 
 SETTINGS_KEY = "settings"
@@ -140,6 +141,7 @@ class Runtime:
         self.computer = ComputerController()
         self.notifier = Notifier(self)
         self.push = PushService(self, self.home / "push-subscriptions.json")
+        self.voice = VoiceService(self.home, lambda: self.settings, self.secrets)
         self.notifier.sinks.append(self.push.deliver)
         self.scheduler = Scheduler(self)
         self.runs.listeners.append(self.notifier.on_event)
@@ -574,7 +576,7 @@ class Runtime:
         return followup_prompt(can_create=proactive.followups_by_yarbis)
 
     async def _runner_factory(
-        self, conversation_id: str, approver: Approver, forced_mode: str | None = None
+        self, conversation_id: str, approver: Approver, forced_mode: str | None = None, voice: bool = False
     ) -> tuple[AgentRunner, ToolContext]:
         info = await self.store.get_conversation(conversation_id)
         conv, project = await self.conversation_context(info.settings if info else {})
@@ -607,7 +609,8 @@ class Runtime:
             name=self.settings.appearance.assistant_name,
             extra=prompt_section(skills)
             + (await self.project_prompt(project) if project else "")
-            + self._followup_prompt(),
+            + self._followup_prompt()
+            + (VOICE_PROMPT if voice else ""),
         )
         config = AgentConfig(model=model, system_prompt=base_prompt, max_turns=self.settings.max_turns)
 

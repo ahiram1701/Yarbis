@@ -169,6 +169,27 @@ _OLD_DEFAULT_LOOK = {
     "density": "comfortable",
     "chat_width": "normal",
 }
+
+
+class VoiceSettings(BaseModel):
+    """Conversacion por voz: quien entiende (stt) y quien habla (tts)."""
+
+    stt: Literal["local", "cloud"] = Field(default="local", description="local = Whisper en tu equipo")
+    whisper_model: Literal["tiny", "base", "small", "medium", "large-v3-turbo"] = "base"
+    tts: Literal["system", "local", "cloud"] = Field(
+        default="system", description="system = voces del sistema; local = Piper"
+    )
+    piper_voice: str = Field(default="es_MX-claude-high", max_length=80)
+    system_voice: str = Field(default="", max_length=200, description="Nombre de la voz del sistema")
+    cloud_provider: str = Field(default="", description="Proveedor openai_compat; vacio = el predeterminado")
+    cloud_stt_model: str = "whisper-1"
+    cloud_tts_model: str = "tts-1"
+    cloud_voice: str = "alloy"
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    language: str = Field(default="es", max_length=10, description="Idioma al transcribir; vacio = detectar")
+    auto_listen: bool = Field(default=True, description="Modo voz: volver a escuchar tras cada respuesta")
+
+
 APPEARANCE_DEFAULTS_VERSION = 2
 
 
@@ -314,6 +335,7 @@ class Settings(BaseModel):
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)
     remote: RemoteSettings = Field(default_factory=RemoteSettings)
     appearance: AppearanceSettings = Field(default_factory=AppearanceSettings)
+    voice: VoiceSettings = Field(default_factory=VoiceSettings)
 
     @model_validator(mode="after")
     def _model_lives_in_provider(self) -> Settings:

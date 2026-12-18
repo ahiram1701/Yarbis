@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Loader2, AudioLines, Mic as MicIcon, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiClient } from "../api/client";
 import { MODES, chatMode, type AttachmentInfo, type ConversationInfo, type Mode } from "../api/types";
@@ -20,6 +20,8 @@ import { ModelPicker } from "./ModelPicker";
 import { PermissionCard } from "./PermissionCard";
 import { RenameInput } from "./ConversationMenu";
 import { toast } from "../lib/toast";
+import { Mic } from "../lib/voice";
+import { VoiceMode } from "./VoiceMode";
 
 export function ChatView({
   api,
@@ -58,6 +60,43 @@ export function ChatView({
   const stick = useRef(true);
   const [artifact, setArtifact] = useState<{ id: string; refresh: number } | null>(null);
   const latest = chat.state.artifact;
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [dictation, setDictation] = useState<"off" | "recording" | "transcribing">("off");
+  const dictationMic = useRef<Mic | null>(null);
+
+  /** Dictado: graba hasta volver a pulsar y escribe lo que dijiste en el cuadro. */
+  const toggleDictation = async () => {
+    if (dictation === "transcribing") return;
+    if (dictation === "recording") {
+      setDictation("transcribing");
+      await dictationMic.current?.stop();
+      dictationMic.current = null;
+      return;
+    }
+    const mic = new Mic(
+      {
+        onUtterance: (wav) => {
+          void api
+            .transcribe(wav)
+            .then(({ text }) => {
+              if (text.trim()) setDraft((d) => (d.trim() ? `${d.trimEnd()} ${text.trim()}` : text.trim()));
+            })
+            .catch((e: unknown) => toast(`No pude transcribir: ${e instanceof Error ? e.message : String(e)}`))
+            .finally(() => setDictation("off"));
+        },
+      },
+      "manual",
+    );
+    try {
+      await mic.start();
+      dictationMic.current = mic;
+      setDictation("recording");
+    } catch (e) {
+      toast(`No puedo usar el micrófono: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  useEffect(() => () => void dictationMic.current?.stop(), []);
   const [searching, setSearching] = useState(Boolean(initialSearch));
   const [energy, setEnergy] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
@@ -455,6 +494,28 @@ export function ChatView({
               }
             }}
           />
+          <button
+            type="button"
+            aria-label={dictation === "recording" ? "Terminar dictado" : "Dictar"}
+            title={dictation === "recording" ? "Terminar y escribir lo dicho" : "Dictar con la voz"}
+            aria-pressed={dictation === "recording"}
+            className={`btn-icon shrink-0 pointer-coarse:size-10 ${dictation === "recording" ? "animate-pulse text-danger" : ""}`}
+            disabled={dictation === "transcribing"}
+            onClick={() => void toggleDictation()}
+          >
+            {dictation === "transcribing" ? <Loader2 className="size-4 animate-spin" /> : <MicIcon className="size-4" />}
+          </button>
+          {!draft.trim() && !chat.running && (
+            <button
+              type="button"
+              aria-label="Modo voz"
+              title="Hablar con la voz (manos libres)"
+              className="btn-icon shrink-0 pointer-coarse:size-10"
+              onClick={() => setVoiceMode(true)}
+            >
+              <AudioLines className="size-4" />
+            </button>
+          )}
           <div className="relative shrink-0 rounded-full">
           {energy > 0 && <span key={energy} className="energy-ring" aria-hidden />}
           {chat.running ? (
@@ -470,6 +531,7 @@ export function ChatView({
         </div>
       </div>
     </div>
+    {voiceMode && <VoiceMode api={api} chat={chat} assistantName={appearance.assistant_name} onClose={() => setVoiceMode(false)} />}
     {artifact && (
       <ArtifactPanel api={api} artifactId={artifact.id} refresh={artifact.refresh} onClose={() => setArtifact(null)} />
     )}

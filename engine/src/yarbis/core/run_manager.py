@@ -24,7 +24,7 @@ from yarbis.core.loop import AgentRunner
 from yarbis.core.messages import Message
 from yarbis.providers.base import ProviderError
 from yarbis.tools.base import ToolContext
-from yarbis.tools.executor import Approver, PermissionAnswer
+from yarbis.tools.executor import PermissionAnswer
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class ConversationStore(Protocol):
 
 
 # (conversacion, aprobador, modo forzado o None) -> runner listo para esa ejecucion.
-RunnerFactory = Callable[[str, Approver, str | None], Awaitable[tuple[AgentRunner, ToolContext]]]
+RunnerFactory = Callable[..., Awaitable[tuple[AgentRunner, ToolContext]]]
 # Escucha todos los eventos de todas las ejecuciones (notificaciones, Telegram...).
 RunListener = Callable[["RunState", Event], Awaitable[None]]
 
@@ -64,6 +64,7 @@ class RunState:
     status: str = "running"
     approval_timeout: float | None = None  # segundos; al vencer, el permiso se deniega
     mode: str | None = None  # modo de permisos forzado (p. ej. "proactive" en seguimientos)
+    voice: bool = False  # el usuario habla por voz: respuestas para escuchar
 
     @property
     def finished(self) -> bool:
@@ -104,12 +105,17 @@ class RunManager:
         *,
         approval_timeout: float | None = None,
         mode: str | None = None,
+        voice: bool = False,
     ) -> str:
         if conversation_id in self._active:
             raise ConversationBusyError(f"La conversacion {conversation_id} ya tiene una ejecucion en curso.")
         run_id = uuid.uuid4().hex
         state = RunState(
-            run_id=run_id, conversation_id=conversation_id, approval_timeout=approval_timeout, mode=mode
+            run_id=run_id,
+            conversation_id=conversation_id,
+            approval_timeout=approval_timeout,
+            mode=mode,
+            voice=voice,
         )
         self._runs[run_id] = state
         self._active[conversation_id] = run_id
@@ -219,7 +225,8 @@ class RunManager:
 
         ctx = None
         try:
-            runner, ctx = await self._factory(state.conversation_id, approver, state.mode)
+            extra = {"voice": True} if state.voice else {}
+            runner, ctx = await self._factory(state.conversation_id, approver, state.mode, **extra)
             ctx.run_id = state.run_id
             ctx.conversation_id = state.conversation_id
             await emit(

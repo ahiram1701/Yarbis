@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   Bell,
   BrainCircuit,
   ChevronLeft,
@@ -36,6 +37,7 @@ import { ModelPicker } from "./ModelPicker";
 import { ProactiveSection } from "./ProactiveSection";
 import { ProvidersSection } from "./ProvidersSection";
 import { RemoteSection } from "./RemoteSection";
+import { VoiceSection } from "./VoiceSection";
 import { autoUpdate, setAutoUpdate, setUpdateChannel, updateChannel } from "./UpdateBanner";
 
 type Group = "Personal" | "Asistente" | "Sistema";
@@ -45,6 +47,7 @@ const SECTIONS = [
   { id: "notifications", label: "Notificaciones", group: "Personal", icon: Bell, keywords: "avisos push silencio escritorio movil" },
   { id: "models", label: "Modelos", group: "Asistente", icon: Cpu, keywords: "proveedor ollama puter modelo por defecto" },
   { id: "keys", label: "Claves", group: "Asistente", icon: KeyRound, keywords: "api key token secreto" },
+  { id: "voice", label: "Voz", group: "Asistente", icon: AudioLines, keywords: "microfono hablar dictado whisper piper escuchar leer en voz alta" },
   { id: "memory", label: "Memoria", group: "Asistente", icon: BrainCircuit, keywords: "recuerdos embeddings olvidar" },
   { id: "permissions", label: "Permisos", group: "Asistente", icon: ShieldCheck, keywords: "reglas permitir denegar preguntar modo seguridad" },
   { id: "proactive", label: "Proactivo y Telegram", group: "Asistente", icon: Send, keywords: "tareas programadas telegram bot" },
@@ -367,6 +370,7 @@ export function SettingsPanel({
 
             {section === "extensions" && <ExtensionsSection api={api} settings={settings} update={update} />}
             {section === "memory" && <MemorySection api={api} settings={settings} update={update} />}
+            {section === "voice" && <VoiceSection api={api} settings={settings} update={update} />}
             {section === "forge" && <ForgeSection api={api} />}
             {section === "proactive" && <ProactiveSection api={api} settings={settings} update={update} onOpenConversation={onOpenConversation} />}
             {section === "mobile" && <RemoteSection api={api} settings={settings} update={update} />}
