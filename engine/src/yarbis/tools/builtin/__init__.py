@@ -28,6 +28,7 @@ from yarbis.tools.builtin.followups import (
 from yarbis.tools.builtin.forge import forge_list, forge_propose_tool
 from yarbis.tools.builtin.fs import edit_file, glob_files, grep, list_dir, read_file, write_file
 from yarbis.tools.builtin.git import git, git_commit
+from yarbis.tools.builtin.images import image_generate
 from yarbis.tools.builtin.memory import memory_save, memory_search, todo_write
 from yarbis.tools.builtin.projects import project_search
 from yarbis.tools.builtin.python import python_exec
@@ -46,6 +47,7 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     edit_file,
     shell,
     python_exec,
+    image_generate,
     web_search,
     web_fetch,
     git,

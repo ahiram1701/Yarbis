@@ -2094,6 +2094,51 @@ export interface components {
             /** Attachment Id */
             attachment_id?: string | null;
         };
+        /**
+         * ImageSettings
+         * @description Generacion de imagenes: motor y modelo.
+         */
+        ImageSettings: {
+            /**
+             * Backend
+             * @description auto = ComfyUI si esta abierto; si no, OpenAI-compatible o Puter
+             * @default auto
+             * @enum {string}
+             */
+            backend: "auto" | "comfyui" | "openai" | "puter";
+            /**
+             * Provider
+             * @description Proveedor openai_compat; vacio = el primero con clave
+             * @default
+             */
+            provider: string;
+            /**
+             * Model
+             * @default gpt-image-1
+             */
+            model: string;
+            /**
+             * Size
+             * @default 1024x1024
+             */
+            size: string;
+            /**
+             * Comfyui Url
+             * @default http://127.0.0.1:8188
+             */
+            comfyui_url: string;
+            /**
+             * Comfyui Checkpoint
+             * @description Vacio = el primero instalado
+             * @default
+             */
+            comfyui_checkpoint: string;
+            /**
+             * Puter Model
+             * @default
+             */
+            puter_model: string;
+        };
         /** ImportReport */
         ImportReport: {
             /**
@@ -2933,6 +2978,7 @@ export interface components {
             appearance?: components["schemas"]["AppearanceSettings"];
             voice?: components["schemas"]["VoiceSettings"];
             web?: components["schemas"]["WebSettings"];
+            images?: components["schemas"]["ImageSettings"];
         };
         /** SettingsView */
         SettingsView: {

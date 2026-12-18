@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  Image as ImageIcon,
   Globe,
   Bell,
   BrainCircuit,
@@ -39,6 +40,7 @@ import { ProactiveSection } from "./ProactiveSection";
 import { ProvidersSection } from "./ProvidersSection";
 import { RemoteSection } from "./RemoteSection";
 import { VoiceSection } from "./VoiceSection";
+import { ImageSection } from "./ImageSection";
 import { WebSection } from "./WebSection";
 import { autoUpdate, setAutoUpdate, setUpdateChannel, updateChannel } from "./UpdateBanner";
 
@@ -50,6 +52,7 @@ const SECTIONS = [
   { id: "models", label: "Modelos", group: "Asistente", icon: Cpu, keywords: "proveedor ollama puter modelo por defecto" },
   { id: "keys", label: "Claves", group: "Asistente", icon: KeyRound, keywords: "api key token secreto" },
   { id: "web", label: "Búsqueda web", group: "Asistente", icon: Globe, keywords: "internet buscar fuentes citas investigar tavily brave searxng deep research" },
+  { id: "images", label: "Imágenes", group: "Asistente", icon: ImageIcon, keywords: "generar dibujar comfyui dall-e gpt-image puter foto" },
   { id: "voice", label: "Voz", group: "Asistente", icon: AudioLines, keywords: "microfono hablar dictado whisper piper escuchar leer en voz alta" },
   { id: "memory", label: "Memoria", group: "Asistente", icon: BrainCircuit, keywords: "recuerdos embeddings olvidar" },
   { id: "permissions", label: "Permisos", group: "Asistente", icon: ShieldCheck, keywords: "reglas permitir denegar preguntar modo seguridad" },
@@ -374,6 +377,7 @@ export function SettingsPanel({
             {section === "extensions" && <ExtensionsSection api={api} settings={settings} update={update} />}
             {section === "memory" && <MemorySection api={api} settings={settings} update={update} />}
             {section === "voice" && <VoiceSection api={api} settings={settings} update={update} />}
+            {section === "images" && <ImageSection settings={settings} update={update} />}
             {section === "web" && <WebSection api={api} settings={settings} secrets={view.secrets} update={update} />}
             {section === "forge" && <ForgeSection api={api} />}
             {section === "proactive" && <ProactiveSection api={api} settings={settings} update={update} onOpenConversation={onOpenConversation} />}

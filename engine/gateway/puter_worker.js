@@ -69,6 +69,29 @@ async function handleChat({ request }) {
   }
 }
 
+// Imagen: puter.ai.txt2img. Devuelve {src} (data: URL o https).
+async function handleImage({ request }) {
+  const denied = authError(request);
+  if (denied) return denied;
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return json({ error: "invalid JSON body" }, 400);
+  }
+  const { prompt, model } = body || {};
+  if (!prompt) return json({ error: "prompt required" }, 400);
+  try {
+    const image = await me.puter.ai.txt2img(prompt, model ? { model } : {});
+    const src = typeof image === "string" ? image : image && (image.src || image.url);
+    if (!src) return json({ error: "sin imagen" }, 502);
+    return json({ src });
+  } catch (error) {
+    return json({ error: (error && error.message) || String(error) }, 500);
+  }
+}
+
+router.post("/image", handleImage);
 router.post("/chat", handleChat);
 router.post("/*path", handleChat); // aceptar POST en cualquier ruta
 

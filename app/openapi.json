@@ -5070,6 +5070,58 @@
         ],
         "title": "ImageBlock"
       },
+      "ImageSettings": {
+        "properties": {
+          "backend": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "comfyui",
+              "openai",
+              "puter"
+            ],
+            "title": "Backend",
+            "description": "auto = ComfyUI si esta abierto; si no, OpenAI-compatible o Puter",
+            "default": "auto"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "description": "Proveedor openai_compat; vacio = el primero con clave",
+            "default": ""
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "default": "gpt-image-1"
+          },
+          "size": {
+            "type": "string",
+            "pattern": "^\\d{2,4}x\\d{2,4}$",
+            "title": "Size",
+            "default": "1024x1024"
+          },
+          "comfyui_url": {
+            "type": "string",
+            "title": "Comfyui Url",
+            "default": "http://127.0.0.1:8188"
+          },
+          "comfyui_checkpoint": {
+            "type": "string",
+            "title": "Comfyui Checkpoint",
+            "description": "Vacio = el primero instalado",
+            "default": ""
+          },
+          "puter_model": {
+            "type": "string",
+            "title": "Puter Model",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "ImageSettings",
+        "description": "Generacion de imagenes: motor y modelo."
+      },
       "ImportReport": {
         "properties": {
           "memories": {
@@ -6881,6 +6933,9 @@
           },
           "web": {
             "$ref": "#/components/schemas/WebSettings"
+          },
+          "images": {
+            "$ref": "#/components/schemas/ImageSettings"
           }
         },
         "type": "object",

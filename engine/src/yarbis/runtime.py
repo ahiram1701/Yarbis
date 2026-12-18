@@ -664,6 +664,7 @@ class Runtime:
                     "followup_settings": lambda: self.settings.proactive,
                     "attachments": self,
                     "interpreter": self.interpreter,
+                    "images": lambda: (self.settings, self.secrets),
                     "web": lambda: (self.settings.web, self.secrets),
                 },
             )
@@ -690,6 +691,7 @@ class Runtime:
                 "followup_settings": lambda: self.settings.proactive,
                 "attachments": self,
                 "interpreter": self.interpreter,
+                "images": lambda: (self.settings, self.secrets),
                 "web": lambda: (self.settings.web, self.secrets),
             },
         )

@@ -108,7 +108,7 @@ export function ToolCard({ tool, onOpenArtifact, api }: { tool: ToolCallView; on
       </button>
     );
   }
-  const files = tool.name === "python_exec" ? producedFiles(tool.output) : [];
+  const files = tool.name === "python_exec" || tool.name === "image_generate" ? producedFiles(tool.output) : [];
   return (
     <>
     <div className="my-2 rounded-lg border border-border bg-panel text-sm" data-testid="tool-card">

@@ -41,6 +41,10 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 - Corre aislado: sin red, sin abrir otros programas y escribiendo solo en la carpeta de trabajo de la conversación, donde también están tus adjuntos. Los ficheros se conservan entre ejecuciones de la misma conversación.
 - La primera vez instala sus librerías (pandas, matplotlib, scipy y otras; unos 250 MB, un minuto). Como cualquier programa, pide permiso según el modo de permisos.
 
+## 3d. Imágenes
+- Pide «dibuja…» o «crea una imagen de…» y la imagen aparece en el chat, lista para descargar. Si adjuntas una imagen, Yarbis puede editarla («ponle un sombrero»).
+- **Ajustes → Imágenes**: ComfyUI en tu equipo (gratis y privado; se usa solo si está abierto), un proveedor compatible con OpenAI (p. ej. gpt-image-1 con tu clave) o Puter. Para Puter vuelve a desplegar la pasarela si es de una versión anterior (ahora incluye `/image`).
+
 ## 3b. Voz
 - **Dictar**: el botón del micrófono, junto al cuadro de mensaje, graba hasta que lo vuelves a pulsar y escribe lo que dijiste.
 - **Modo voz** (el botón de la onda, con el cuadro vacío): conversación manos libres. Yarbis te escucha, detecta cuándo terminas de hablar, responde en voz alta frase a frase mientras piensa y vuelve a escucharte. Si hablas mientras responde, se calla y te atiende (interrupción). Cuando una acción necesita permiso, te lo pregunta en voz alta y le respondes «sí» o «no». En modo voz responde más corto y sin formato.
