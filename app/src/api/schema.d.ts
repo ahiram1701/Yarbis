@@ -2091,6 +2091,8 @@ export interface components {
             data: string;
             /** Name */
             name?: string | null;
+            /** Attachment Id */
+            attachment_id?: string | null;
         };
         /** ImportReport */
         ImportReport: {
