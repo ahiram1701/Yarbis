@@ -1,6 +1,6 @@
 [package]
 name = "yarbis-app"
-version = "2.15.3"
+version = "2.16.0"
 description = "Yarbis: agente personal de escritorio"
 edition = "2021"
 rust-version = "1.80"
