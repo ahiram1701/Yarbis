@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.15.3](https://github.com/ahiram1701/Yarbis/compare/v2.15.2...v2.15.3) (2026-12-18)
+
+
+### Correcciones
+
+* **móvil:** cuadro de mensaje más limpio, cámara a pantalla completa e investigar sin botón ([#105](https://github.com/ahiram1701/Yarbis/issues/105)) ([c9478c2](https://github.com/ahiram1701/Yarbis/commit/c9478c2a6bbdae636a72981ad5945d0af8aff5ac))
+
 ## [2.15.2](https://github.com/ahiram1701/Yarbis/compare/v2.15.1...v2.15.2) (2026-12-18)
 
 
