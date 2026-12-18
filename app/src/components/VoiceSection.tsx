@@ -2,7 +2,9 @@ import { Download, Loader2, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { Settings, VoiceSettings, VoiceStatus } from "../api/types";
+import { CLOUD_STT_MODELS, CLOUD_TTS_MODELS, CLOUD_VOICES, isSttModel, isTtsModel, mergeChoices, useRemoteList } from "../lib/model-choices";
 import { Speaker, systemVoices } from "../lib/voice";
+import { ChoiceInput } from "./ChoiceInput";
 
 const WHISPER: { id: VoiceSettings["whisper_model"]; label: string }[] = [
   { id: "tiny", label: "Mínimo (75 MB, el más rápido)" },
@@ -20,6 +22,9 @@ export function VoiceSection({ api, settings, update }: { api: ApiClient; settin
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => systemVoices());
   const [testing, setTesting] = useState(false);
   const cloudProviders = settings.providers.filter((p) => p.kind === "openai_compat");
+  // Como el motor: el proveedor elegido o el predeterminado.
+  const cloudId = voice.stt === "cloud" || voice.tts === "cloud" ? voice.cloud_provider || settings.default_provider : "";
+  const cloudModels = useRemoteList(cloudId ? () => api.listModels(cloudId).then((list) => list.map((m) => m.id)) : null, [cloudId]);
 
   useEffect(() => {
     if (typeof speechSynthesis === "undefined") return;
@@ -147,21 +152,35 @@ export function VoiceSection({ api, settings, update }: { api: ApiClient; settin
           </label>
           <div className="grid gap-2 sm:grid-cols-3">
             {voice.stt === "cloud" && (
-              <label className="field">
+              <div className="field">
                 <span>Modelo para entender</span>
-                <input className="input" aria-label="Modelo de transcripción" value={voice.cloud_stt_model} onChange={(e) => set({ cloud_stt_model: e.target.value.trim() })} />
-              </label>
+                <ChoiceInput
+                  label="Modelo de transcripción"
+                  value={voice.cloud_stt_model}
+                  choices={mergeChoices(CLOUD_STT_MODELS, cloudModels.items.filter(isSttModel))}
+                  loading={cloudModels.loading}
+                  onRefresh={cloudModels.refresh}
+                  onChange={(cloud_stt_model) => set({ cloud_stt_model })}
+                />
+              </div>
             )}
             {voice.tts === "cloud" && (
               <>
-                <label className="field">
+                <div className="field">
                   <span>Modelo de voz</span>
-                  <input className="input" aria-label="Modelo de voz" value={voice.cloud_tts_model} onChange={(e) => set({ cloud_tts_model: e.target.value.trim() })} />
-                </label>
-                <label className="field">
+                  <ChoiceInput
+                    label="Modelo de voz"
+                    value={voice.cloud_tts_model}
+                    choices={mergeChoices(CLOUD_TTS_MODELS, cloudModels.items.filter(isTtsModel))}
+                    loading={cloudModels.loading}
+                    onRefresh={cloudModels.refresh}
+                    onChange={(cloud_tts_model) => set({ cloud_tts_model })}
+                  />
+                </div>
+                <div className="field">
                   <span>Voz</span>
-                  <input className="input" aria-label="Nombre de la voz" value={voice.cloud_voice} onChange={(e) => set({ cloud_voice: e.target.value.trim() })} />
-                </label>
+                  <ChoiceInput label="Nombre de la voz" value={voice.cloud_voice} choices={CLOUD_VOICES} onChange={(cloud_voice) => set({ cloud_voice })} />
+                </div>
               </>
             )}
           </div>

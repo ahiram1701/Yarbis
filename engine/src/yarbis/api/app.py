@@ -961,6 +961,16 @@ def create_app(
         finally:
             tmp.unlink(missing_ok=True)
 
+    @app.get("/api/images/comfyui/checkpoints")
+    async def comfyui_checkpoints(url: str | None = None) -> list[str]:
+        """Checkpoints de ComfyUI (la URL de Ajustes o la que se esta escribiendo)."""
+        from yarbis.images import ImageError, comfy_checkpoints
+
+        try:
+            return await comfy_checkpoints(url or runtime.settings.images.comfyui_url)
+        except (httpx.HTTPError, ImageError, KeyError, ValueError) as exc:
+            raise HTTPException(502, f"No pude hablar con ComfyUI: {exc}") from exc
+
     @app.post("/api/screen/capture", status_code=201)
     async def capture_screen() -> AttachmentInfo:
         """Captura la pantalla del equipo del motor y la guarda como adjunto ("Compartir pantalla")."""

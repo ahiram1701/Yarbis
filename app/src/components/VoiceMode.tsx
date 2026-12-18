@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { VoiceSettings } from "../api/types";
 import type { useChat } from "../hooks/useChat";
-import { Mic, Speaker, cleanForSpeech, splitSentences, yesOrNo } from "../lib/voice";
+import { Mic, Speaker, cleanForSpeech, primeAudio, splitSentences, yesOrNo } from "../lib/voice";
 import { Avatar } from "./Avatar";
 import { canUseCamera, grabFrame } from "./CameraCapture";
 
@@ -26,6 +26,8 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   const [detail, setDetail] = useState("");
   const [heard, setHeard] = useState("");
   const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
   const [level, setLevel] = useState(0);
   const chatRef = useRef(chat);
   chatRef.current = chat;
@@ -75,6 +77,25 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   // Desde que item se lee la respuesta, cuanto texto ya se paso al lector y lo que queda a medias.
   const turn = useRef<{ from: number; spoken: number; rest: string; waiting: boolean } | null>(null);
   const announced = useRef(new Set<string>());
+  // Has empezado a hablar mientras respondia: la voz baja y, si de verdad dices algo,
+  // se corta. Si era ruido (una tos, un portazo), sigue como si nada.
+  const bargeIn = useRef(false);
+  const handleRef = useRef<(wav: Blob) => Promise<void>>(async () => {});
+
+  // Pantalla encendida mientras hablais: en el movil, al apagarse se corta el micro.
+  useEffect(() => {
+    type Lock = { release: () => Promise<void> };
+    const nav = navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<Lock> } };
+    let lock: Lock | null = null;
+    const take = () => void nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => undefined);
+    take();
+    const again = () => document.visibilityState === "visible" && take();
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      void lock?.release().catch(() => undefined);
+    };
+  }, []);
 
   const listen = () => {
     setPhase("listening");
@@ -87,9 +108,9 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
     const start = async () => {
       const { settings } = await api.getSettings();
       voice.current = settings.voice;
-      let status = await api.voiceStatus();
-      if (!status.stt_ready || !status.tts_ready) {
-        status = await api.voicePrepare();
+      // Siempre: descarga lo que falte y deja los modelos cargados para la primera frase.
+      let status = await api.voicePrepare();
+      if (!status.stt_ready || !status.tts_ready || status.download.state === "downloading") {
         while (alive && status.download.state !== "ready" && status.download.state !== "error") {
           const pct = Math.round(status.download.progress * 100);
           setDetail(status.download.what ? `Descargando ${status.download.what}${pct ? ` (${pct} %)` : ""}…` : "");
@@ -113,13 +134,19 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
       const m = new Mic({
         onLevel: (l) => setLevel(l),
         onSpeechStart: () => {
-          // Interrupcion: si hablas mientras responde, se calla y para la respuesta.
-          if (speaker.current?.busy) speaker.current.stop();
-          if (chatRef.current.running && !chatRef.current.state.permissions.length) void chatRef.current.cancel();
-          turn.current = null;
-          setPhase("listening");
+          if (speaker.current?.busy) {
+            bargeIn.current = true;
+            speaker.current.duck(true);
+          } else if (chatRef.current.running) {
+            bargeIn.current = true;
+          }
         },
-        onUtterance: (wav) => void handleUtterance(wav),
+        onUtterance: (wav) => void handleRef.current(wav),
+        onEnded: () => {
+          // El sistema cerro el micro (pantalla bloqueada, llamada...): esperar a que lo reabras.
+          setPhase("paused");
+          setDetail("El micrófono se cerró. Pulsa el micro para seguir.");
+        },
       });
       mic.current = m;
       await m.start();
@@ -142,16 +169,33 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
     };
   }, [api]);
 
+  // Vuelve a lo que estaba haciendo (si lo oido era ruido).
+  const resume = () => {
+    speaker.current?.duck(false);
+    if (speaker.current?.busy) setPhase("speaking");
+    else if (chatRef.current.running) setPhase("thinking");
+    else listen();
+  };
+
   const handleUtterance = async (wav: Blob) => {
     const m = mic.current;
     if (!m) return;
     m.paused = true;
-    setPhase("transcribing");
+    const interrupting = bargeIn.current;
+    bargeIn.current = false;
+    if (!interrupting) setPhase("transcribing");
     try {
       const { text } = await api.transcribe(wav);
       const said = text.trim();
-      if (!said) return listen();
+      if (!said) return resume();
       setHeard(said);
+      if (interrupting || speaker.current?.busy || chatRef.current.running) {
+        // Interrupcion de verdad: se calla y para la respuesta (salvo si espera permiso).
+        speaker.current?.stop();
+        if (chatRef.current.running && !chatRef.current.state.permissions.length) await chatRef.current.cancel();
+        turn.current = null;
+      }
+      setPhase("transcribing");
       const current = chatRef.current;
       const pendingPermission = current.state.permissions[0];
       if (pendingPermission) {
@@ -178,9 +222,10 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
       setDetail(e instanceof Error ? e.message : String(e));
       listen();
     } finally {
-      if (mic.current) mic.current.paused = muted;
+      if (mic.current) mic.current.paused = mutedRef.current;
     }
   };
+  handleRef.current = handleUtterance;
 
   // Lee la respuesta frase a frase mientras llega.
   useEffect(() => {
@@ -199,13 +244,18 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
     if (finished) {
       t.waiting = false;
       turn.current = null;
+      // Fallo del modelo o del proveedor: decirlo, no quedarse en silencio.
+      if (!text.trim() && chat.error) {
+        setDetail(chat.error);
+        speaker.current?.say("No he podido responder. Mira el mensaje en pantalla.");
+      }
       void (speaker.current?.idle() ?? Promise.resolve()).then(() => {
         if (phaseRef.current === "listening" || phaseRef.current === "transcribing") return;
         if (voice.current?.auto_listen === false) setPhase("paused");
         else listen();
       });
     }
-  }, [chat.state.items, chat.busy]);
+  }, [chat.state.items, chat.busy, chat.error]);
 
   // Permisos: se piden en voz alta y se responden con «sí» o «no».
   useEffect(() => {
@@ -290,9 +340,21 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
           aria-label={muted ? "Activar micrófono" : "Silenciar micrófono"}
           aria-pressed={muted}
           onClick={() => {
+            primeAudio();
             if (phase === "paused") {
               setMuted(false);
-              listen();
+              setDetail("");
+              const m = mic.current;
+              if (m && !m.live) {
+                // Reabrir el micro que cerro el sistema.
+                void m
+                  .start()
+                  .then(listen)
+                  .catch((e: unknown) => {
+                    setPhase("error");
+                    setDetail(e instanceof Error ? e.message : String(e));
+                  });
+              } else listen();
             } else setMuted((m) => !m);
           }}
         >

@@ -22,7 +22,7 @@ import { ModelPicker } from "./ModelPicker";
 import { PermissionCard } from "./PermissionCard";
 import { RenameInput } from "./ConversationMenu";
 import { toast } from "../lib/toast";
-import { Mic } from "../lib/voice";
+import { Mic, primeAudio } from "../lib/voice";
 import { VoiceMode } from "./VoiceMode";
 
 export function ChatView({
@@ -75,8 +75,9 @@ export function ChatView({
     if (dictation === "transcribing") return;
     if (dictation === "recording") {
       setDictation("transcribing");
-      await dictationMic.current?.stop();
+      const got = await dictationMic.current?.stop();
       dictationMic.current = null;
+      if (!got) setDictation("off"); // casi nada grabado: no hay nada que transcribir
       return;
     }
     const mic = new Mic(
@@ -593,7 +594,10 @@ export function ChatView({
               aria-label="Modo voz"
               title="Hablar con la voz (manos libres)"
               className="btn-icon shrink-0 pointer-coarse:size-10"
-              onClick={() => setVoiceMode(true)}
+              onClick={() => {
+                primeAudio(); // en este toque: si no, el iPhone no deja sonar la respuesta
+                setVoiceMode(true);
+              }}
             >
               <AudioLines className="size-4" />
             </button>

@@ -377,7 +377,7 @@ export function SettingsPanel({
             {section === "extensions" && <ExtensionsSection api={api} settings={settings} update={update} />}
             {section === "memory" && <MemorySection api={api} settings={settings} update={update} />}
             {section === "voice" && <VoiceSection api={api} settings={settings} update={update} />}
-            {section === "images" && <ImageSection settings={settings} update={update} />}
+            {section === "images" && <ImageSection api={api} settings={settings} update={update} />}
             {section === "web" && <WebSection api={api} settings={settings} secrets={view.secrets} update={update} />}
             {section === "forge" && <ForgeSection api={api} />}
             {section === "proactive" && <ProactiveSection api={api} settings={settings} update={update} onOpenConversation={onOpenConversation} />}

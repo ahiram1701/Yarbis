@@ -2574,6 +2574,57 @@
         }
       }
     },
+    "/api/images/comfyui/checkpoints": {
+      "get": {
+        "summary": "Comfyui Checkpoints",
+        "description": "Checkpoints de ComfyUI (la URL de Ajustes o la que se esta escribiendo).",
+        "operationId": "comfyui_checkpoints_api_images_comfyui_checkpoints_get",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Url"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Comfyui Checkpoints Api Images Comfyui Checkpoints Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/screen/capture": {
       "post": {
         "summary": "Capture Screen",

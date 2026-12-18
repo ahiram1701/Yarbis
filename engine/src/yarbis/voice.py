@@ -38,6 +38,35 @@ PIPER_VOICES: dict[str, str] = {
 }
 MAX_SPEAK_CHARS = 4000
 
+# Frases que Whisper "oye" en el silencio o el ruido (vienen de los subtitulos con los
+# que se entreno). Si es lo unico que se transcribe, no has dicho nada.
+HALLUCINATIONS = (
+    "subtitulos realizados por la comunidad de amara.org",
+    "subtitulos por la comunidad de amara.org",
+    "gracias por ver el video",
+    "gracias por ver",
+    "suscribete",
+    "suscribete al canal",
+    "thanks for watching",
+    "thank you for watching",
+    "gracias",
+    "musica",
+    "...",
+)
+
+
+def _plain(text: str) -> str:
+    import unicodedata
+
+    decomposed = unicodedata.normalize("NFD", text.lower())
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).strip(" .,!¡?¿-_*[]()♪")
+
+
+def drop_hallucination(text: str) -> str:
+    """'' si lo transcrito es solo una de las frases fantasma de Whisper."""
+    plain = _plain(text)
+    return "" if not plain or plain in HALLUCINATIONS else text
+
 
 class VoiceError(Exception):
     pass
@@ -138,9 +167,13 @@ class VoiceService:
                 raise VoiceError("Esta instalación no incluye la voz local (faster-whisper y Piper).")
             if voice.tts == "local":
                 await self._download_piper(voice.piper_voice)
-            if voice.stt == "local" and not self._whisper_downloaded(voice.whisper_model):
-                self.download = VoiceDownload(state="downloading", what=f"Whisper {voice.whisper_model}")
+            if voice.stt == "local":
+                if not self._whisper_downloaded(voice.whisper_model):
+                    self.download = VoiceDownload(state="downloading", what=f"Whisper {voice.whisper_model}")
+                # Cargarlo ya (tarda unos segundos) para que la primera frase no espere.
                 await asyncio.to_thread(self._load_whisper, voice.whisper_model)
+            if voice.tts == "local":
+                await asyncio.to_thread(self._load_piper, voice.piper_voice)
             self.download = VoiceDownload(state="ready")
         except Exception as exc:
             log.warning("Preparando la voz: %s", exc)
@@ -196,7 +229,9 @@ class VoiceService:
         segments, _ = model.transcribe(
             source, language=language or None, beam_size=1, vad_filter=True, initial_prompt=f"{name}."
         )
-        return " ".join(s.text.strip() for s in segments).strip()
+        # Trozos que Whisper cree que no son voz (ruido, respiracion): fuera.
+        kept = [s.text.strip() for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0)]
+        return drop_hallucination(" ".join(kept).strip())
 
     async def transcribe(self, audio: bytes, filename: str = "voz.wav") -> str:
         voice = self.voice
@@ -218,7 +253,7 @@ class VoiceService:
                 files={"file": (filename, audio)},
             )
         _check(response)
-        return str(response.json().get("text", "")).strip()
+        return drop_hallucination(str(response.json().get("text", "")).strip())
 
     # ------------------------------------------------------------------ hablar
 

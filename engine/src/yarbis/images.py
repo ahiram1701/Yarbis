@@ -222,6 +222,14 @@ def comfy_workflow(prompt: str, checkpoint: str, width: int, height: int, seed: 
     }
 
 
+async def comfy_checkpoints(url: str) -> list[str]:
+    """Modelos (checkpoints) instalados en ComfyUI, para elegirlos en Ajustes."""
+    async with httpx.AsyncClient(timeout=5) as http:
+        info = _ok(await http.get(f"{url.rstrip('/')}/object_info/CheckpointLoaderSimple"))
+    names = info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0]
+    return [str(n) for n in names]
+
+
 async def _comfyui(prompt: str, size: str, images: ImageSettings) -> tuple[bytes, str]:
     base = images.comfyui_url.rstrip("/")
     async with httpx.AsyncClient(timeout=30) as http:
