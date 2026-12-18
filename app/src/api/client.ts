@@ -229,6 +229,11 @@ export class ApiClient {
   installPlugin = (source: string, replace = false) => this.request<PluginInfo[]>("POST", "/api/plugins", { source, replace });
   removePlugin = (name: string) => this.request<void>("DELETE", `/api/plugins/${name}`);
   /** Sube un fichero (hasta 2 GB). Con `onProgress` va por XHR para saber cuanto lleva (0..1). */
+  /** "Compartir pantalla": captura del equipo del motor, ya guardada como adjunto. */
+  captureScreen(): Promise<AttachmentInfo> {
+    return this.request<AttachmentInfo>("POST", "/api/screen/capture");
+  }
+
   async uploadAttachment(file: File, onProgress?: (fraction: number) => void): Promise<AttachmentInfo> {
     const form = new FormData();
     form.append("file", file, file.name);

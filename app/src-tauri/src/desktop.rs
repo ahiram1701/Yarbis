@@ -20,12 +20,17 @@ pub const HIDDEN_ARG: &str = "--hidden";
 pub struct Prefs {
     /// Cerrar la ventana la oculta en lugar de salir.
     pub background_on_close: bool,
+    /// Atajo global que abre la ventana rapida ("" = desactivado).
+    pub quick_shortcut: String,
 }
+
+pub const DEFAULT_QUICK_SHORTCUT: &str = "Alt+Space";
 
 impl Default for Prefs {
     fn default() -> Self {
         Self {
             background_on_close: true,
+            quick_shortcut: DEFAULT_QUICK_SHORTCUT.into(),
         }
     }
 }
@@ -42,6 +47,9 @@ impl Prefs {
 pub struct DesktopPrefs {
     pub background_on_close: bool,
     pub start_with_system: bool,
+    /// Atajo de la ventana rapida; si no viene, no se toca.
+    #[serde(default)]
+    pub quick_shortcut: Option<String>,
     /// false si el sistema no tiene bandeja (algunos escritorios Linux).
     pub tray_available: bool,
 }
@@ -72,6 +80,57 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Ventana rapida (atajo global): pequena, encima de todo; el atajo la abre o la oculta.
+pub fn toggle_quick<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("quick") {
+        if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+        return;
+    }
+    let _ = tauri::WebviewWindowBuilder::new(
+        app,
+        "quick",
+        tauri::WebviewUrl::App("index.html?quick=1".into()),
+    )
+    .title("Yarbis")
+    .inner_size(680.0, 480.0)
+    .min_inner_size(420.0, 320.0)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .center()
+    .focused(true)
+    .build();
+}
+
+/// Registra el atajo global (sustituye al anterior). Vacio = ninguno.
+pub fn apply_shortcut<R: Runtime>(app: &AppHandle<R>, accelerator: &str) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+    let shortcuts = app.global_shortcut();
+    let _ = shortcuts.unregister_all();
+    let accelerator = accelerator.trim();
+    if accelerator.is_empty() {
+        return Ok(());
+    }
+    let shortcut: Shortcut = accelerator
+        .parse()
+        .map_err(|e| format!("Atajo no valido ({accelerator}): {e}"))?;
+    shortcuts
+        .on_shortcut(shortcut, |app, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                toggle_quick(app);
+            }
+        })
+        .map_err(|e| {
+            format!("No pude registrar el atajo {accelerator} (quiza lo usa otra app): {e}")
+        })
+}
+
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let state = app.state::<DesktopState>();
     if let Ok(dir) = app.path().app_config_dir() {
@@ -81,6 +140,10 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             .unwrap_or_default();
         *state.prefs.lock().unwrap() = prefs;
         *state.path.lock().unwrap() = Some(path);
+    }
+    let shortcut = state.prefs.lock().unwrap().quick_shortcut.clone();
+    if let Err(error) = apply_shortcut(app, &shortcut) {
+        eprintln!("{error}");
     }
 
     let open = MenuItem::with_id(app, "open", "Abrir Yarbis", true, None::<&str>)?;
@@ -197,6 +260,7 @@ fn current<R: Runtime>(app: &AppHandle<R>) -> DesktopPrefs {
     let tray_available = *state.tray.lock().unwrap();
     DesktopPrefs {
         background_on_close: prefs.background_on_close,
+        quick_shortcut: Some(prefs.quick_shortcut),
         start_with_system: app.autolaunch().is_enabled().unwrap_or(false),
         tray_available,
     }
@@ -210,9 +274,18 @@ pub fn get_desktop_prefs(app: AppHandle) -> DesktopPrefs {
 #[tauri::command]
 pub fn set_desktop_prefs(app: AppHandle, prefs: DesktopPrefs) -> Result<DesktopPrefs, String> {
     let state = app.state::<DesktopState>();
+    let new_shortcut = prefs.quick_shortcut.as_deref().map(str::trim);
+    if let Some(wanted) = new_shortcut {
+        if state.prefs.lock().unwrap().quick_shortcut != wanted {
+            apply_shortcut(&app, wanted)?;
+        }
+    }
     {
         let mut stored = state.prefs.lock().unwrap();
         stored.background_on_close = prefs.background_on_close;
+        if let Some(wanted) = new_shortcut {
+            stored.quick_shortcut = wanted.to_string();
+        }
         if let Some(path) = state.path.lock().unwrap().as_ref() {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -235,6 +308,16 @@ pub fn set_desktop_prefs(app: AppHandle, prefs: DesktopPrefs) -> Result<DesktopP
     Ok(current(&app))
 }
 
+/// Desde la ventana rapida: abre la conversacion en la principal y oculta la rapida.
+#[tauri::command]
+pub fn open_in_main(app: AppHandle, conversation_id: String) {
+    show_main(&app);
+    let _ = app.emit_to("main", "open-conversation", conversation_id);
+    if let Some(quick) = app.get_webview_window("quick") {
+        let _ = quick.hide();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,6 +328,11 @@ mod tests {
         assert_eq!(Prefs::parse(""), Prefs::default());
         assert_eq!(Prefs::parse("{}"), Prefs::default());
         assert!(!Prefs::parse(r#"{"backgroundOnClose": false}"#).background_on_close);
+        // Preferencias de antes del atajo: se queda el atajo por defecto.
+        assert_eq!(
+            Prefs::parse(r#"{"backgroundOnClose": true}"#).quick_shortcut,
+            DEFAULT_QUICK_SHORTCUT
+        );
     }
 
     #[test]

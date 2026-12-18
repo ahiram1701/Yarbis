@@ -4,6 +4,8 @@ export interface DesktopPrefs {
   backgroundOnClose: boolean;
   startWithSystem: boolean;
   trayAvailable: boolean;
+  /** Atajo global de la ventana rapida ("" = ninguno). */
+  quickShortcut?: string;
 }
 
 export function isDesktop(): boolean {
@@ -29,4 +31,20 @@ export async function onTrayNewConversation(handler: () => void): Promise<() => 
 export async function setAppIcon(png: Uint8Array | null): Promise<void> {
   if (!isDesktop()) return;
   await invoke<void>("set_app_icon", { png: png ? Array.from(png) : null });
+}
+
+/** Ventana rapida: seguir la conversacion en la ventana principal. */
+export const openInMain = (conversationId: string) => invoke<void>("open_in_main", { conversationId });
+
+export async function hideQuickWindow(): Promise<void> {
+  if (!isDesktop()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().hide();
+}
+
+/** La ventana rapida pide abrir una conversacion en la principal. */
+export async function onOpenConversation(handler: (id: string) => void): Promise<() => void> {
+  if (!isDesktop()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>("open-conversation", (event) => handler(event.payload));
 }
