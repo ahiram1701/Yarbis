@@ -75,7 +75,10 @@ describe("actualizar desde la PWA", () => {
   it("«Buscar actualizaciones» espera a la computadora y muestra lo que encontró", async () => {
     const { api, raw, emit } = fakeApi({ ...BASE, available: null });
     render(<RemoteUpdateSection api={api} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Buscar actualizaciones/ }));
+    const button = await screen.findByRole("button", { name: /Buscar actualizaciones/ });
+    // Como el motor real: mientras el escritorio no contesta, el estado dice «buscando».
+    raw.appUpdate.mockImplementation(async () => ({ ...BASE, available: null, checking: true }));
+    fireEvent.click(button);
     expect(await screen.findByRole("button", { name: /Buscando/ })).toBeDisabled();
     expect(raw.checkAppUpdate).toHaveBeenCalledOnce();
     // La computadora busco y contesto: hay una nueva.
@@ -88,7 +91,9 @@ describe("actualizar desde la PWA", () => {
   it("sin novedades dice que acaba de buscar", async () => {
     const { api, raw, emit } = fakeApi({ ...BASE, available: null });
     render(<RemoteUpdateSection api={api} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Buscar actualizaciones/ }));
+    const button = await screen.findByRole("button", { name: /Buscar actualizaciones/ });
+    raw.appUpdate.mockImplementation(async () => ({ ...BASE, available: null, checking: true }));
+    fireEvent.click(button);
     await screen.findByRole("button", { name: /Buscando/ });
     raw.appUpdate.mockResolvedValue({ ...BASE, available: null, checking: false });
     await act(async () => emit("app.update.changed"));
