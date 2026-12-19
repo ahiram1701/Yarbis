@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.1](https://github.com/ahiram1701/Yarbis/compare/v2.20.0...v2.20.1) (2026-12-19)
+
+
+### Correcciones
+
+* el panel de avisos ya no queda debajo de la barra de estado y sin avisos del modo voz ([#118](https://github.com/ahiram1701/Yarbis/issues/118)) ([bf11011](https://github.com/ahiram1701/Yarbis/commit/bf11011c0c8a038bc2ebb235f4d6f05e8ed70516))
+
 ## [2.20.0](https://github.com/ahiram1701/Yarbis/compare/v2.19.0...v2.20.0) (2026-12-19)
 
 
