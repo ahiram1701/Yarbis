@@ -118,20 +118,30 @@ function words(text: string): string[] {
     .filter(Boolean);
 }
 
+/** Cuantas palabras de `a` aparecen en `b` en el mismo orden (subsecuencia comun mas larga). */
+function orderedOverlap(a: string[], b: string[]): number {
+  let prev = new Array<number>(b.length + 1).fill(0);
+  for (const word of a) {
+    const row = [0];
+    for (let j = 0; j < b.length; j++) row.push(word === b[j] ? prev[j] + 1 : Math.max(prev[j + 1], row[j]));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
 /**
  * ¿Lo que se oyo es el eco de lo que acaba de decir Yarbis por el altavoz? (Sin cascos,
- * el micro de la PC lo recoge.) Si casi todas sus palabras estan en lo dicho, si.
+ * el micro de la PC lo recoge.) Se compara con cada frase dicha y en orden: el eco repite
+ * la frase; tu respuesta solo comparte algunas palabras («Abre la calculadora» no es el
+ * eco de «La calculadora está abierta»). Una frase corta tiene que coincidir entera.
  */
 export function isEcho(heard: string, spoken: string[], minOverlap = 0.6): boolean {
   const said = words(heard);
   if (said.length < 2) return false; // «sí», «no», «para»: respuestas, no eco
-  const recent = new Set(spoken.flatMap(words));
-  if (!recent.size) return false;
-  const hits = said.filter((w) => recent.has(w)).length;
-  return hits / said.length >= minOverlap;
+  const needed = said.length <= 4 ? said.length : Math.ceil(said.length * minOverlap);
+  return spoken.some((sentence) => orderedOverlap(said, words(sentence)) >= needed);
 }
 
-/** El error del micro, en palabras (el navegador lo da en ingles: "Permission denied"). */
 export function micError(e: unknown): string {
   const name = e instanceof Error ? e.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "No hay permiso para usar el micrófono. Actívalo en la configuración de privacidad.";

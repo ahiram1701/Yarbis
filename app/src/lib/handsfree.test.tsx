@@ -88,6 +88,11 @@ describe("eco y respuestas por voz", () => {
     expect(isEcho("Y luego dejé un 1 en pantalla.", said)).toBe(true);
     expect(isEcho("y luego deje un uno en pantalla", said)).toBe(true);
     expect(isEcho("Abre el bloc de notas", said)).toBe(false);
+    expect(isEcho("Abre la calculadora", said)).toBe(false); // mismo tema, no eco
+    const asked = ["¿Te dejo usar el ratón y el teclado durante media hora? Di sí o no.", "No te entiendo: pulsa Permitir o Denegar en la pantalla."];
+    expect(isEcho("Di sí o no", asked)).toBe(true);
+    expect(isEcho("No te entiendo, pulsa permitir o denegar", asked)).toBe(true);
+    expect(isEcho("Sí, hazlo", asked)).toBe(false);
     expect(isEcho("Sí", said)).toBe(false); // respuestas cortas nunca son eco
     expect(isEcho("Hola qué tal", [])).toBe(false);
     expect(yesOrNo("Yarbis, sí, hazlo")).toBe(true);

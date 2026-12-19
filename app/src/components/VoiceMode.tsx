@@ -301,8 +301,9 @@ export function VoiceMode({
       const { text } = await api.transcribe(wav, "voz.wav", lastReply());
       const now = Date.now();
       const recent = spoken.current.filter((s) => now - s.at < ECHO_WINDOW_MS).map((s) => s.text);
-      // Su propia voz devuelta por el altavoz: ni se interrumpe ni se manda como mensaje.
-      if (text.trim() && !chatRef.current.state.permissions.length && isEcho(text, recent)) return resume();
+      // Su propia voz devuelta por el altavoz: ni se interrumpe ni se manda como mensaje. Tambien
+      // con un permiso pendiente (su «Di sí o no» no es tu respuesta); «sí» y «no» nunca son eco.
+      if (text.trim() && isEcho(text, recent)) return resume();
       const said = [pending.current.text, text.trim()].filter(Boolean).join(" ");
       pending.current.text = "";
       if (!said) return resume();
