@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import fnmatch
 import re
 from dataclasses import dataclass, field
@@ -83,6 +84,11 @@ class PermissionPolicy:
     # Permisos dados para esta tarea (p. ej. "computer": controlar el equipo). La politica
     # se crea en cada ejecucion y la comparten sus subagentes: al terminar, se olvidan.
     grants: set[str] = field(default_factory=set[str])
+    _grant_locks: dict[str, asyncio.Lock] = field(default_factory=dict[str, asyncio.Lock], repr=False)
+
+    def grant_lock(self, grant: str) -> asyncio.Lock:
+        """Una sola peticion a la vez por permiso de tarea (subagentes en paralelo)."""
+        return self._grant_locks.setdefault(grant, asyncio.Lock())
 
     def decide(
         self,

@@ -171,9 +171,26 @@ class ToolExecutor:
         # para toda la tarea: se pregunta en la primera accion y no en cada clic.
         critical = definition.risk is Risk.CRITICAL
         grant = definition.category if critical and definition.category in TASK_GRANTS else None
-        if grant is not None and grant in self.policy.grants:
-            return True, "permitido para esta tarea"
-        rule = None if critical else Rule.exact("allow", definition.name, subject)
+        if grant is None:
+            rule = None if critical else Rule.exact("allow", definition.name, subject)
+            return await self._ask(definition, call, ctx, emit, decision.reason, rule, None)
+        # Subagentes en paralelo pidiendo el mismo permiso de tarea: uno pregunta y los
+        # demas esperan su respuesta (si lo concede, ya no vuelven a preguntar).
+        async with self.policy.grant_lock(grant):
+            if grant in self.policy.grants:
+                return True, "permitido para esta tarea"
+            return await self._ask(definition, call, ctx, emit, decision.reason, None, grant)
+
+    async def _ask(
+        self,
+        definition: ToolDefinition,
+        call: ToolUseBlock,
+        ctx: ToolContext,
+        emit: Emit,
+        reason: str,
+        rule: Rule | None,
+        grant: str | None,
+    ) -> tuple[bool, str]:
         request = PermissionRequested(
             run_id=ctx.run_id,
             request_id=uuid.uuid4().hex,
@@ -181,7 +198,7 @@ class ToolExecutor:
             tool=definition.name,
             input=call.input,
             risk=str(definition.risk),
-            reason=decision.reason,
+            reason=reason,
             remember_rule=str(rule) if rule else None,
             task_grant=grant,
         )

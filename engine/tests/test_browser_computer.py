@@ -244,3 +244,44 @@ async def test_computer_control_asks_once_per_task(workspace: Path):
         [ToolUseBlock(id="t", name="computer_type", input={"text": "hola"})], ctx, emit
     )
     assert typed.is_error and len(asked) == 2
+
+
+async def test_parallel_subagents_share_one_task_grant_request(workspace: Path):
+    import asyncio
+
+    from yarbis.core.events import Event, PermissionRequested
+    from yarbis.core.messages import ToolUseBlock
+    from yarbis.permissions import PermissionPolicy, WorkspaceGuard
+    from yarbis.tools.base import ToolContext
+    from yarbis.tools.builtin import builtin_registry
+    from yarbis.tools.executor import PermissionAnswer, ToolExecutor
+
+    asked: list[PermissionRequested] = []
+    gate = asyncio.Event()
+
+    async def approver(request: PermissionRequested) -> PermissionAnswer:
+        asked.append(request)
+        await gate.wait()  # el usuario tarda en contestar
+        return PermissionAnswer(allowed=True, remember=True)
+
+    async def emit(_event: Event) -> None:
+        pass
+
+    policy = PermissionPolicy(mode=Mode.ASK)
+    ctx = ToolContext(
+        workspace=WorkspaceGuard(workspace),
+        run_id="r",
+        extras={"computer": ComputerController(FakeBackend())},
+    )
+    agents = [ToolExecutor(builtin_registry(), policy, approver=approver) for _ in range(2)]
+    runs = [
+        asyncio.create_task(
+            a.execute([ToolUseBlock(id=f"c{i}", name="computer_click", input={"x": 1, "y": 1})], ctx, emit)
+        )
+        for i, a in enumerate(agents)
+    ]
+    await asyncio.sleep(0.05)
+    assert len(asked) == 1  # el segundo espera la respuesta del primero
+    gate.set()
+    results = await asyncio.gather(*runs)
+    assert all(not r[0].is_error for r in results) and len(asked) == 1
