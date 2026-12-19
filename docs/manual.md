@@ -97,7 +97,7 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 
 **Avisos en el celular:** en la app del móvil abre la campana y pulsa "Activar avisos en este dispositivo". Te llegarán los resultados de las tareas programadas y las aprobaciones pendientes aunque la app esté cerrada (en iPhone, desde iOS 16.4 y solo con la app añadida a la pantalla de inicio). "Probar" envía un aviso de prueba. Los avisos viajan cifrados de extremo a extremo y respetan las horas de silencio. Renovar o revocar el acceso móvil los desactiva.
 
-**Actualizar desde el celular:** cuando la app de la computadora encuentra una versión nueva, te llega un aviso y aparece un banner con **Actualizar** (también en Ajustes → General → Actualizaciones). Al pulsarlo, la computadora la instala en cuanto termine lo que esté haciendo y se reinicia sola; la app del celular se reconecta sola y te avisa cuando ya se actualizó. Hace falta que Yarbis esté abierto en la computadora (aunque sea en la bandeja).
+**Actualizar desde el celular:** cuando la app de la computadora encuentra una versión nueva aparece un banner con **Actualizar**, y en Ajustes → General → Actualizaciones puedes pulsar **Buscar actualizaciones** cuando quieras. Al pulsarlo, la computadora la instala en cuanto termine lo que esté haciendo y se reinicia sola; la app del celular se reconecta sola y te avisa cuando ya se actualizó. Hace falta que Yarbis esté abierto en la computadora (aunque sea en la bandeja).
 
 Lo que hagas en el móvil (conversaciones nuevas, mensajes, aprobaciones) aparece al instante en el escritorio, y al revés.
 

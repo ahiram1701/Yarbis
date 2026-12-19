@@ -81,6 +81,25 @@
         }
       }
     },
+    "/api/app/update/check": {
+      "post": {
+        "summary": "App Update Check",
+        "description": "Pide a la app de escritorio que busque una version nueva ya.",
+        "operationId": "app_update_check_api_app_update_check_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/app/update/install": {
       "post": {
         "summary": "App Update Install",
@@ -7688,6 +7707,11 @@
           "install_requested": {
             "type": "boolean",
             "title": "Install Requested",
+            "default": false
+          },
+          "checking": {
+            "type": "boolean",
+            "title": "Checking",
             "default": false
           }
         },

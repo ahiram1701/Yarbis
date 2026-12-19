@@ -3,13 +3,13 @@
 Solo la app de escritorio puede buscar e instalar versiones (updater firmado de Tauri).
 El motor hace de puente para el movil:
 
-- El escritorio informa lo que encontro (`report`); la primera vez que ve una version
-  nueva, avisa (push al movil).
+- El escritorio informa lo que encontro (`report`). No se avisa de la version nueva: el
+  escritorio la instala solo enseguida, el aviso llegaria tarde y sobra.
 - La PWA lee el estado (`status`) y pide instalar (`request_install`): el motor publica
   `app.update.install` y el escritorio, que escucha `/api/events`, instala.
 - Al arrancar con una version distinta de la ultima vista, avisa que ya se actualizo.
 
-Lo que debe sobrevivir a un reinicio (ultima version arrancada, ultima avisada) va en
+Lo que debe sobrevivir a un reinicio (ultima version arrancada) va en
 `app-update.json`; el estado del escritorio vive solo en memoria.
 """
 
@@ -49,6 +49,8 @@ class UpdateStatus(UpdateReport):
     # Pedido desde el movil y aun no empezado: el escritorio lo ve en la respuesta a su
     # siguiente informe (por si estaba desconectado cuando se publico el evento).
     install_requested: bool = False
+    # «Buscar actualizaciones» pedido y el escritorio aun no ha contestado.
+    checking: bool = False
 
 
 class UpdateUnavailableError(Exception):
@@ -63,6 +65,7 @@ class AppUpdates:
         self.last_report: UpdateReport = UpdateReport()
         self._seen: float | None = None
         self._requested: str | None = None  # version pedida desde el movil
+        self._checking = False  # busqueda pedida, sin respuesta del escritorio
 
     # ------------------------------------------------------------- persistencia
 
@@ -105,26 +108,31 @@ class AppUpdates:
             current=self.version,
             desktop_connected=connected,
             install_requested=requested,
+            checking=self._checking,
             **report.model_dump(),
         )
 
     async def report(self, report: UpdateReport) -> UpdateStatus:
         self._seen = clock.monotonic()
-        changed = report != self.last_report
+        # Contesta a «Buscar actualizaciones»: se avisa aunque no haya nada nuevo.
+        changed = report != self.last_report or self._checking
+        self._checking = False
         self.last_report = report
         # Ya empezo (o fallo), o cambio la version: el pedido se da por recibido.
         if report.state != "idle" or report.available != self._requested:
             self._requested = None
-        version = report.available
-        if version and version != self.version and self._load().get("notified") != version:
-            self._save(notified=version)
-            await self.runtime.notifier.notify(
-                "update",
-                "Hay una versión nueva de Yarbis",
-                f"La {version} está lista. Toca para actualizar.",
-            )
         if changed:
             self.runtime.events.publish("app.update.changed")
+        return self.status()
+
+    def request_check(self) -> UpdateStatus:
+        """«Buscar actualizaciones» (desde el movil o los ajustes): lo hace el escritorio."""
+        if not self.status().desktop_connected:
+            raise UpdateUnavailableError(
+                "La app de escritorio no está conectada: ábrela en la computadora para buscar."
+            )
+        self._checking = True
+        self.runtime.events.publish("app.update.check")
         return self.status()
 
     def request_install(self) -> UpdateStatus:

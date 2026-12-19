@@ -6,7 +6,7 @@ import httpx
 
 from yarbis import __version__
 from yarbis.api.app import create_app
-from yarbis.app_updates import AppUpdates, UpdateReport
+from yarbis.app_updates import AppUpdates
 from yarbis.channels.telegram import TelegramChannel
 from yarbis.storage.store import NotificationInfo
 
@@ -18,7 +18,7 @@ def client(runtime) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000")
 
 
-async def test_report_notifies_once_and_install_reaches_desktop(make_runtime):
+async def test_report_does_not_notify_and_install_reaches_desktop(make_runtime):
     runtime = await make_runtime()
     delivered: list[NotificationInfo] = []
 
@@ -42,11 +42,11 @@ async def test_report_notifies_once_and_install_reaches_desktop(make_runtime):
         assert (await http.post("/api/app/update/install", headers=HEADERS)).status_code == 409
 
         report = {"available": "99.0.0", "notes": "Novedades", "state": "idle"}
-        for _ in range(3):  # el escritorio informa en cada busqueda: un solo aviso
+        for _ in range(3):  # el escritorio informa en cada busqueda
             status = (await http.post("/api/app/update/status", json=report, headers=HEADERS)).json()
         assert status["available"] == "99.0.0" and status["desktop_connected"]
-        assert [n.kind for n in delivered] == ["update"]
-        assert "99.0.0" in delivered[0].body
+        # Sin aviso de «version nueva»: el escritorio la instala solo (solo «se actualizó»).
+        assert delivered == []
         assert published.count("app.update.changed") == 1
 
         assert (await http.post("/api/app/update/install", headers=HEADERS)).status_code == 200
@@ -63,15 +63,6 @@ async def test_report_notifies_once_and_install_reaches_desktop(make_runtime):
         await http.post("/api/app/update/status", json={"available": __version__}, headers=HEADERS)
         assert (await http.get("/api/app/update", headers=HEADERS)).json()["available"] is None
         assert (await http.post("/api/app/update/install", headers=HEADERS)).status_code == 409
-
-
-async def test_notified_version_survives_restart(make_runtime, tmp_path):
-    runtime = await make_runtime()
-    path = tmp_path / "updates.json"
-    await AppUpdates(runtime, path).report(UpdateReport(available="99.0.0"))
-    await AppUpdates(runtime, path).report(UpdateReport(available="99.0.0"))
-    kinds = [n.kind for n in await runtime.store.list_notifications()]
-    assert kinds == ["update"]
 
 
 async def test_startup_announces_new_version_but_not_first_install(make_runtime, tmp_path):
@@ -98,3 +89,26 @@ async def test_telegram_does_not_forward_update_notices(make_runtime):
     info = await runtime.store.add_notification("update", "Hay una versión nueva", "La 9.9.9")
     await channel.deliver(info, False)
     assert sent == []
+
+
+async def test_check_on_demand_reaches_desktop_and_reports_back(make_runtime):
+    runtime = await make_runtime()
+    published: list[str] = []
+    publish = runtime.events.publish
+
+    def record(type_: str, **data: object) -> None:
+        published.append(type_)
+        publish(type_, **data)
+
+    runtime.events.publish = record  # type: ignore[method-assign]
+    async with client(runtime) as http:
+        # Sin escritorio no hay quien busque.
+        assert (await http.post("/api/app/update/check", headers=HEADERS)).status_code == 409
+        await http.post("/api/app/update/status", json={}, headers=HEADERS)
+        published.clear()
+
+        status = (await http.post("/api/app/update/check", headers=HEADERS)).json()
+        assert status["checking"] and published == ["app.update.check"]
+        # El escritorio contesta "nada nuevo" (igual que antes): aun asi el movil se entera.
+        status = (await http.post("/api/app/update/status", json={}, headers=HEADERS)).json()
+        assert not status["checking"] and published[-1] == "app.update.changed"

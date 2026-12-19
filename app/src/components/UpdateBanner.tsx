@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { UpdateStatus } from "../api/types";
@@ -117,14 +117,16 @@ function DesktopUpdates({ api }: { api: ApiClient }) {
 
   const check = useCallback(
     async ({ installIfHidden = true } = {}) => {
-      if (busy.current) return;
+      if (busy.current) return report();
       try {
         const found = await invoke<UpdateInfo | null>("check_update", { channel: updateChannel() });
         setUpdate(found);
         report(found);
         if (found && installIfHidden && autoUpdate() && (await windowHidden())) void install();
       } catch {
-        /* sin red o sin release: se reintenta en el siguiente ciclo */
+        // Sin red o sin release: se reintenta en el siguiente ciclo. Se informa igual, para
+        // que «Buscar actualizaciones» no se quede esperando.
+        report();
       }
     },
     [install, report],
@@ -142,6 +144,8 @@ function DesktopUpdates({ api }: { api: ApiClient }) {
     // Lo pidio el usuario desde el movil; o el motor se reinicio y no sabe lo que hay.
     const offEngine = api.onEngineEvent((event) => {
       if (event.type === "app.update.install" && updateRef.current) void install();
+      // «Buscar actualizaciones» (en los ajustes o desde el movil): sin instalar sola.
+      else if (event.type === "app.update.check") void check({ installIfHidden: false });
       else if (event.type === "resync") report();
     });
     let offTray = () => {};
@@ -181,8 +185,27 @@ export function useRemoteUpdate(api: ApiClient) {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [requested, setRequested] = useState(false);
+  // "sent": pedido en camino; "waiting": el motor ya se lo paso al escritorio.
+  const [checking, setChecking] = useState<false | "sent" | "waiting">(false);
+  const [checked, setChecked] = useState(false);
+  // Lecturas que habia al pedir la busqueda: solo cuenta una posterior (la del informe).
+  const before = useRef(0);
 
-  const refresh = useCallback(() => void api.appUpdate().then(setStatus).catch(() => {}), [api]);
+  // Cuantas lecturas del estado han llegado: «Buscar» solo acepta las posteriores al pedido.
+  const [reads, setReads] = useState(0);
+  const readsRef = useRef(0);
+  readsRef.current = reads;
+  const refresh = useCallback(
+    () =>
+      void api
+        .appUpdate()
+        .then((s) => {
+          setStatus(s);
+          setReads((n) => n + 1);
+        })
+        .catch(() => {}),
+    [api],
+  );
 
   useEffect(() => {
     refresh();
@@ -207,8 +230,46 @@ export function useRemoteUpdate(api: ApiClient) {
     }
   }, [api]);
 
+  // «Buscar actualizaciones»: la busqueda la hace el escritorio y contesta con su informe.
+  const check = useCallback(async () => {
+    setRequestError(null);
+    setChecked(false);
+    setChecking("sent");
+    try {
+      const sent = await api.checkAppUpdate();
+      if (!sent.checking) {
+        setStatus(sent);
+        setChecking(false);
+        setChecked(true);
+        return;
+      }
+      // La respuesta puede llegar despues del informe del escritorio: no se guarda (diria
+      // "buscando" para siempre); se vuelve a leer el estado y se espera uno nuevo.
+      before.current = readsRef.current;
+      setChecking("waiting");
+      refresh();
+    } catch (e) {
+      setChecking(false);
+      setRequestError(e instanceof Error ? e.message : String(e));
+    }
+  }, [api]);
+
+  useEffect(() => {
+    if (checking !== "waiting") return;
+    if (status && reads > before.current && !status.checking) {
+      setChecking(false);
+      setChecked(true);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setChecking(false);
+      setRequestError("Tu computadora no contestó. Revisa que Yarbis siga abierto allí.");
+    }, 30_000);
+    return () => clearTimeout(timer);
+  }, [checking, status, reads]);
+
   // Tambien cuenta un pedido hecho desde otro dispositivo (o antes de recargar).
-  return { status, requested: requested || Boolean(status?.install_requested), requestError, install, refresh };
+  return { status, requested: requested || Boolean(status?.install_requested), requestError, install, refresh, check, checking: Boolean(checking), checked };
 }
 
 /**
@@ -234,13 +295,14 @@ function RemoteUpdates({ api }: { api: ApiClient }) {
   );
 }
 
-/** Ajustes → Actualizaciones en el movil: version actual, nueva y boton. */
-export function RemoteUpdateSection({ api }: { api: ApiClient }) {
-  const { status, requested, requestError, install } = useRemoteUpdate(api);
+/** Ajustes → Actualizaciones: version actual, nueva, buscar y actualizar (PC y movil). */
+export function RemoteUpdateSection({ api, desktop = false }: { api: ApiClient; desktop?: boolean }) {
+  const { status, requested, requestError, install, check, checking, checked } = useRemoteUpdate(api);
+  const busy = status?.state === "waiting" || status?.state === "installing";
   return (
     <div className="space-y-2 text-sm">
       <p>
-        Versión instalada en tu computadora: <strong>{status?.current ?? "…"}</strong>
+        {desktop ? "Versión instalada" : "Versión instalada en tu computadora"}: <strong>{status?.current ?? "…"}</strong>
       </p>
       {status?.available ? (
         <>
@@ -256,10 +318,15 @@ export function RemoteUpdateSection({ api }: { api: ApiClient }) {
           )}
         </>
       ) : (
-        status && <p className="text-muted">Tienes la versión más reciente.</p>
+        status && <p className="text-muted">{checked ? "Acabo de buscar: tienes la versión más reciente." : "Tienes la versión más reciente."}</p>
+      )}
+      {status?.desktop_connected && !busy && (
+        <button type="button" className="btn" disabled={checking} onClick={() => void check()}>
+          <RefreshCw className={`size-4 ${checking ? "animate-spin" : ""}`} /> {checking ? "Buscando…" : "Buscar actualizaciones"}
+        </button>
       )}
       {requestError && <p className="text-danger">{requestError}</p>}
-      <p className="text-xs text-muted">Te avisamos con una notificación cuando haya una versión nueva y cuando ya se haya instalado.</p>
+      <p className="text-xs text-muted">Te avisamos con una notificación cuando Yarbis ya se haya actualizado.</p>
     </div>
   );
 }

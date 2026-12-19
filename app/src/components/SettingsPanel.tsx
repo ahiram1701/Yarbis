@@ -292,6 +292,7 @@ export function SettingsPanel({
                   <h2 className="section-title">Actualizaciones</h2>
                   {isDesktop() ? (
                     <>
+                      <RemoteUpdateSection api={api} desktop />
                       <label className="field">
                         <span>Canal</span>
                         <select className="input" aria-label="Canal de actualizaciones" defaultValue={updateChannel()} onChange={(e) => setUpdateChannel(e.target.value as "stable" | "beta" | "alpha")}>

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import type { UpdateStatus } from "../api/types";
-import { UpdateBanner } from "../components/UpdateBanner";
+import { RemoteUpdateSection, UpdateBanner } from "../components/UpdateBanner";
 import { VoiceAvatar } from "../components/VoiceAvatar";
 import { DEFAULT_APPEARANCE, applyAppearance } from "./appearance";
 
@@ -26,6 +26,7 @@ function fakeApi(status: UpdateStatus) {
   const api = {
     appUpdate: vi.fn(async () => status),
     installAppUpdate: vi.fn(async () => ({ ...status })),
+    checkAppUpdate: vi.fn(async () => ({ ...status, checking: true })),
     onEngineEvent: (fn: typeof listener) => {
       listener = fn;
       return () => {};
@@ -34,7 +35,7 @@ function fakeApi(status: UpdateStatus) {
   return { api: api as unknown as ApiClient, raw: api, emit: (type: string) => listener({ type }) };
 }
 
-const BASE: UpdateStatus = { current: "2.16.0", available: "2.17.0", notes: null, state: "idle", error: null, desktop_connected: true, install_requested: false };
+const BASE: UpdateStatus = { current: "2.16.0", available: "2.17.0", notes: null, state: "idle", error: null, desktop_connected: true, install_requested: false, checking: false };
 
 describe("actualizar desde la PWA", () => {
   afterEach(cleanup);
@@ -69,5 +70,43 @@ describe("actualizar desde la PWA", () => {
     await act(async () => {});
     expect(raw.appUpdate).toHaveBeenCalled();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("«Buscar actualizaciones» espera a la computadora y muestra lo que encontró", async () => {
+    const { api, raw, emit } = fakeApi({ ...BASE, available: null });
+    render(<RemoteUpdateSection api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Buscar actualizaciones/ }));
+    expect(await screen.findByRole("button", { name: /Buscando/ })).toBeDisabled();
+    expect(raw.checkAppUpdate).toHaveBeenCalledOnce();
+    // La computadora busco y contesto: hay una nueva.
+    raw.appUpdate.mockResolvedValue({ ...BASE, checking: false });
+    await act(async () => emit("app.update.changed"));
+    expect(await screen.findByRole("button", { name: "Actualizar Yarbis" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Buscar actualizaciones/ })).toBeEnabled();
+  });
+
+  it("sin novedades dice que acaba de buscar", async () => {
+    const { api, raw, emit } = fakeApi({ ...BASE, available: null });
+    render(<RemoteUpdateSection api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Buscar actualizaciones/ }));
+    await screen.findByRole("button", { name: /Buscando/ });
+    raw.appUpdate.mockResolvedValue({ ...BASE, available: null, checking: false });
+    await act(async () => emit("app.update.changed"));
+    expect(await screen.findByText(/Acabo de buscar/)).toBeInTheDocument();
+  });
+
+  it("si la computadora contesta antes que el pedido, no se queda «Buscando…»", async () => {
+    const { api, raw, emit } = fakeApi({ ...BASE, available: null });
+    // El informe del escritorio llega primero; la respuesta del pedido (checking) despues.
+    raw.checkAppUpdate.mockImplementation(async () => {
+      // Como fetch: cada lectura es un objeto nuevo.
+      raw.appUpdate.mockImplementation(async () => ({ ...BASE, checking: false }));
+      await act(async () => emit("app.update.changed"));
+      return { ...BASE, available: null, checking: true };
+    });
+    render(<RemoteUpdateSection api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Buscar actualizaciones/ }));
+    expect(await screen.findByRole("button", { name: "Actualizar Yarbis" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Buscar actualizaciones/ })).toBeEnabled();
   });
 });

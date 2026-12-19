@@ -178,6 +178,7 @@ export class ApiClient {
   reportAppUpdate = (report: UpdateReport) => this.request<UpdateStatus>("POST", "/api/app/update/status", report);
   /** Pide a la app de escritorio que instale la version nueva. */
   installAppUpdate = () => this.request<UpdateStatus>("POST", "/api/app/update/install");
+  checkAppUpdate = () => this.request<UpdateStatus>("POST", "/api/app/update/check");
   listConversations = (projectId?: string, includeArchived = false) => {
     const params = new URLSearchParams();
     if (projectId) params.set("project_id", projectId);
