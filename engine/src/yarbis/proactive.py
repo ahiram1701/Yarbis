@@ -323,6 +323,9 @@ class Notifier:
             return
         if not isinstance(event, PermissionRequested | RunFinished | RunFailed):
             return
+        if state.voice and not isinstance(event, PermissionRequested):
+            # Modo voz y «Oye Yarbis»: la respuesta (o el fallo) ya se oyo en voz alta.
+            return
         conv = await self.runtime.store.get_conversation(state.conversation_id)
         origin = (conv.settings if conv else {}).get("origin")
         if origin not in ("schedule", "telegram"):

@@ -584,7 +584,9 @@ button {
 @media (min-width: 48rem) {
   :root[data-fx="holo"] div.holo-layer {
     position: relative;
-    z-index: 1;
+    /* Un nivel por encima del contenido: lo que se despliega desde la barra lateral
+       (los avisos) no queda debajo de la barra de estado del chat. */
+    z-index: 2;
   }
 }
 

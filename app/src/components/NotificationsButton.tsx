@@ -87,7 +87,7 @@ export function NotificationsButton({ api, onOpen }: { api: ApiClient; onOpen: (
       </button>
       {open && (
         <div
-          className="toast-in fixed left-2 right-2 top-12 z-50 overflow-hidden rounded-xl border border-border bg-panel shadow-xl md:absolute md:left-0 md:right-auto md:top-9 md:w-96"
+          className="toast-in fixed left-2 right-2 top-12 z-50 overflow-hidden rounded-xl border border-border shadow-xl [background:linear-gradient(var(--color-panel),var(--color-panel)),var(--color-bg)] md:absolute md:left-0 md:right-auto md:top-9 md:w-96"
           role="dialog"
           aria-label="Avisos"
         >
