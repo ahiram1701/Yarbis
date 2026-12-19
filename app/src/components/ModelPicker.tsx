@@ -131,7 +131,7 @@ export function ModelPicker({
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={compact ? "btn flex max-w-[9.5rem] items-center gap-1 py-1 md:max-w-56" : "input flex items-center gap-2 text-left"}
+        className={compact ? "btn flex max-w-[9.5rem] items-center gap-1 py-1 md:max-w-full" : "input flex items-center gap-2 text-left"}
         onClick={() => setOpen(!open)}
       >
         <span className="truncate">{current}</span>

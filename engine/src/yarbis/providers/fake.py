@@ -131,6 +131,7 @@ def demo_script(request: ModelRequest) -> Turn:
     - "artefacto html|react|markdown": crea un artefacto de ejemplo.
     - "forja": propone la herramienta `shout`; "grita <texto>": la usa (si esta aprobada).
     - "recuerdame <cosa>": crea un seguimiento para manana.
+    - "abre <programa>": `computer_open` (dispara el permiso para controlar el equipo).
     - un seguimiento que vence: pregunta por el (o, si es una revision, "sin novedades").
     - tras un resultado de herramienta: "Hecho." / "No pude: ...".
     - cualquier otra cosa: eco en varios deltas, con algo de markdown.
@@ -176,6 +177,8 @@ def demo_script(request: ModelRequest) -> Turn:
     if text.lower().startswith(("recuerdame ", "recuérdame ")):
         args = {"instruction": text.split(" ", 1)[1], "when": "+1d"}
         return [PToolCall(id="demo-followup", name="followup_create", input=args)]
+    if text.lower().startswith("abre "):
+        return [PToolCall(id="demo-open", name="computer_open", input={"target": text[5:]})]
     if text.lower() == "forja":
         return [PToolCall(id="demo-forge", name="forge_propose_tool", input=DEMO_FORGE)]
     if text.lower().startswith("grita "):

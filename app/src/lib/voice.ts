@@ -100,10 +100,54 @@ export function yesOrNo(text: string): boolean | null {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z ]/g, " ")
-    .trim();
+    .trim()
+    // «Yarbis, sí» / «oye, no»: el nombre o una muletilla delante no cuentan.
+    .replace(/^((yarbis|jarvis|yarvis|oye|eh|pues|este)\s+)+/, "");
   if (/^(no|nop|nel|cancela|cancelar|deniega|denegar|para|detente|mejor no)\b/.test(t)) return false;
   if (/^(si|sip|simon|vale|ok|okay|claro|adelante|hazlo|dale|permitir|permite|de acuerdo|va|sale|correcto)\b/.test(t)) return true;
   return null;
+}
+
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9ñ ]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/** Cuantas palabras de `a` aparecen en `b` en el mismo orden (subsecuencia comun mas larga). */
+function orderedOverlap(a: string[], b: string[]): number {
+  let prev = new Array<number>(b.length + 1).fill(0);
+  for (const word of a) {
+    const row = [0];
+    for (let j = 0; j < b.length; j++) row.push(word === b[j] ? prev[j] + 1 : Math.max(prev[j + 1], row[j]));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * ¿Lo que se oyo es el eco de lo que acaba de decir Yarbis por el altavoz? (Sin cascos,
+ * el micro de la PC lo recoge.) Se compara con cada frase dicha y en orden: el eco repite
+ * la frase; tu respuesta solo comparte algunas palabras («Abre la calculadora» no es el
+ * eco de «La calculadora está abierta»). Una frase corta tiene que coincidir entera.
+ */
+export function isEcho(heard: string, spoken: string[], minOverlap = 0.6): boolean {
+  const said = words(heard);
+  if (said.length < 2) return false; // «sí», «no», «para»: respuestas, no eco
+  const needed = said.length <= 4 ? said.length : Math.ceil(said.length * minOverlap);
+  return spoken.some((sentence) => orderedOverlap(said, words(sentence)) >= needed);
+}
+
+export function micError(e: unknown): string {
+  const name = e instanceof Error ? e.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return "No hay permiso para usar el micrófono. Actívalo en la configuración de privacidad.";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "No encuentro ningún micrófono conectado.";
+  if (name === "NotReadableError") return "Otra aplicación está usando el micrófono.";
+  return e instanceof Error ? e.message : String(e);
 }
 
 // ------------------------------------------------------------------- audio

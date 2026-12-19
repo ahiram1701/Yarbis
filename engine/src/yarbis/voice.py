@@ -288,8 +288,10 @@ class VoiceService:
         prompt = f"{name}. {context.strip()[-200:]}".strip()
         return self._whisper_text(source, language, prompt, beam_size=5)
 
-    def _whisper_text(self, source: Any, language: str, prompt: str, beam_size: int) -> str:
-        model = self._load_whisper(self.voice.whisper_model)
+    def _whisper_text(
+        self, source: Any, language: str, prompt: str, beam_size: int, model_name: str | None = None
+    ) -> str:
+        model = self._load_whisper(model_name or self.voice.whisper_model)
         segments, _ = model.transcribe(
             source,
             language=language or None,
@@ -314,10 +316,13 @@ class VoiceService:
         head = self._whisper_text(samples[: int(WAKE_HEAD_SECONDS * 16_000)], language, f"Oye {name}.", 1)
         if wake_split(head, name) is None:
             return WakeResult(heard=False)
-        if len(samples) <= WAKE_HEAD_SECONDS * 16_000:
+        # "tiny" basta para reconocer el nombre, pero la frase entera la destroza
+        # ("Peticar en el sac"): si "base" ya esta descargado, se usa para ella.
+        better = "base" if self.voice.whisper_model == "tiny" and self._whisper_downloaded("base") else None
+        if len(samples) <= WAKE_HEAD_SECONDS * 16_000 and better is None:
             full = head
         else:
-            full = self._whisper_text(samples, language, f"{name}.", 5)
+            full = self._whisper_text(samples, language, f"{name}.", 5, better)
         rest = wake_split(full, name)
         return WakeResult(heard=True, rest=rest or "")
 

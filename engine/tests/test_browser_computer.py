@@ -229,7 +229,7 @@ async def test_computer_control_asks_once_per_task(workspace: Path):
     [result] = await child.execute([click(9)], ctx, emit)
     assert not result.is_error
     assert len(asked) == 1 and asked[0].task_grant == "computer" and asked[0].remember_rule is None
-    assert policy.grants == {"computer"} and not policy.rules  # nada guardado para siempre
+    assert "computer" in policy.grants and not policy.rules  # nada guardado para siempre
 
     # Otra tarea: vuelve a preguntar.
     main, _, ctx = task(PermissionPolicy(mode=Mode.ASK))
@@ -285,3 +285,115 @@ async def test_parallel_subagents_share_one_task_grant_request(workspace: Path):
     gate.set()
     results = await asyncio.gather(*runs)
     assert all(not r[0].is_error for r in results) and len(asked) == 1
+
+
+class FakeInspector(FakeBackend):
+    """Equipo falso con accesibilidad: una calculadora."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        from yarbis.computer import Element
+
+        self.window = "Escritorio"
+        self.controls = [Element("Botón", "Siete", 1000, 900), Element("Botón", "Fuera", 9000, 100)]
+        self.focused: list[str] = []
+        self.opened: list[str] = []
+
+    def elements(self):  # type: ignore[no-untyped-def]
+        return self.window, self.controls
+
+    def windows(self) -> list[str]:
+        return ["Calculadora", "Bloc de notas"]
+
+    def focus(self, title: str) -> str | None:
+        match = next((w for w in self.windows() if title.lower() in w.lower()), None)
+        if match:
+            self.focused.append(match)
+            self.window = match
+        return match
+
+    def open(self, target: str) -> None:
+        self.opened.append(target)
+        self.window = "Calculadora"
+
+
+async def test_screenshot_lists_controls_and_clicks_by_number(workspace: Path, monkeypatch):
+    from yarbis.permissions import WorkspaceGuard
+    from yarbis.tools.base import ToolContext
+    from yarbis.tools.builtin import computer as tools
+
+    monkeypatch.setattr(tools, "SETTLE_SECONDS", 0)
+    backend = FakeInspector()
+    ctx = ToolContext(
+        workspace=WorkspaceGuard(workspace), run_id="r", extras={"computer": ComputerController(backend)}
+    )
+    shot = await tools.computer_screenshot.call(tools.computer_screenshot.args_model(), ctx)  # type: ignore[attr-defined]
+    text = shot.text
+    # Escala 2 (2560 -> 1280): el centro real (1000, 900) es (500, 450) en la captura.
+    assert "Ventana activa: Escritorio" in text and "[1] Botón «Siete» (500, 450)" in text
+    assert "Fuera" not in text  # fuera de la pantalla capturada
+    assert "Ventanas abiertas: Calculadora | Bloc de notas" in text
+
+    args = tools.computer_click.args_model(element=1)  # type: ignore[attr-defined]
+    out = await tools.computer_click.call(args, ctx)  # type: ignore[attr-defined]
+    assert "«Siete»" in out.text and backend.calls[-1] == ("click", 1000, 900, "left", 1)
+
+    from yarbis.tools.base import ToolError
+
+    with pytest.raises(ToolError, match="No hay elemento"):
+        await tools.computer_click.call(tools.computer_click.args_model(element=7), ctx)  # type: ignore[attr-defined]
+    with pytest.raises(ToolError, match="element"):
+        await tools.computer_click.call(tools.computer_click.args_model(), ctx)  # type: ignore[attr-defined]
+
+
+async def test_open_and_focus_windows(workspace: Path, monkeypatch):
+    import asyncio
+
+    from yarbis.permissions import WorkspaceGuard
+    from yarbis.tools.base import ToolContext, ToolError
+    from yarbis.tools.builtin import computer as tools
+
+    monkeypatch.setattr(tools, "SETTLE_SECONDS", 0)
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(tools.asyncio, "sleep", lambda _s: real_sleep(0))
+    backend = FakeInspector()
+    ctx = ToolContext(
+        workspace=WorkspaceGuard(workspace), run_id="r", extras={"computer": ComputerController(backend)}
+    )
+    out = await tools.computer_open.call(tools.computer_open.args_model(target="calculadora"), ctx)  # type: ignore[attr-defined]
+    assert backend.opened == ["calculadora"] and "Ventana activa: Calculadora" in out.text
+
+    out = await tools.computer_focus.call(tools.computer_focus.args_model(window="bloc"), ctx)  # type: ignore[attr-defined]
+    assert backend.focused == ["Bloc de notas"] and "Al frente: Bloc de notas" in out.text
+    with pytest.raises(ToolError, match="Abiertas: Calculadora"):
+        await tools.computer_focus.call(tools.computer_focus.args_model(window="excel"), ctx)  # type: ignore[attr-defined]
+
+
+def test_grants_expire_after_30_minutes_without_use():
+    from yarbis.permissions import GrantStore
+
+    now = [0.0]
+    store = GrantStore(ttl=1800, clock=lambda: now[0])
+    voice = store.for_conversation("c1")
+    voice.add("computer")
+    now[0] = 1700
+    assert "computer" in store.for_conversation("c1")  # otra frase (otra ejecucion): sigue
+    now[0] = 3400
+    assert "computer" in voice  # cada uso lo renueva
+    assert "computer" not in store.for_conversation("c2")  # otra conversacion: no
+    now[0] = 5300
+    assert "computer" not in voice  # 30 min sin usarlo: caduca
+
+
+async def test_computer_grant_spans_the_conversation_runs(make_runtime):
+    runtime = await make_runtime()
+    conv = await runtime.store.create_conversation()
+
+    async def approver(_request):  # type: ignore[no-untyped-def]
+        raise AssertionError("no deberia preguntar")
+
+    runtime.grants.for_conversation(conv.id).add("computer")
+    runner, _ = await runtime._runner_factory(conv.id, approver)
+    assert "computer" in runner.executor.policy.grants
+    unattended, _ = await runtime._runner_factory(conv.id, approver, forced_mode="proactive")
+    assert "computer" not in unattended.executor.policy.grants  # lo desatendido no lo hereda

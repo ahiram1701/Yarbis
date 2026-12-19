@@ -64,7 +64,8 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 
 ## 5. Navegador y equipo
 - **Navegador**: usa tu Edge o Chrome con un perfil propio de Yarbis. Solo abre http/https y no descarga archivos.
-- **Control del equipo**: hace capturas de pantalla y usa ratón y teclado. Pregunta antes de la primera acción de cada tarea. Con **«Permitir en esta tarea»** (o diciendo «sí» en el modo voz) ya no vuelve a preguntar hasta que termine lo que le pediste. La siguiente tarea vuelve a preguntar, y puedes detenerla en cualquier momento con el botón de parar.
+- **Control del equipo**: abre programas, cambia de ventana, hace capturas y usa ratón y teclado. En Windows lee los botones y campos de la ventana activa (con su nombre y posición), así que funciona también con modelos que no ven imágenes. Pregunta antes de la primera acción: con **«Permitir 30 min»** (o diciendo «sí» en el modo voz) ya no vuelve a preguntar en esa conversación mientras lo siga usando; tras media hora sin usarlo vuelve a preguntar. Los seguimientos automáticos nunca heredan ese permiso, y puedes detenerlo en cualquier momento con el botón de parar.
+- **Por voz en la PC**: si no usas cascos, Yarbis reconoce su propia voz en el altavoz y no la toma como tuya. Mientras espera tu «sí» o «no» a un permiso, lo que digas no se manda como mensaje nuevo. Para hablarle conviene el modelo de Whisper «Básico» o mejor: el «Mínimo» se equivoca mucho.
 
 ## 6. Subagentes y forja
 - **Subagentes**: Yarbis puede delegar con `spawn_agent` en tipos predefinidos (`explorer`, `coder`, `researcher`, `general`). Cada subagente tiene su propio contexto, nunca más permisos que su padre, y comparte el presupuesto del árbol. Los ves como tarjetas en vivo.

@@ -1,10 +1,8 @@
 """Yarbis 2.0: motor del agente."""
 
-from importlib.metadata import PackageNotFoundError, version
-
-try:
-    __version__ = version("yarbis")
-except PackageNotFoundError:  # pragma: no cover - ejecucion desde el arbol sin instalar
-    __version__ = "0.0.0"
+# La version sale de __about__.py (la actualiza release-please), no de los metadatos
+# instalados: el instalador de Windows no borra los `yarbis-*.dist-info` antiguos e
+# `importlib.metadata` devolvia el primero (2.1.1), asi que nunca se veia el cambio.
+from yarbis.__about__ import __version__
 
 __all__ = ["__version__"]

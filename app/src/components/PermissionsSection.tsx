@@ -113,7 +113,7 @@ export function PermissionsSection({ settings, update }: { settings: Settings; u
         </div>
       </div>
       <p className="text-xs text-muted">
-        Las acciones críticas (controlar el ratón y el teclado) piden permiso siempre, sea cual sea el modo o las reglas.
+        Las acciones críticas (controlar el ratón y el teclado) piden permiso sea cual sea el modo o las reglas; si lo das, vale media hora en esa conversación.
         En las reglas, <code>*</code> vale cualquier texto y <code>?</code> un carácter.
       </p>
       {KINDS.map((k) => (

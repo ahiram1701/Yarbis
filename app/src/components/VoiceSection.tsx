@@ -8,7 +8,7 @@ import { setWakeEnabled, wakeEnabled } from "../lib/wake";
 import { ChoiceInput } from "./ChoiceInput";
 
 const WHISPER: { id: VoiceSettings["whisper_model"]; label: string }[] = [
-  { id: "tiny", label: "Mínimo (75 MB, el más rápido)" },
+  { id: "tiny", label: "Mínimo (75 MB, muy rápido pero entiende mal)" },
   { id: "base", label: "Básico (145 MB, rápido)" },
   { id: "small", label: "Bueno (480 MB, más preciso pero unas 3 veces más lento)" },
   { id: "medium", label: "Muy bueno (1,5 GB, lento sin GPU)" },
@@ -101,6 +101,11 @@ export function VoiceSection({ api, settings, update }: { api: ApiClient; settin
               </option>
             ))}
           </select>
+          {voice.whisper_model === "tiny" && (
+            <span className="mt-1 block text-xs text-warn" role="note">
+              El mínimo se equivoca mucho con frases normales. Para conversar y para «Oye {settings.appearance.assistant_name}» usa «Básico» o mejor.
+            </span>
+          )}
         </label>
       )}
 
