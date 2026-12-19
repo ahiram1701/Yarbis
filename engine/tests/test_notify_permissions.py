@@ -142,6 +142,18 @@ class TestAppNotifications:
         # Solo la respuesta (te fuiste antes del latido); el permiso ya estaba respondido.
         assert [n.kind for n in await runtime.store.list_notifications()] == ["reply"]
 
+    async def test_voice_replies_do_not_notify(self, make_runtime):
+        """«Oye Yarbis» con la ventana en la bandeja: la respuesta ya se oyo en voz alta."""
+        runtime = await make_runtime(FakeProvider(writer))
+        conv = await runtime.store.create_conversation("Manos libres")
+        run_id = await runtime.runs.start(conv.id, Message.user("escribe"), voice=True)
+        async for _, event in runtime.runs.subscribe(run_id, 0):
+            if isinstance(event, PermissionRequested):
+                runtime.runs.resolve_permission(run_id, event.request_id, allowed=True, remember=False)
+        await runtime.runs.wait(run_id)
+        # El permiso si avisa (se puede responder desde el aviso); la respuesta no.
+        assert [n.kind for n in await runtime.store.list_notifications()] == ["approval"]
+
     async def test_setting_disables_app_notifications(self, make_runtime):
         runtime = await make_runtime(FakeProvider(writer))
         runtime.settings.proactive.notify_app_runs = False
