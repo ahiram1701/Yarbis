@@ -1,3 +1,4 @@
+import { claimMic } from "./mic-claim";
 import { beginAudioCapture, endAudioCapture } from "./sounds";
 /**
  * Voz en la app: captar el micro (con deteccion de cuando hablas), convertirlo a WAV
@@ -251,7 +252,7 @@ export interface MicEvents {
 
 /** El micro abierto: detecta frases (modo voz) o graba hasta `stop` (dictado). */
 export class Mic {
-  readonly detector = new SpeechDetector();
+  readonly detector: SpeechDetector;
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
   private node: ScriptProcessorNode | null = null;
@@ -260,13 +261,23 @@ export class Mic {
   private recording = false;
   paused = false;
   private capturing = false;
+  private unclaim: (() => void) | null = null;
 
-  constructor(private readonly events: MicEvents = {}, private readonly mode: "vad" | "manual" = "vad") {}
+  constructor(
+    private readonly events: MicEvents = {},
+    private readonly mode: "vad" | "manual" = "vad",
+    detector: ConstructorParameters<typeof SpeechDetector>[0] = {},
+    // background: la escucha de «Oye Yarbis» (no aparta a nadie del micro).
+    private readonly opts: { background?: boolean } = {},
+  ) {
+    this.detector = new SpeechDetector(detector);
+  }
 
   async start(): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no deja usar el micrófono (hace falta HTTPS).");
     if (!this.capturing) {
       this.capturing = true;
+      if (!this.opts.background) this.unclaim = claimMic();
       beginAudioCapture();
     }
     try {
@@ -383,6 +394,8 @@ export class Mic {
   private release() {
     if (!this.capturing) return;
     this.capturing = false;
+    this.unclaim?.();
+    this.unclaim = null;
     endAudioCapture();
   }
 }

@@ -590,8 +590,13 @@ button {
   stroke: var(--color-accent);
   filter: drop-shadow(0 0 3px var(--holo-glow));
 }
-.hud-ring {
-  transform-origin: 0 0;
+/* Girar sobre el centro de cada figura (todas centradas en 0,0). Con `transform-origin: 0 0`
+   Safari toma la esquina de la caja del viewBox y el anillo giraba descentrado. */
+.hud-ring,
+.hud-load,
+.hud-flash {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .hud-ring circle {
   stroke-width: 1.6;
@@ -608,13 +613,20 @@ button {
 .hud-load {
   stroke-width: 2.4;
   opacity: 0;
-  transform-origin: 0 0;
 }
 .hud-flash {
   fill: var(--color-accent);
   stroke: none;
   opacity: 0;
-  transform-origin: 0 0;
+}
+/* El avatar holograma ya trae su anillo de "pensando": el del modo voz sobraria. */
+:root[data-fx="holo"] .voice-ring {
+  display: none;
+}
+/* En el modo voz, sin el margen que deja sitio a los anillos en el chat: lo bajaba y el
+   halo (centrado en la caja) quedaba descentrado respecto a la cara. */
+.voice-face .hud-orb {
+  margin-block: 0 !important;
 }
 .hud-orb > .orb {
   position: relative;
@@ -689,7 +701,8 @@ button {
   filter: drop-shadow(0 0 6px var(--holo-glow));
 }
 .boot-core circle {
-  transform-origin: 0 0;
+  transform-box: fill-box;
+  transform-origin: center;
   stroke-dashoffset: 100;
   animation:
     boot-draw 0.9s ease-out forwards,

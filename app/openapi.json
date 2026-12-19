@@ -2577,6 +2577,45 @@
         }
       }
     },
+    "/api/voice/wake": {
+      "post": {
+        "summary": "Voice Wake",
+        "description": "¿Empieza la frase por el nombre del asistente? (escucha manos libres).",
+        "operationId": "voice_wake_api_voice_wake_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_voice_wake_api_voice_wake_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WakeResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/voice/speak": {
       "post": {
         "summary": "Voice Speak",
@@ -4303,6 +4342,21 @@
         ],
         "title": "Body_voice_transcribe_api_voice_transcribe_post"
       },
+      "Body_voice_wake_api_voice_wake_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_voice_wake_api_voice_wake_post"
+      },
       "Capabilities": {
         "properties": {
           "network": {
@@ -5950,6 +6004,17 @@
               }
             ],
             "title": "Remember Rule"
+          },
+          "task_grant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Grant"
           }
         },
         "type": "object",
@@ -7872,6 +7937,24 @@
           "piper_voices"
         ],
         "title": "VoiceStatus"
+      },
+      "WakeResult": {
+        "properties": {
+          "heard": {
+            "type": "boolean",
+            "title": "Heard"
+          },
+          "rest": {
+            "type": "string",
+            "title": "Rest",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "heard"
+        ],
+        "title": "WakeResult"
       },
       "WebSettings": {
         "properties": {

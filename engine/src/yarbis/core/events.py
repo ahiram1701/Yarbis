@@ -57,6 +57,8 @@ class PermissionRequested(BaseModel):
     reason: str
     # Regla que se guardara si el usuario elige "Permitir siempre" (None: no se ofrece).
     remember_rule: str | None = None
+    # Permiso que se puede dar para toda la tarea ("computer"); "recordar" lo concede.
+    task_grant: str | None = None
 
 
 class PermissionResolved(BaseModel):

@@ -98,6 +98,9 @@ pub fn toggle_quick<R: Runtime>(app: &AppHandle<R>) {
         tauri::WebviewUrl::App("index.html?quick=1".into()),
     )
     .title("Yarbis")
+    // Los mismos argumentos que la ventana principal (tauri.conf.json): WebView2 exige que
+    // coincidan para compartir carpeta de datos. Sonar sin toque previo: «Oye Yarbis».
+    .additional_browser_args(BROWSER_ARGS)
     .inner_size(680.0, 480.0)
     .min_inner_size(420.0, 320.0)
     .always_on_top(true)
@@ -106,6 +109,10 @@ pub fn toggle_quick<R: Runtime>(app: &AppHandle<R>) {
     .focused(true)
     .build();
 }
+
+/// Igual que `additionalBrowserArgs` de la ventana principal en tauri.conf.json.
+const BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 
 /// Registra el atajo global (sustituye al anterior). Vacio = ninguno.
 pub fn apply_shortcut<R: Runtime>(app: &AppHandle<R>, accelerator: &str) -> Result<(), String> {

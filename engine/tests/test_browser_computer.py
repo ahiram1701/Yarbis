@@ -188,3 +188,100 @@ async def test_screen_capture_endpoint_saves_an_attachment(make_runtime):
     assert stored is not None
     with Image.open(runtime.blobs.path(stored.sha256)) as image:
         assert image.size == (1280, 720)
+
+
+async def test_computer_control_asks_once_per_task(workspace: Path):
+    from yarbis.core.events import Event, PermissionRequested
+    from yarbis.core.messages import ToolUseBlock
+    from yarbis.permissions import PermissionPolicy, Rule, WorkspaceGuard
+    from yarbis.tools.base import ToolContext
+    from yarbis.tools.builtin import builtin_registry
+    from yarbis.tools.executor import PermissionAnswer, ToolExecutor
+
+    asked: list[PermissionRequested] = []
+
+    async def approver(request: PermissionRequested) -> PermissionAnswer:
+        asked.append(request)
+        return PermissionAnswer(allowed=True, remember=True)
+
+    async def emit(_event: Event) -> None:
+        pass
+
+    def task(policy: PermissionPolicy) -> tuple[ToolExecutor, ToolExecutor, ToolContext]:
+        ctx = ToolContext(
+            workspace=WorkspaceGuard(workspace),
+            run_id="r",
+            extras={"computer": ComputerController(FakeBackend())},
+        )
+        # El subagente comparte la politica de la tarea.
+        main = ToolExecutor(builtin_registry(), policy, approver=approver)
+        child = ToolExecutor(builtin_registry(), policy, approver=approver)
+        return main, child, ctx
+
+    def click(n: int) -> ToolUseBlock:
+        return ToolUseBlock(id=f"c{n}", name="computer_click", input={"x": n, "y": n})
+
+    policy = PermissionPolicy(mode=Mode.ASK)
+    main, child, ctx = task(policy)
+    for n in range(3):
+        [result] = await main.execute([click(n)], ctx, emit)
+        assert not result.is_error
+    [result] = await child.execute([click(9)], ctx, emit)
+    assert not result.is_error
+    assert len(asked) == 1 and asked[0].task_grant == "computer" and asked[0].remember_rule is None
+    assert policy.grants == {"computer"} and not policy.rules  # nada guardado para siempre
+
+    # Otra tarea: vuelve a preguntar.
+    main, _, ctx = task(PermissionPolicy(mode=Mode.ASK))
+    await main.execute([click(1)], ctx, emit)
+    assert len(asked) == 2
+
+    # Una regla deny gana aunque la tarea tenga el permiso.
+    deny = PermissionPolicy(mode=Mode.ASK, rules=[Rule.parse("deny", "computer_type")])
+    deny.grants.add("computer")
+    main, _, ctx = task(deny)
+    [typed] = await main.execute(
+        [ToolUseBlock(id="t", name="computer_type", input={"text": "hola"})], ctx, emit
+    )
+    assert typed.is_error and len(asked) == 2
+
+
+async def test_parallel_subagents_share_one_task_grant_request(workspace: Path):
+    import asyncio
+
+    from yarbis.core.events import Event, PermissionRequested
+    from yarbis.core.messages import ToolUseBlock
+    from yarbis.permissions import PermissionPolicy, WorkspaceGuard
+    from yarbis.tools.base import ToolContext
+    from yarbis.tools.builtin import builtin_registry
+    from yarbis.tools.executor import PermissionAnswer, ToolExecutor
+
+    asked: list[PermissionRequested] = []
+    gate = asyncio.Event()
+
+    async def approver(request: PermissionRequested) -> PermissionAnswer:
+        asked.append(request)
+        await gate.wait()  # el usuario tarda en contestar
+        return PermissionAnswer(allowed=True, remember=True)
+
+    async def emit(_event: Event) -> None:
+        pass
+
+    policy = PermissionPolicy(mode=Mode.ASK)
+    ctx = ToolContext(
+        workspace=WorkspaceGuard(workspace),
+        run_id="r",
+        extras={"computer": ComputerController(FakeBackend())},
+    )
+    agents = [ToolExecutor(builtin_registry(), policy, approver=approver) for _ in range(2)]
+    runs = [
+        asyncio.create_task(
+            a.execute([ToolUseBlock(id=f"c{i}", name="computer_click", input={"x": 1, "y": 1})], ctx, emit)
+        )
+        for i, a in enumerate(agents)
+    ]
+    await asyncio.sleep(0.05)
+    assert len(asked) == 1  # el segundo espera la respuesta del primero
+    gate.set()
+    results = await asyncio.gather(*runs)
+    assert all(not r[0].is_error for r in results) and len(asked) == 1

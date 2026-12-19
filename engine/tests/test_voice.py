@@ -145,3 +145,51 @@ def test_whisper_phantom_phrases_are_dropped():
     assert drop_hallucination("Gracias.") == ""
     assert drop_hallucination("...") == ""
     assert drop_hallucination("Gracias, ¿qué tiempo hace hoy?") == "Gracias, ¿qué tiempo hace hoy?"
+
+
+def test_wake_split_needs_the_name_first():
+    from yarbis.voice import wake_split
+
+    assert wake_split("Yarbis, ¿qué hora es?", "Yarbis") == "¿Qué hora es?"
+    assert wake_split("Oye Jarvis apaga la luz", "Yarbis") == "Apaga la luz"
+    assert wake_split("Hey, Yarvis.", "Yarbis") == ""
+    assert wake_split("Yar bis pon música", "Yarbis") == "Pon música"
+    assert wake_split("Ok Llarbis", "Yarbis") == ""
+    assert wake_split("Le dije a Yarbis que no", "Yarbis") is None
+    assert wake_split("Gracias", "Yarbis") is None
+    assert wake_split("", "Yarbis") is None
+    # Otro nombre (Ajustes → Apariencia): casa aunque Whisper lo escriba algo distinto.
+    assert wake_split("Oye Nóvaa, hola", "Nova") == "Hola"
+    assert wake_split("Novela nueva", "Nova") is None
+
+
+async def test_wake_endpoint(make_runtime, monkeypatch):
+    import yarbis.voice as voice_module
+
+    runtime = await make_runtime()
+    heard: list[str] = ["Oye Yarbis", "Oye Yarbis, ¿qué tiempo hace?"]
+    calls: list[int] = []
+
+    def fake_whisper(self, source, language, prompt, beam_size):  # type: ignore[no-untyped-def]
+        calls.append(len(source))
+        return heard[len(calls) - 1] if len(calls) <= len(heard) else ""
+
+    monkeypatch.setattr(voice_module, "local_installed", lambda: True)
+    monkeypatch.setattr(voice_module.VoiceService, "_whisper_text", fake_whisper)
+    app = create_app(runtime, token="t")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+    ) as http:
+        wav = make_wav(rate=16000, seconds=4)
+        ok = await http.post("/api/voice/wake", files={"file": ("v.wav", wav)}, headers=H)
+        assert ok.status_code == 200 and ok.json() == {"heard": True, "rest": "¿Qué tiempo hace?"}
+        assert calls[0] == 40000 and calls[1] == 64000  # solo 2,5 s para buscar el nombre
+
+        calls.clear()
+        heard[:] = ["Y entonces"]
+        no = await http.post("/api/voice/wake", files={"file": ("v.wav", wav)}, headers=H)
+        assert no.json() == {"heard": False, "rest": ""} and len(calls) == 1
+
+        runtime.settings.voice.stt = "cloud"  # nada sale del equipo mientras espera su nombre
+        cloud_stt = await http.post("/api/voice/wake", files={"file": ("v.wav", wav)}, headers=H)
+        assert cloud_stt.status_code == 409 and "voz local" in cloud_stt.json()["detail"]

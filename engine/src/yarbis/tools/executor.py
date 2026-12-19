@@ -22,6 +22,8 @@ from yarbis.permissions import PathOutsideWorkspaceError, PermissionPolicy, Risk
 from yarbis.tools.base import ToolContext, ToolDefinition, ToolError, ToolOutput, ToolRegistry
 
 MAX_OUTPUT_CHARS = 30_000
+# Categorias criticas que se pueden permitir para toda una tarea.
+TASK_GRANTS = frozenset({"computer"})
 
 
 @dataclass(frozen=True)
@@ -165,8 +167,30 @@ class ToolExecutor:
         if decision.action == "deny":
             return False, decision.reason
 
-        # Lo critico pregunta siempre (la politica ignora sus reglas allow): no se ofrece recordar.
-        rule = None if definition.risk is Risk.CRITICAL else Rule.exact("allow", definition.name, subject)
+        # Lo critico no se guarda nunca como regla. El control del equipo se puede permitir
+        # para toda la tarea: se pregunta en la primera accion y no en cada clic.
+        critical = definition.risk is Risk.CRITICAL
+        grant = definition.category if critical and definition.category in TASK_GRANTS else None
+        if grant is None:
+            rule = None if critical else Rule.exact("allow", definition.name, subject)
+            return await self._ask(definition, call, ctx, emit, decision.reason, rule, None)
+        # Subagentes en paralelo pidiendo el mismo permiso de tarea: uno pregunta y los
+        # demas esperan su respuesta (si lo concede, ya no vuelven a preguntar).
+        async with self.policy.grant_lock(grant):
+            if grant in self.policy.grants:
+                return True, "permitido para esta tarea"
+            return await self._ask(definition, call, ctx, emit, decision.reason, None, grant)
+
+    async def _ask(
+        self,
+        definition: ToolDefinition,
+        call: ToolUseBlock,
+        ctx: ToolContext,
+        emit: Emit,
+        reason: str,
+        rule: Rule | None,
+        grant: str | None,
+    ) -> tuple[bool, str]:
         request = PermissionRequested(
             run_id=ctx.run_id,
             request_id=uuid.uuid4().hex,
@@ -174,8 +198,9 @@ class ToolExecutor:
             tool=definition.name,
             input=call.input,
             risk=str(definition.risk),
-            reason=decision.reason,
+            reason=reason,
             remember_rule=str(rule) if rule else None,
+            task_grant=grant,
         )
         await emit(request)
         answer = await self.approver(request)
@@ -187,7 +212,9 @@ class ToolExecutor:
                 remember=answer.remember,
             )
         )
-        if answer.allowed and answer.remember and rule is not None:
+        if answer.allowed and answer.remember and grant is not None:
+            self.policy.grants.add(grant)
+        elif answer.allowed and answer.remember and rule is not None:
             self.policy.rules = [*(self.policy.rules or []), rule]
             if self.on_remember is not None:
                 await self.on_remember(rule)

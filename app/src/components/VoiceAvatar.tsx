@@ -52,14 +52,14 @@ export function VoiceAvatar({ state, micLevel, speakerLevel, size = 184 }: { sta
       />
       <div
         ref={ring}
-        className="absolute -inset-2 rounded-full opacity-0 transition-opacity duration-300"
+        className="voice-ring absolute -inset-2 rounded-full opacity-0 transition-opacity duration-300"
         style={{
           background: "conic-gradient(from 0deg, var(--color-accent), transparent 40%, transparent 60%, var(--color-accent))",
           mask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px))",
           WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px))",
         }}
       />
-      <div ref={face} className={`relative grid place-items-center transition-[filter,opacity] ${state === "off" ? "opacity-40 grayscale" : ""}`}>
+      <div ref={face} className={`voice-face relative grid place-items-center transition-[filter,opacity] ${state === "off" ? "opacity-40 grayscale" : ""}`}>
         {/* Ocupa ~86 %: deja sitio al anillo y al halo sin salirse de la caja. */}
         <Avatar size={Math.round(size * 0.86)} live thinking={state === "thinking" || state === "speaking"} speaking={state === "speaking"} />
       </div>
