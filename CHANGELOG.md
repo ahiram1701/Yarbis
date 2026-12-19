@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.18.0](https://github.com/ahiram1701/Yarbis/compare/v2.17.0...v2.18.0) (2026-12-19)
+
+
+### Novedades
+
+* «Oye Yarbis» manos libres, un permiso por tarea para controlar el equipo y anillo centrado ([#112](https://github.com/ahiram1701/Yarbis/issues/112)) ([7393581](https://github.com/ahiram1701/Yarbis/commit/7393581870e3b10f7292031303b2f433e1e358bf))
+
 ## [2.17.0](https://github.com/ahiram1701/Yarbis/compare/v2.16.0...v2.17.0) (2026-12-18)
 
 
