@@ -168,6 +168,14 @@ def create_app(
         """La app de escritorio informa lo que encontro y en que paso va."""
         return await runtime.updates.report(body)
 
+    @app.post("/api/app/update/check")
+    async def app_update_check() -> UpdateStatus:
+        """Pide a la app de escritorio que busque una version nueva ya."""
+        try:
+            return runtime.updates.request_check()
+        except UpdateUnavailableError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
     @app.post("/api/app/update/install")
     async def app_update_install() -> UpdateStatus:
         """Pide a la app de escritorio que instale (espera a que el motor quede libre)."""

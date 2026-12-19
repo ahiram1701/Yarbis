@@ -98,3 +98,26 @@ async def test_telegram_does_not_forward_update_notices(make_runtime):
     info = await runtime.store.add_notification("update", "Hay una versión nueva", "La 9.9.9")
     await channel.deliver(info, False)
     assert sent == []
+
+
+async def test_check_on_demand_reaches_desktop_and_reports_back(make_runtime):
+    runtime = await make_runtime()
+    published: list[str] = []
+    publish = runtime.events.publish
+
+    def record(type_: str, **data: object) -> None:
+        published.append(type_)
+        publish(type_, **data)
+
+    runtime.events.publish = record  # type: ignore[method-assign]
+    async with client(runtime) as http:
+        # Sin escritorio no hay quien busque.
+        assert (await http.post("/api/app/update/check", headers=HEADERS)).status_code == 409
+        await http.post("/api/app/update/status", json={}, headers=HEADERS)
+        published.clear()
+
+        status = (await http.post("/api/app/update/check", headers=HEADERS)).json()
+        assert status["checking"] and published == ["app.update.check"]
+        # El escritorio contesta "nada nuevo" (igual que antes): aun asi el movil se entera.
+        status = (await http.post("/api/app/update/status", json={}, headers=HEADERS)).json()
+        assert not status["checking"] and published[-1] == "app.update.changed"

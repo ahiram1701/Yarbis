@@ -61,6 +61,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/update/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * App Update Check
+         * @description Pide a la app de escritorio que busque una version nueva ya.
+         */
+        post: operations["app_update_check_api_app_update_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/update/install": {
         parameters: {
             query?: never;
@@ -3361,6 +3381,11 @@ export interface components {
              * @default false
              */
             install_requested: boolean;
+            /**
+             * Checking
+             * @default false
+             */
+            checking: boolean;
         };
         /** Usage */
         Usage: {
@@ -3632,6 +3657,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    app_update_check_api_app_update_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatus"];
                 };
             };
         };

@@ -49,6 +49,8 @@ class UpdateStatus(UpdateReport):
     # Pedido desde el movil y aun no empezado: el escritorio lo ve en la respuesta a su
     # siguiente informe (por si estaba desconectado cuando se publico el evento).
     install_requested: bool = False
+    # «Buscar actualizaciones» pedido y el escritorio aun no ha contestado.
+    checking: bool = False
 
 
 class UpdateUnavailableError(Exception):
@@ -63,6 +65,7 @@ class AppUpdates:
         self.last_report: UpdateReport = UpdateReport()
         self._seen: float | None = None
         self._requested: str | None = None  # version pedida desde el movil
+        self._checking = False  # busqueda pedida, sin respuesta del escritorio
 
     # ------------------------------------------------------------- persistencia
 
@@ -105,12 +108,15 @@ class AppUpdates:
             current=self.version,
             desktop_connected=connected,
             install_requested=requested,
+            checking=self._checking,
             **report.model_dump(),
         )
 
     async def report(self, report: UpdateReport) -> UpdateStatus:
         self._seen = clock.monotonic()
-        changed = report != self.last_report
+        # Contesta a «Buscar actualizaciones»: se avisa aunque no haya nada nuevo.
+        changed = report != self.last_report or self._checking
+        self._checking = False
         self.last_report = report
         # Ya empezo (o fallo), o cambio la version: el pedido se da por recibido.
         if report.state != "idle" or report.available != self._requested:
@@ -125,6 +131,16 @@ class AppUpdates:
             )
         if changed:
             self.runtime.events.publish("app.update.changed")
+        return self.status()
+
+    def request_check(self) -> UpdateStatus:
+        """«Buscar actualizaciones» (desde el movil o los ajustes): lo hace el escritorio."""
+        if not self.status().desktop_connected:
+            raise UpdateUnavailableError(
+                "La app de escritorio no está conectada: ábrela en la computadora para buscar."
+            )
+        self._checking = True
+        self.runtime.events.publish("app.update.check")
         return self.status()
 
     def request_install(self) -> UpdateStatus:
