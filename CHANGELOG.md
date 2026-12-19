@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.19.0](https://github.com/ahiram1701/Yarbis/compare/v2.18.0...v2.19.0) (2026-12-19)
+
+
+### Novedades
+
+* controlar la PC por voz con cualquier modelo, aviso de actualización y arreglos de la interfaz en PC ([#114](https://github.com/ahiram1701/Yarbis/issues/114)) ([e01812a](https://github.com/ahiram1701/Yarbis/commit/e01812aa37cc8a20c98b355f92554ac2c9726ff3))
+
 ## [2.18.0](https://github.com/ahiram1701/Yarbis/compare/v2.17.0...v2.18.0) (2026-12-19)
 
 
