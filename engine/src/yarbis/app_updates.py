@@ -3,13 +3,13 @@
 Solo la app de escritorio puede buscar e instalar versiones (updater firmado de Tauri).
 El motor hace de puente para el movil:
 
-- El escritorio informa lo que encontro (`report`); la primera vez que ve una version
-  nueva, avisa (push al movil).
+- El escritorio informa lo que encontro (`report`). No se avisa de la version nueva: el
+  escritorio la instala solo enseguida, el aviso llegaria tarde y sobra.
 - La PWA lee el estado (`status`) y pide instalar (`request_install`): el motor publica
   `app.update.install` y el escritorio, que escucha `/api/events`, instala.
 - Al arrancar con una version distinta de la ultima vista, avisa que ya se actualizo.
 
-Lo que debe sobrevivir a un reinicio (ultima version arrancada, ultima avisada) va en
+Lo que debe sobrevivir a un reinicio (ultima version arrancada) va en
 `app-update.json`; el estado del escritorio vive solo en memoria.
 """
 
@@ -121,14 +121,6 @@ class AppUpdates:
         # Ya empezo (o fallo), o cambio la version: el pedido se da por recibido.
         if report.state != "idle" or report.available != self._requested:
             self._requested = None
-        version = report.available
-        if version and version != self.version and self._load().get("notified") != version:
-            self._save(notified=version)
-            await self.runtime.notifier.notify(
-                "update",
-                "Hay una versión nueva de Yarbis",
-                f"La {version} está lista. Toca para actualizar.",
-            )
         if changed:
             self.runtime.events.publish("app.update.changed")
         return self.status()

@@ -188,8 +188,24 @@ export function useRemoteUpdate(api: ApiClient) {
   // "sent": pedido en camino; "waiting": el motor ya se lo paso al escritorio.
   const [checking, setChecking] = useState<false | "sent" | "waiting">(false);
   const [checked, setChecked] = useState(false);
+  // Lecturas que habia al pedir la busqueda: solo cuenta una posterior (la del informe).
+  const before = useRef(0);
 
-  const refresh = useCallback(() => void api.appUpdate().then(setStatus).catch(() => {}), [api]);
+  // Cuantas lecturas del estado han llegado: «Buscar» solo acepta las posteriores al pedido.
+  const [reads, setReads] = useState(0);
+  const readsRef = useRef(0);
+  readsRef.current = reads;
+  const refresh = useCallback(
+    () =>
+      void api
+        .appUpdate()
+        .then((s) => {
+          setStatus(s);
+          setReads((n) => n + 1);
+        })
+        .catch(() => {}),
+    [api],
+  );
 
   useEffect(() => {
     refresh();
@@ -221,9 +237,17 @@ export function useRemoteUpdate(api: ApiClient) {
     setChecking("sent");
     try {
       const sent = await api.checkAppUpdate();
-      setStatus(sent);
-      setChecking(sent.checking ? "waiting" : false);
-      if (!sent.checking) setChecked(true);
+      if (!sent.checking) {
+        setStatus(sent);
+        setChecking(false);
+        setChecked(true);
+        return;
+      }
+      // La respuesta puede llegar despues del informe del escritorio: no se guarda (diria
+      // "buscando" para siempre); se vuelve a leer el estado y se espera uno nuevo.
+      before.current = readsRef.current;
+      setChecking("waiting");
+      refresh();
     } catch (e) {
       setChecking(false);
       setRequestError(e instanceof Error ? e.message : String(e));
@@ -232,7 +256,7 @@ export function useRemoteUpdate(api: ApiClient) {
 
   useEffect(() => {
     if (checking !== "waiting") return;
-    if (status && !status.checking) {
+    if (status && reads > before.current && !status.checking) {
       setChecking(false);
       setChecked(true);
       return;
@@ -242,7 +266,7 @@ export function useRemoteUpdate(api: ApiClient) {
       setRequestError("Tu computadora no contestó. Revisa que Yarbis siga abierto allí.");
     }, 30_000);
     return () => clearTimeout(timer);
-  }, [checking, status]);
+  }, [checking, status, reads]);
 
   // Tambien cuenta un pedido hecho desde otro dispositivo (o antes de recargar).
   return { status, requested: requested || Boolean(status?.install_requested), requestError, install, refresh, check, checking: Boolean(checking), checked };
@@ -302,7 +326,7 @@ export function RemoteUpdateSection({ api, desktop = false }: { api: ApiClient; 
         </button>
       )}
       {requestError && <p className="text-danger">{requestError}</p>}
-      <p className="text-xs text-muted">Te avisamos con una notificación cuando haya una versión nueva y cuando ya se haya instalado.</p>
+      <p className="text-xs text-muted">Te avisamos con una notificación cuando Yarbis ya se haya actualizado.</p>
     </div>
   );
 }

@@ -94,4 +94,19 @@ describe("actualizar desde la PWA", () => {
     await act(async () => emit("app.update.changed"));
     expect(await screen.findByText(/Acabo de buscar/)).toBeInTheDocument();
   });
+
+  it("si la computadora contesta antes que el pedido, no se queda «Buscando…»", async () => {
+    const { api, raw, emit } = fakeApi({ ...BASE, available: null });
+    // El informe del escritorio llega primero; la respuesta del pedido (checking) despues.
+    raw.checkAppUpdate.mockImplementation(async () => {
+      // Como fetch: cada lectura es un objeto nuevo.
+      raw.appUpdate.mockImplementation(async () => ({ ...BASE, checking: false }));
+      await act(async () => emit("app.update.changed"));
+      return { ...BASE, available: null, checking: true };
+    });
+    render(<RemoteUpdateSection api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Buscar actualizaciones/ }));
+    expect(await screen.findByRole("button", { name: "Actualizar Yarbis" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Buscar actualizaciones/ })).toBeEnabled();
+  });
 });
