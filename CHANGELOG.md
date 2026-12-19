@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.0](https://github.com/ahiram1701/Yarbis/compare/v2.19.0...v2.20.0) (2026-12-19)
+
+
+### Novedades
+
+* **actualizaciones:** botón «Buscar actualizaciones» en la PC y en el celular ([#116](https://github.com/ahiram1701/Yarbis/issues/116)) ([9ebe2ef](https://github.com/ahiram1701/Yarbis/commit/9ebe2ef147c165177f94a029b1539d2e3da41be8))
+
 ## [2.19.0](https://github.com/ahiram1701/Yarbis/compare/v2.18.0...v2.19.0) (2026-12-19)
 
 
