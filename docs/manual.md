@@ -19,7 +19,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 | Automático | Solo pregunta lo externo y lo crítico. |
 | Proactivo | El de las tareas programadas: lo que no es lectura queda aparcado hasta que lo apruebas. |
 
-- **Reglas** (Ajustes → Permisos): `allow`, `ask` o `deny` por patrón, por ejemplo `shell(git status*)` o `edit_file(src/**)`. Las acciones críticas preguntan siempre.
+- **Reglas** (Ajustes → Permisos): `allow`, `ask` o `deny` por patrón, por ejemplo `shell(git status*)` o `edit_file(src/**)`. Las acciones críticas no se pueden permitir «siempre».
 - **Deshacer**: cada ejecución que edita archivos deja un checkpoint. La tarjeta de cambios muestra el diff y permite revertir.
 
 ## 3. Proyectos, adjuntos y artefactos
@@ -53,6 +53,10 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 ## 3b. Voz
 - **Dictar**: en el ordenador, el botón del micrófono junto al cuadro de mensaje graba hasta que lo vuelves a pulsar y escribe lo que dijiste. En el móvil usa el dictado del teclado.
 - **Modo voz** (el botón de la onda, con el cuadro vacío): conversación manos libres. Yarbis te escucha, detecta cuándo terminas de hablar, responde en voz alta frase a frase mientras piensa y vuelve a escucharte. Si hablas mientras responde, se calla y te atiende (interrupción). En pantalla se ve tu avatar, que reacciona a tu voz y a la suya. Cuando una acción necesita permiso, te lo pregunta en voz alta y le respondes «sí» o «no». En modo voz responde más corto y sin formato.
+- **Manos libres, «Oye Yarbis»**: en **Ajustes → Voz**, activa «Escuchar «Yarbis» en este dispositivo». Basta con decir «Yarbis» o «Oye Yarbis»: suena un tono, te escucha y te contesta en voz alta sin abrir la ventana (abajo aparece una pastilla con tu avatar). Si lo dices todo junto («Yarbis, ¿qué hora es?»), contesta directo. Después de responder espera unos segundos por si sigues, y luego vuelve a esperar su nombre. Las conversaciones quedan en «Manos libres», una por día.
+  - Se activa en cada dispositivo por separado. En la computadora funciona aunque Yarbis esté minimizado en la bandeja. En el iPhone solo con Yarbis abierto y la pantalla encendida: al abrir la app, toca «Toca para escuchar «Yarbis»».
+  - Necesita la voz local (Whisper en tu equipo): lo que se habla en la habitación se entiende en tu computadora y no sale de ella. Solo se despierta si la frase empieza por su nombre; si cambias el nombre en Apariencia, responde al nuevo.
+  - El icono de la oreja en la barra lateral indica que está escuchando. Púlsalo para dejar de escuchar.
 - **Ajustes → Voz**: quién te entiende (Whisper en tu equipo, privado y sin conexión, o un proveedor de la nube compatible con OpenAI) y quién habla (las voces del sistema, Piper en tu equipo o la nube), con voz, velocidad e idioma. La voz local descarga sus modelos la primera vez (de 75 MB a 1,6 GB según el modelo de Whisper que elijas); «Preparar voz» lo hace por adelantado.
 
 ## 4. Memoria
@@ -60,7 +64,7 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 
 ## 5. Navegador y equipo
 - **Navegador**: usa tu Edge o Chrome con un perfil propio de Yarbis. Solo abre http/https y no descarga archivos.
-- **Control del equipo**: hace capturas de pantalla y usa ratón y teclado. Cada acción pregunta, salvo que tú decidas otra cosa.
+- **Control del equipo**: hace capturas de pantalla y usa ratón y teclado. Pregunta antes de la primera acción de cada tarea. Con **«Permitir en esta tarea»** (o diciendo «sí» en el modo voz) ya no vuelve a preguntar hasta que termine lo que le pediste. La siguiente tarea vuelve a preguntar, y puedes detenerla en cualquier momento con el botón de parar.
 
 ## 6. Subagentes y forja
 - **Subagentes**: Yarbis puede delegar con `spawn_agent` en tipos predefinidos (`explorer`, `coder`, `researcher`, `general`). Cada subagente tiene su propio contexto, nunca más permisos que su padre, y comparte el presupuesto del árbol. Los ves como tarjetas en vivo.

@@ -12,10 +12,12 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import re
 import threading
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Literal
 
@@ -70,6 +72,63 @@ def drop_hallucination(text: str) -> str:
 
 class VoiceError(Exception):
     pass
+
+
+class WakeUnavailableError(VoiceError):
+    pass
+
+
+class WakeResult(BaseModel):
+    heard: bool
+    # Lo que dijiste tras el nombre ("Yarbis, ¿que hora es?" -> "¿Que hora es?").
+    rest: str = ""
+
+
+WAKE_HEAD_SECONDS = 2.5
+WAKE_GREETINGS = frozenset({"oye", "oiga", "hey", "ey", "ei", "ok", "okay", "hola", "eh"})
+# Como suele "oir" Whisper el nombre por defecto.
+WAKE_VARIANTS: dict[str, frozenset[str]] = {
+    "yarbis": frozenset(
+        {"jarvis", "yarvis", "llarbis", "llarvis", "jarbis", "garbis", "harvis"}
+        | {"yarbi", "yarbiz", "yarvi", "yaris"}
+    ),
+}
+
+
+def _wake_word(word: str) -> str:
+    return re.sub(r"[^a-zñ]", "", _plain(word))
+
+
+def _is_name(word: str, name: str) -> bool:
+    if not word:
+        return False
+    if word == name or word in WAKE_VARIANTS.get(name, ()):
+        return True
+    close = abs(len(word) - len(name)) <= 1
+    return len(name) >= 4 and close and SequenceMatcher(None, word, name).ratio() >= 0.75
+
+
+def wake_split(text: str, name: str) -> str | None:
+    """Si `text` empieza por el nombre (tras "oye", "hey"...), lo que va despues; si no, None.
+
+    Tiene que ir al principio: hablar *de* Yarbis ("le dije a Yarbis...") no lo despierta.
+    """
+    target = _wake_word(name)
+    words = text.split()
+    i = 0
+    while i < len(words) and i < 2 and _wake_word(words[i]) in WAKE_GREETINGS:
+        i += 1
+    if i >= len(words):
+        return None
+    if _is_name(_wake_word(words[i]), target):
+        used = 1
+    elif i + 1 < len(words) and _is_name(_wake_word(words[i] + words[i + 1]), target):
+        used = 2  # "Yar bis"
+    else:
+        return None
+    rest = " ".join(words[i + used :]).lstrip(" ,.;:!-—")
+    # Mayuscula en la primera letra ("¿que hora es?" -> "¿Que hora es?").
+    return re.sub(r"[^\W\d_]", lambda m: m.group().upper(), rest, count=1)
 
 
 class VoiceDownload(BaseModel):
@@ -220,7 +279,6 @@ class VoiceService:
             return self._whisper[model]
 
     def _transcribe_local(self, audio: bytes, language: str, context: str = "") -> str:
-        model = self._load_whisper(self.voice.whisper_model)
         source: Any = wav_to_float32(audio)
         if source is None:  # otro formato: lo decodifica PyAV
             source = io.BytesIO(audio)
@@ -228,10 +286,14 @@ class VoiceService:
         # nombres y terminos ("Yarbis", no "Jarvis"; lo que te acaba de preguntar).
         name = self.settings().appearance.assistant_name
         prompt = f"{name}. {context.strip()[-200:]}".strip()
+        return self._whisper_text(source, language, prompt, beam_size=5)
+
+    def _whisper_text(self, source: Any, language: str, prompt: str, beam_size: int) -> str:
+        model = self._load_whisper(self.voice.whisper_model)
         segments, _ = model.transcribe(
             source,
             language=language or None,
-            beam_size=5,
+            beam_size=beam_size,
             vad_filter=True,
             initial_prompt=prompt,
             condition_on_previous_text=False,
@@ -239,6 +301,39 @@ class VoiceService:
         # Trozos que Whisper cree que no son voz (ruido, respiracion): fuera.
         kept = [s.text.strip() for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0)]
         return drop_hallucination(" ".join(kept).strip())
+
+    # --------------------------------------------------------- «Oye Yarbis»
+
+    def _wake_local(self, audio: bytes) -> WakeResult:
+        samples = wav_to_float32(audio)
+        if samples is None:
+            raise VoiceError("Para escuchar tu nombre hace falta audio WAV.")
+        name = self.settings().appearance.assistant_name
+        language = self.voice.language
+        # Basta el principio de la frase para saber si empieza por el nombre: rapido.
+        head = self._whisper_text(samples[: int(WAKE_HEAD_SECONDS * 16_000)], language, f"Oye {name}.", 1)
+        if wake_split(head, name) is None:
+            return WakeResult(heard=False)
+        if len(samples) <= WAKE_HEAD_SECONDS * 16_000:
+            full = head
+        else:
+            full = self._whisper_text(samples, language, f"{name}.", 5)
+        rest = wake_split(full, name)
+        return WakeResult(heard=True, rest=rest or "")
+
+    async def wake(self, audio: bytes) -> WakeResult:
+        """¿La frase empieza por el nombre del asistente? Y lo que dijiste despues.
+
+        Solo con la voz local: mientras espera su nombre, nada de lo que se habla en la
+        habitacion sale del equipo.
+        """
+        if self.voice.stt != "local":
+            raise WakeUnavailableError("Escuchar tu nombre necesita la voz local (Ajustes → Voz → Entender).")
+        if not local_installed():
+            raise WakeUnavailableError("Esta instalación no incluye la voz local.")
+        if not audio:
+            return WakeResult(heard=False)
+        return await asyncio.to_thread(self._wake_local, audio)
 
     async def transcribe(self, audio: bytes, filename: str = "voz.wav", context: str = "") -> str:
         """`context`: lo ultimo que dijo el asistente (ayuda a entender la respuesta)."""

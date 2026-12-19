@@ -99,7 +99,7 @@ from yarbis.storage import (
     ProjectInfo,
     SearchHit,
 )
-from yarbis.voice import VoiceError, VoiceStatus
+from yarbis.voice import VoiceError, VoiceStatus, WakeResult, WakeUnavailableError
 from yarbis.webpush import PushError
 
 API_VERSION = "2"
@@ -956,6 +956,19 @@ def create_app(
         except VoiceError as exc:
             raise HTTPException(422, str(exc)) from exc
         return Transcription(text=text)
+
+    @app.post("/api/voice/wake")
+    async def voice_wake(file: UploadFile) -> WakeResult:
+        """¿Empieza la frase por el nombre del asistente? (escucha manos libres)."""
+        audio = await file.read(MAX_VOICE_BYTES + 1)
+        if len(audio) > MAX_VOICE_BYTES:
+            raise HTTPException(413, "El audio es demasiado largo")
+        try:
+            return await runtime.voice.wake(audio)
+        except WakeUnavailableError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except VoiceError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.post("/api/voice/speak")
     async def voice_speak(body: SpeakRequest) -> Response:

@@ -8,7 +8,7 @@ const RISKS: Record<string, { label: string; hint: string; icon: LucideIcon; ton
   write: { label: "Escritura", hint: "Crea o cambia archivos.", icon: Pencil, tone: "border-warn/50 bg-warn/5", chip: "bg-warn/15 text-warn" },
   execute: { label: "Ejecución", hint: "Ejecuta un programa o comando en tu equipo.", icon: SquareTerminal, tone: "border-warn/50 bg-warn/5", chip: "bg-warn/15 text-warn" },
   external: { label: "Externo", hint: "Envía o publica algo fuera de tu equipo.", icon: Globe, tone: "border-danger/50 bg-danger/5", chip: "bg-danger/15 text-danger" },
-  critical: { label: "Crítico", hint: "Controla el equipo (ratón, teclado…). Se pregunta siempre.", icon: ShieldAlert, tone: "border-danger/60 bg-danger/10", chip: "bg-danger/25 text-danger" },
+  critical: { label: "Crítico", hint: "Controla el equipo (ratón, teclado…). Se pregunta una vez por tarea.", icon: ShieldAlert, tone: "border-danger/60 bg-danger/10", chip: "bg-danger/25 text-danger" },
 };
 
 /** Lo esencial de la peticion en una linea: el comando, la ruta o la URL. */
@@ -41,6 +41,7 @@ export function PermissionCard({
   const Icon = risk.icon;
   const summary = summarizeInput(request.input);
   const rule = request.remember_rule ?? null;
+  const forTask = !!request.task_grant;
 
   // Que se vea al llegar (p. ej. al abrirla desde un aviso).
   // Con llaves: en Chromium reciente scrollIntoView devuelve una Promise y React la tomaria por la limpieza.
@@ -74,7 +75,7 @@ export function PermissionCard({
           void decide(false);
         } else if (e.key === "Enter" && e.target === e.currentTarget) {
           e.preventDefault();
-          void decide(true);
+          void decide(true, forTask);
         }
       }}
     >
@@ -100,9 +101,20 @@ export function PermissionCard({
         <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-code p-2">{JSON.stringify(request.input, null, 2)}</pre>
       </details>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-primary" disabled={busy} onClick={() => void decide(true)}>
-          Permitir
-        </button>
+        {forTask ? (
+          <>
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => void decide(true, true)}>
+              Permitir en esta tarea
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void decide(true)}>
+              Solo esta vez
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => void decide(true)}>
+            Permitir
+          </button>
+        )}
         {rule && (
           <button type="button" className="btn" disabled={busy} onClick={() => void decide(true, true)} title={`Guarda la regla ${rule}`}>
             Permitir siempre
@@ -112,6 +124,11 @@ export function PermissionCard({
           Denegar
         </button>
       </div>
+      {forTask && (
+        <p className="mt-2 text-xs text-muted">
+          «Permitir en esta tarea» deja que {name} use el ratón y el teclado hasta que termine lo que le pediste. Puedes detenerlo cuando quieras.
+        </p>
+      )}
       {rule && (
         <p className="mt-2 text-xs text-muted">
           «Permitir siempre» guarda <code className="rounded bg-code px-1">{rule}</code>; puedes quitarla en Ajustes → Permisos.

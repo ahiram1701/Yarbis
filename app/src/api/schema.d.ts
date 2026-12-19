@@ -1035,6 +1035,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/voice/wake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Voice Wake
+         * @description ¿Empieza la frase por el nombre del asistente? (escucha manos libres).
+         */
+        post: operations["voice_wake_api_voice_wake_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/voice/speak": {
         parameters: {
             query?: never;
@@ -1812,6 +1832,14 @@ export interface components {
              */
             prompt: string;
         };
+        /** Body_voice_wake_api_voice_wake_post */
+        Body_voice_wake_api_voice_wake_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Capabilities */
         Capabilities: {
             /**
@@ -2542,6 +2570,8 @@ export interface components {
             reason: string;
             /** Remember Rule */
             remember_rule?: string | null;
+            /** Task Grant */
+            task_grant?: string | null;
         };
         /** PermissionResolved */
         PermissionResolved: {
@@ -3479,6 +3509,16 @@ export interface components {
             download: components["schemas"]["VoiceDownload"];
             /** Piper Voices */
             piper_voices: string[];
+        };
+        /** WakeResult */
+        WakeResult: {
+            /** Heard */
+            heard: boolean;
+            /**
+             * Rest
+             * @default
+             */
+            rest: string;
         };
         /**
          * WebSettings
@@ -5613,6 +5653,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Transcription"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_wake_api_voice_wake_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_voice_wake_api_voice_wake_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WakeResult"];
                 };
             };
             /** @description Validation Error */

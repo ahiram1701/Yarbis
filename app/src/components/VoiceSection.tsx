@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { Settings, VoiceSettings, VoiceStatus } from "../api/types";
 import { CLOUD_STT_MODELS, CLOUD_TTS_MODELS, CLOUD_VOICES, isSttModel, isTtsModel, mergeChoices, useRemoteList } from "../lib/model-choices";
-import { Speaker, systemVoices } from "../lib/voice";
+import { Speaker, primeAudio, systemVoices } from "../lib/voice";
+import { setWakeEnabled, wakeEnabled } from "../lib/wake";
 import { ChoiceInput } from "./ChoiceInput";
 
 const WHISPER: { id: VoiceSettings["whisper_model"]; label: string }[] = [
@@ -205,6 +206,7 @@ export function VoiceSection({ api, settings, update }: { api: ApiClient; settin
         <span>Modo voz: volver a escuchar después de cada respuesta</span>
         <input type="checkbox" role="switch" className="switch" aria-label="Volver a escuchar" checked={voice.auto_listen} onChange={(e) => set({ auto_listen: e.target.checked })} />
       </label>
+      <WakeToggle name={settings.appearance.assistant_name} local={voice.stt === "local"} />
 
       <div className="flex flex-wrap items-center gap-2" data-testid="voice-status">
         {needsLocal && status && !status.local_installed && (
@@ -226,5 +228,39 @@ export function VoiceSection({ api, settings, update }: { api: ApiClient; settin
         {status?.download.state === "error" && <span className="text-sm text-danger">{status.download.error}</span>}
       </div>
     </section>
+  );
+}
+
+/** «Oye Yarbis» en este dispositivo (cada uno decide: la PC y el celular). */
+function WakeToggle({ name, local }: { name: string; local: boolean }) {
+  const [on, setOn] = useState(wakeEnabled);
+  useEffect(() => {
+    const sync = () => setOn(wakeEnabled());
+    window.addEventListener("yarbis:wake", sync);
+    return () => window.removeEventListener("yarbis:wake", sync);
+  }, []);
+  return (
+    <div className="space-y-1">
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>Escuchar «{name}» en este dispositivo</span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="switch"
+          aria-label={`Escuchar «${name}» en este dispositivo`}
+          checked={on && local}
+          disabled={!local}
+          onChange={(e) => {
+            primeAudio(); // este toque desbloquea el audio en el iPhone
+            setWakeEnabled(e.target.checked);
+          }}
+        />
+      </label>
+      <p className="text-xs text-muted">
+        {local
+          ? `Di «${name}» (o «Oye ${name}, …») y te contesta sin abrir nada. Lo que se habla se entiende en tu computadora y no sale de ella. En el iPhone solo funciona con ${name} abierto y la pantalla encendida.`
+          : "Necesita la voz local (Entender: «En tu equipo»): así nada de lo que se habla sale de tu computadora."}
+      </p>
+    </div>
   );
 }

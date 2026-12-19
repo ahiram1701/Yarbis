@@ -18,7 +18,8 @@
         "height": 800,
         "minWidth": 720,
         "minHeight": 500,
-        "visible": false
+        "visible": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
       }
     ],
     "security": {

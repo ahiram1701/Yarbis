@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
@@ -80,6 +80,9 @@ class Decision:
 class PermissionPolicy:
     mode: Mode = Mode.ASK
     rules: list[Rule] | None = None
+    # Permisos dados para esta tarea (p. ej. "computer": controlar el equipo). La politica
+    # se crea en cada ejecucion y la comparten sus subagentes: al terminar, se olvidan.
+    grants: set[str] = field(default_factory=set[str])
 
     def decide(
         self,

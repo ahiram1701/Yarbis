@@ -1,4 +1,4 @@
-"""Control del equipo. Todo lo que actua es CRITICAL: pide permiso en cada llamada."""
+"""Control del equipo. Todo lo que actua es CRITICAL: pide permiso una vez por tarea."""
 
 from __future__ import annotations
 

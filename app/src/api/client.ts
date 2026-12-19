@@ -20,6 +20,7 @@ import {
   type UpdateStatus,
   type ArtifactDetail,
   type VoiceStatus,
+  type WakeResult,
   type NotificationInfo,
   type ScheduledTaskStatus,
   type TelegramStatus,
@@ -211,6 +212,12 @@ export class ApiClient {
     return this.request<{ text: string }>("POST", "/api/voice/transcribe", form);
   };
   speak = (text: string) => this.blob("POST", "/api/voice/speak", { text });
+  /** ¿La frase empieza por el nombre del asistente? 409 si la voz no es local. */
+  wake = async (audio: Blob) => {
+    const form = new FormData();
+    form.append("file", audio, "voz.wav");
+    return this.request<WakeResult>("POST", "/api/voice/wake", form);
+  };
   attachmentBlob = (id: string) => this.blob("GET", `/api/attachments/${id}/content`);
   regenerate = (id: string) => this.request<{ run_id: string }>("POST", `/api/conversations/${id}/regenerate`);
   cancelRun = (runId: string) => this.request<void>("POST", `/api/runs/${runId}/cancel`);

@@ -130,5 +130,6 @@ export type AppIconStatus = S["AppIconStatus"];
 
 export type VoiceSettings = Out<S["VoiceSettings"]>;
 export type VoiceStatus = Out<S["VoiceStatus"]>;
+export type WakeResult = Out<S["WakeResult"]>;
 export type WebSettings = Out<S["WebSettings"]>;
 export type ImageSettings = Out<S["ImageSettings"]>;

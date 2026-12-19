@@ -1,4 +1,4 @@
-import { Camera, CameraOff, Flashlight, Mic as MicIcon, MicOff, Settings2, Square, SwitchCamera, X } from "lucide-react";
+import { Camera, CameraOff, Flashlight, Maximize2, Mic as MicIcon, MicOff, Settings2, Square, SwitchCamera, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ApiClient } from "../api/client";
@@ -28,8 +28,31 @@ const SPEAKING_SENSITIVITY = 1.6;
 /** Si la frase se quedo a medias ("y...", "este..."), cuanto esperar a que sigas. */
 const UNFINISHED_WAIT_MS = 1500;
 
-/** Conversacion por voz manos libres: escucha, responde en voz alta y se deja interrumpir. */
-export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClient; chat: Chat; assistantName: string; onClose: () => void }) {
+/**
+ * Conversacion por voz manos libres: escucha, responde en voz alta y se deja interrumpir.
+ *
+ * `compact`: una pastilla flotante (la usa «Oye Yarbis»); `firstMessage` se manda nada mas
+ * empezar y, con `idleCloseMs`, se cierra solo si tras responder no le dices nada.
+ */
+export function VoiceMode({
+  api,
+  chat,
+  assistantName,
+  onClose,
+  variant = "full",
+  firstMessage,
+  idleCloseMs,
+  onExpand,
+}: {
+  api: ApiClient;
+  chat: Chat;
+  assistantName: string;
+  onClose: () => void;
+  variant?: "full" | "compact";
+  firstMessage?: string;
+  idleCloseMs?: number;
+  onExpand?: () => void;
+}) {
   const [phase, setPhase] = useState<Phase>("preparing");
   const [detail, setDetail] = useState("");
   const [heard, setHeard] = useState("");
@@ -84,6 +107,8 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   // Frase a medias esperando a que sigas ("quiero saber... eh...").
   const pending = useRef<{ text: string; timer: number | null }>({ text: "", timer: null });
   const handleRef = useRef<(wav: Blob) => Promise<void>>(async () => {});
+  const processRef = useRef<(said: string) => Promise<void>>(async () => {});
+  const first = useRef(firstMessage?.trim() ?? "");
   // Las frases se transcriben en orden y sin dejar de escuchar: si sigues hablando
   // mientras transcribe la anterior, no se pierde nada.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -211,7 +236,11 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
       await m.start();
       if (alive) {
         setDetail("");
-        listen();
+        // «Yarbis, ¿que hora es?»: lo que dijiste tras el nombre va directo.
+        const said = first.current;
+        first.current = "";
+        if (said) void processRef.current(said);
+        else listen();
       } else {
         await m.stop();
       }
@@ -293,7 +322,8 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
         speaker.current?.say("Dime sí o no.");
       } else {
         speaker.current?.say(answer ? "Hecho." : "Vale, no lo hago.");
-        await current.decide(pendingPermission.request_id, answer);
+        // Controlar el equipo: el «sí» vale para toda la tarea (no pregunta en cada clic).
+        await current.decide(pendingPermission.request_id, answer, answer && !!pendingPermission.task_grant);
         setPhase("thinking");
       }
       return;
@@ -308,6 +338,25 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
       listen();
     }
   };
+
+  processRef.current = process;
+
+  // Manos libres: si tras responder no le dices nada, se cierra y vuelve a esperar su nombre.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!idleCloseMs || phase !== "listening" || chat.state.permissions.length) return;
+    let timer = 0;
+    const wait = () => {
+      timer = window.setTimeout(() => {
+        // Estas hablando o se esta transcribiendo algo: un poco mas.
+        if (mic.current?.detector.speaking || queued.current > 0 || pending.current.text) wait();
+        else onCloseRef.current();
+      }, idleCloseMs);
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [idleCloseMs, phase, chat.state.permissions.length]);
 
   // Lee la respuesta frase a frase mientras llega.
   useEffect(() => {
@@ -397,6 +446,50 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
   const orbState: VoiceState =
     phase === "error" || phase === "paused" || muted ? "off" : phase === "speaking" ? "speaking" : phase === "thinking" || phase === "transcribing" ? "thinking" : phase === "listening" ? "listening" : "idle";
   const orbSize = seeing && bigCam ? 96 : 184;
+  const allow = () => permission && void chat.decide(permission.request_id, true, !!permission.task_grant);
+  const deny = () => permission && void chat.decide(permission.request_id, false);
+
+  if (variant === "compact") {
+    const line = permission ? `¿Uso ${permission.tool.replace(/_/g, " ")}? Di «sí» o «no».` : phase === "speaking" && sentence ? sentence : heard ? `Tú: «${heard}»` : detail;
+    return createPortal(
+      <div
+        role="dialog"
+        aria-label="Manos libres"
+        data-testid="voice-compact"
+        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-full border border-border bg-bg/95 py-1.5 pr-2 pl-1.5 shadow-lg backdrop-blur-md"
+      >
+        <button type="button" className="shrink-0 rounded-full" aria-label="Abrir el modo voz" title="Abrir el modo voz" onClick={onExpand}>
+          <VoiceAvatar state={orbState} micLevel={muted ? 0 : level} speakerLevel={() => speaker.current?.level() ?? 0} size={44} />
+        </button>
+        <div className="min-w-0 flex-1" onClick={() => busyTalking && interrupt()}>
+          <p className="truncate text-sm font-medium" aria-live="polite" data-testid="voice-phase">
+            {label}
+          </p>
+          {line && <p className="truncate text-xs text-muted">{line}</p>}
+        </div>
+        {permission ? (
+          <>
+            <button type="button" className="btn-primary px-2 py-1 text-xs" onClick={allow}>
+              Permitir
+            </button>
+            <button type="button" className="btn px-2 py-1 text-xs" onClick={deny}>
+              No
+            </button>
+          </>
+        ) : (
+          onExpand && (
+            <button type="button" className="btn-icon" aria-label="Abrir el modo voz" onClick={onExpand}>
+              <Maximize2 className="size-4" />
+            </button>
+          )
+        )}
+        <button type="button" className="btn-icon" aria-label="Terminar" title="Terminar" onClick={onClose}>
+          <X className="size-4" />
+        </button>
+      </div>,
+      document.body,
+    );
+  }
 
   // En un portal sobre <body>: con el tema Holograma el <main> crea su propia capa
   // (z-index 1) y el boton del menu del movil quedaba encima del modo voz.
@@ -483,10 +576,10 @@ export function VoiceMode({ api, chat, assistantName, onClose }: { api: ApiClien
               {assistantName} quiere usar <b>{permission.tool}</b>. Di «sí» o «no».
             </span>
             <div className="flex gap-2">
-              <button type="button" className="btn-primary" onClick={() => void chat.decide(permission.request_id, true)}>
+              <button type="button" className="btn-primary" onClick={allow}>
                 Permitir
               </button>
-              <button type="button" className="btn" onClick={() => void chat.decide(permission.request_id, false)}>
+              <button type="button" className="btn" onClick={deny}>
                 Denegar
               </button>
             </div>

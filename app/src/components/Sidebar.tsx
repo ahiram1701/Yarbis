@@ -7,6 +7,7 @@ import { groupByDate, normalize } from "../lib/dates";
 import { NotificationsButton } from "./NotificationsButton";
 import { useAppearance } from "../hooks/useAppearance";
 import { Avatar } from "./Avatar";
+import { WakeIndicator } from "./HandsFree";
 import { ConversationMenu, RenameInput } from "./ConversationMenu";
 import { ProjectMark } from "./ProjectMark";
 
@@ -128,6 +129,7 @@ export const Sidebar = forwardRef<
           <span className="truncate" data-testid="assistant-name">{appearance.assistant_name}</span>
         </span>
         <div className="flex items-center gap-1">
+          <WakeIndicator />
           <NotificationsButton api={api} onOpen={onSelect} />
           <button
             type="button"

@@ -9,6 +9,7 @@ import { BootSequence } from "./components/BootSequence";
 import { ChatView } from "./components/ChatView";
 import { ConnectionBanner } from "./components/ConnectionBanner";
 import { ConversationMenu } from "./components/ConversationMenu";
+import { HandsFree } from "./components/HandsFree";
 import { HoloBackdrop } from "./components/HoloBackdrop";
 import { PairScreen } from "./components/PairScreen";
 import { ProjectPanel } from "./components/ProjectPanel";
@@ -395,6 +396,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
       <HoloBackdrop />
       <BootSequence />
       <ConnectionBanner api={api} />
+      <HandsFree api={api} />
       <button
         type="button"
         aria-label="Abrir menú"
