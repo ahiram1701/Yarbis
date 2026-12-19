@@ -108,15 +108,25 @@ button {
   }
 }
 
+/* Barras de desplazamiento finas y del color del tema. En Windows (la app de escritorio)
+   salian las clasicas, gruesas y con flechas, en la barra lateral, el chat y los ajustes. */
+@media (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-muted) 45%, transparent) transparent;
+  }
+}
+
 @layer components {
+  /* inline-flex: el icono (un SVG, que es bloque) va en la misma linea que el texto. */
   .btn {
-    @apply rounded-md border border-border px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-50;
   }
   .btn-primary {
-    @apply rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50;
   }
   .btn-danger {
-    @apply rounded-md border border-danger/40 px-3 py-1.5 text-sm text-danger hover:bg-danger/10;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-danger/40 px-3 py-1.5 text-sm text-danger hover:bg-danger/10;
   }
   .btn-icon {
     @apply grid size-8 place-items-center rounded-md hover:bg-hover disabled:opacity-40;

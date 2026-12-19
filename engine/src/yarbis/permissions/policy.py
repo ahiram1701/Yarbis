@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import fnmatch
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
@@ -77,13 +79,60 @@ class Decision:
     reason: str
 
 
+# Lo que dura un permiso de tarea ("controlar el equipo") desde su ultimo uso.
+GRANT_TTL = 30 * 60
+
+
+class Grants:
+    """Permisos dados un rato (p. ej. "computer"). Caducan si no se usan en `ttl` s.
+
+    Cada uso los renueva. Nunca se guardan en disco: viven en memoria del motor.
+    """
+
+    def __init__(self, ttl: float = GRANT_TTL, clock: Callable[[], float] = time.monotonic) -> None:
+        self.ttl = ttl
+        self._clock = clock
+        self._until: dict[str, float] = {}
+
+    def __contains__(self, grant: object) -> bool:
+        until = self._until.get(str(grant))
+        now = self._clock()
+        if until is None or until <= now:
+            self._until.pop(str(grant), None)
+            return False
+        self._until[str(grant)] = now + self.ttl  # cada uso lo renueva
+        return True
+
+    def add(self, grant: str) -> None:
+        self._until[grant] = self._clock() + self.ttl
+
+    def clear(self) -> None:
+        self._until.clear()
+
+
+class GrantStore:
+    """Los permisos de cada conversacion: en el modo voz cada frase es una ejecucion nueva,
+    y el permiso dado en la primera tiene que valer para las siguientes."""
+
+    def __init__(self, ttl: float = GRANT_TTL, clock: Callable[[], float] = time.monotonic) -> None:
+        self.ttl = ttl
+        self._clock = clock
+        self._by_conversation: dict[str, Grants] = {}
+
+    def for_conversation(self, conversation_id: str) -> Grants:
+        grants = self._by_conversation.get(conversation_id)
+        if grants is None:
+            grants = self._by_conversation[conversation_id] = Grants(self.ttl, self._clock)
+        return grants
+
+
 @dataclass
 class PermissionPolicy:
     mode: Mode = Mode.ASK
     rules: list[Rule] | None = None
-    # Permisos dados para esta tarea (p. ej. "computer": controlar el equipo). La politica
-    # se crea en cada ejecucion y la comparten sus subagentes: al terminar, se olvidan.
-    grants: set[str] = field(default_factory=set[str])
+    # Permisos dados un rato (p. ej. "computer": controlar el equipo). Los de la
+    # conversacion (GrantStore) o, si no se pasan, solo los de esta ejecucion.
+    grants: Grants = field(default_factory=Grants)
     _grant_locks: dict[str, asyncio.Lock] = field(default_factory=dict[str, asyncio.Lock], repr=False)
 
     def grant_lock(self, grant: str) -> asyncio.Lock:

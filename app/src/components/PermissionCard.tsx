@@ -8,7 +8,7 @@ const RISKS: Record<string, { label: string; hint: string; icon: LucideIcon; ton
   write: { label: "Escritura", hint: "Crea o cambia archivos.", icon: Pencil, tone: "border-warn/50 bg-warn/5", chip: "bg-warn/15 text-warn" },
   execute: { label: "Ejecución", hint: "Ejecuta un programa o comando en tu equipo.", icon: SquareTerminal, tone: "border-warn/50 bg-warn/5", chip: "bg-warn/15 text-warn" },
   external: { label: "Externo", hint: "Envía o publica algo fuera de tu equipo.", icon: Globe, tone: "border-danger/50 bg-danger/5", chip: "bg-danger/15 text-danger" },
-  critical: { label: "Crítico", hint: "Controla el equipo (ratón, teclado…). Se pregunta una vez por tarea.", icon: ShieldAlert, tone: "border-danger/60 bg-danger/10", chip: "bg-danger/25 text-danger" },
+  critical: { label: "Crítico", hint: "Controla el equipo (ratón, teclado…). El permiso dura media hora.", icon: ShieldAlert, tone: "border-danger/60 bg-danger/10", chip: "bg-danger/25 text-danger" },
 };
 
 /** Lo esencial de la peticion en una linea: el comando, la ruta o la URL. */
@@ -88,7 +88,10 @@ export function PermissionCard({
         </span>
       </div>
       <p id={`perm-${request.request_id}`} className="mt-1 text-sm text-muted">
-        {risk.hint} <span className="opacity-80">({request.reason})</span>
+        {risk.hint}
+        {/* «modo ask: riesgo critical» solo repite el modo y el riesgo (y en ingles): se ve
+            el motivo cuando aporta algo, p. ej. la regla que lo pidio. */}
+        {request.reason && !/^modo /.test(request.reason) && <span className="opacity-80"> ({request.reason})</span>}
       </p>
       {summary && (
         <div className="mt-2 rounded-lg bg-code px-3 py-2 text-sm">
@@ -104,7 +107,7 @@ export function PermissionCard({
         {forTask ? (
           <>
             <button type="button" className="btn-primary" disabled={busy} onClick={() => void decide(true, true)}>
-              Permitir en esta tarea
+              Permitir 30 min
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => void decide(true)}>
               Solo esta vez
@@ -126,7 +129,7 @@ export function PermissionCard({
       </div>
       {forTask && (
         <p className="mt-2 text-xs text-muted">
-          «Permitir en esta tarea» deja que {name} use el ratón y el teclado hasta que termine lo que le pediste. Puedes detenerlo cuando quieras.
+          «Permitir 30 min» deja que {name} use el ratón y el teclado en esta conversación sin volver a preguntar (la media hora se renueva mientras lo usa). Puedes detenerlo cuando quieras.
         </p>
       )}
       {rule && (

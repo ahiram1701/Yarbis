@@ -6,7 +6,8 @@ import type { VoiceSettings } from "../api/types";
 import type { useChat } from "../hooks/useChat";
 import { useCameraStream } from "../lib/camera";
 import { CLOUD_VOICES } from "../lib/model-choices";
-import { Mic, Speaker, cleanForSpeech, looksUnfinished, primeAudio, splitSentences, systemVoices, yesOrNo } from "../lib/voice";
+import { touchDevice } from "../lib/camera";
+import { Mic, Speaker, cleanForSpeech, isEcho, looksUnfinished, micError, primeAudio, splitSentences, systemVoices, yesOrNo } from "../lib/voice";
 import { canUseCamera, grabFrame } from "./CameraCapture";
 import { VoiceAvatar, type VoiceState } from "./VoiceAvatar";
 
@@ -23,8 +24,11 @@ const LABELS: Record<Phase, string> = {
   error: "No puedo usar la voz",
 };
 
-/** Voz alta: un poco mas de umbral (no oirse a si mismo) sin dejar de oirte. */
-const SPEAKING_SENSITIVITY = 1.6;
+/** Voz alta: un poco mas de umbral (no oirse a si mismo) sin dejar de oirte. En la PC el
+ * altavoz suele estar al lado del micro (sin cascos): algo mas. */
+const SPEAKING_SENSITIVITY = touchDevice ? 1.6 : 2.2;
+/** Cuanto tiempo se recuerda lo que dijo Yarbis para reconocer su propio eco. */
+const ECHO_WINDOW_MS = 20_000;
 /** Si la frase se quedo a medias ("y...", "este..."), cuanto esperar a que sigas. */
 const UNFINISHED_WAIT_MS = 1500;
 
@@ -101,6 +105,10 @@ export function VoiceMode({
   // medias y cuantas frases se han dicho (la primera se corta antes, para hablar ya).
   const turn = useRef<{ from: number; spoken: number; rest: string; waiting: boolean; said: number } | null>(null);
   const announced = useRef(new Set<string>());
+  // Lo que Yarbis dijo hace poco: si el micro lo vuelve a oir, es su eco, no tu.
+  const spoken = useRef<{ text: string; at: number }[]>([]);
+  // «Dime sí o no» repetido: a la tercera se deja en los botones.
+  const unclear = useRef(0);
   // Has empezado a hablar mientras respondia: la voz baja y, si sigues mas de ~0,6 s,
   // se calla y se cancela al momento. Si era ruido (una tos), sigue como si nada.
   const bargeIn = useRef(false);
@@ -186,7 +194,13 @@ export function VoiceMode({
         systemVoice: settings.voice.system_voice,
         speed: settings.voice.speed,
         language: settings.voice.language,
-        onSentence: setSentence,
+        onSentence: (text) => {
+          setSentence(text);
+          if (text) {
+            const now = Date.now();
+            spoken.current = [...spoken.current.filter((s) => now - s.at < ECHO_WINDOW_MS), { text, at: now }];
+          }
+        },
         onSpeaking: (on) => {
           if (on) setPhase("speaking");
           const d = mic.current?.detector;
@@ -212,7 +226,9 @@ export function VoiceMode({
           }
         },
         onSpeechHold: () => {
-          // ~0,6 s de voz: no es una tos. Se calla ya, sin esperar a la transcripcion.
+          // ~0,6 s de voz: no es una tos. En el movil se calla ya. En la PC puede ser su
+          // propio eco por el altavoz: sigue con la voz baja hasta que la transcripcion lo diga.
+          if (!touchDevice) return;
           if (bargeIn.current && (speaker.current?.busy || chatRef.current.running)) {
             cutOff();
             setPhase("listening");
@@ -248,7 +264,7 @@ export function VoiceMode({
     start().catch((e: unknown) => {
       if (!alive) return;
       setPhase("error");
-      setDetail(e instanceof Error ? e.message : String(e));
+      setDetail(micError(e));
     });
     return () => {
       alive = false;
@@ -283,6 +299,10 @@ export function VoiceMode({
     try {
       // Lo ultimo que dijo Yarbis ayuda a Whisper a entender tu respuesta.
       const { text } = await api.transcribe(wav, "voz.wav", lastReply());
+      const now = Date.now();
+      const recent = spoken.current.filter((s) => now - s.at < ECHO_WINDOW_MS).map((s) => s.text);
+      // Su propia voz devuelta por el altavoz: ni se interrumpe ni se manda como mensaje.
+      if (text.trim() && !chatRef.current.state.permissions.length && isEcho(text, recent)) return resume();
       const said = [pending.current.text, text.trim()].filter(Boolean).join(" ");
       pending.current.text = "";
       if (!said) return resume();
@@ -319,8 +339,12 @@ export function VoiceMode({
     if (pendingPermission) {
       const answer = yesOrNo(said);
       if (answer === null) {
-        speaker.current?.say("Dime sí o no.");
+        unclear.current++;
+        // Nunca se manda como mensaje ni se cancela: espera tu respuesta.
+        speaker.current?.say(unclear.current >= 3 ? "No te entiendo: pulsa Permitir o Denegar en la pantalla." : "Dime sí o no.");
+        listen();
       } else {
+        unclear.current = 0;
         speaker.current?.say(answer ? "Hecho." : "Vale, no lo hago.");
         // Controlar el equipo: el «sí» vale para toda la tarea (no pregunta en cada clic).
         await current.decide(pendingPermission.request_id, answer, answer && !!pendingPermission.task_grant);
@@ -394,7 +418,12 @@ export function VoiceMode({
     for (const p of chat.state.permissions) {
       if (announced.current.has(p.request_id)) continue;
       announced.current.add(p.request_id);
-      speaker.current?.say(`Necesito tu permiso para usar ${p.tool.replace(/_/g, " ")}. ¿Lo hago?`);
+      unclear.current = 0;
+      speaker.current?.say(
+        p.task_grant === "computer"
+          ? "¿Te dejo usar el ratón y el teclado durante media hora? Di sí o no."
+          : `Necesito tu permiso para usar ${p.tool.replace(/_/g, " ")}. ¿Lo hago?`,
+      );
     }
   }, [chat.state.permissions]);
 
@@ -606,7 +635,7 @@ export function VoiceMode({
                   .then(listen)
                   .catch((e: unknown) => {
                     setPhase("error");
-                    setDetail(e instanceof Error ? e.message : String(e));
+                    setDetail(micError(e));
                   });
               } else listen();
             } else setMuted((m) => !m);

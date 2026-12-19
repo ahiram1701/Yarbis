@@ -100,10 +100,44 @@ export function yesOrNo(text: string): boolean | null {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z ]/g, " ")
-    .trim();
+    .trim()
+    // «Yarbis, sí» / «oye, no»: el nombre o una muletilla delante no cuentan.
+    .replace(/^((yarbis|jarvis|yarvis|oye|eh|pues|este)\s+)+/, "");
   if (/^(no|nop|nel|cancela|cancelar|deniega|denegar|para|detente|mejor no)\b/.test(t)) return false;
   if (/^(si|sip|simon|vale|ok|okay|claro|adelante|hazlo|dale|permitir|permite|de acuerdo|va|sale|correcto)\b/.test(t)) return true;
   return null;
+}
+
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9ñ ]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/**
+ * ¿Lo que se oyo es el eco de lo que acaba de decir Yarbis por el altavoz? (Sin cascos,
+ * el micro de la PC lo recoge.) Si casi todas sus palabras estan en lo dicho, si.
+ */
+export function isEcho(heard: string, spoken: string[], minOverlap = 0.6): boolean {
+  const said = words(heard);
+  if (said.length < 2) return false; // «sí», «no», «para»: respuestas, no eco
+  const recent = new Set(spoken.flatMap(words));
+  if (!recent.size) return false;
+  const hits = said.filter((w) => recent.has(w)).length;
+  return hits / said.length >= minOverlap;
+}
+
+/** El error del micro, en palabras (el navegador lo da en ingles: "Permission denied"). */
+export function micError(e: unknown): string {
+  const name = e instanceof Error ? e.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return "No hay permiso para usar el micrófono. Actívalo en la configuración de privacidad.";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "No encuentro ningún micrófono conectado.";
+  if (name === "NotReadableError") return "Otra aplicación está usando el micrófono.";
+  return e instanceof Error ? e.message : String(e);
 }
 
 // ------------------------------------------------------------------- audio

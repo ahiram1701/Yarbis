@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from yarbis import __version__
 from yarbis.agents import MAX_DEPTH, SPAWN_TOOLS, AgentType, SubagentHub, load_agent_types
 from yarbis.app_updates import AppUpdates
 from yarbis.attachments import (
@@ -40,10 +41,11 @@ from yarbis.core.prompts import system_prompt
 from yarbis.core.run_manager import RunManager, RunState
 from yarbis.followups import prompt_section as followup_prompt
 from yarbis.forge import ForgeStore
+from yarbis.install import bundled_site_packages, prune_stale_dist_info
 from yarbis.interpreter import Interpreter
 from yarbis.mcp import McpManager
 from yarbis.memory import Embedder, MemoryIndex, OpenAICompatEmbedder
-from yarbis.permissions import Mode, PermissionPolicy, Rule, WorkspaceGuard
+from yarbis.permissions import GrantStore, Mode, PermissionPolicy, Rule, WorkspaceGuard
 from yarbis.plugins import PluginStore
 from yarbis.proactive import Notifier, Scheduler
 from yarbis.providers.base import ModelProvider, ModelRequest, PTextDelta
@@ -145,6 +147,8 @@ class Runtime:
         self.notifier = Notifier(self)
         self.push = PushService(self, self.home / "push-subscriptions.json")
         self.updates = AppUpdates(self, self.home / "app-update.json")
+        # Permisos dados un rato por conversacion (controlar el equipo); solo en memoria.
+        self.grants = GrantStore()
         self.voice = VoiceService(self.home, lambda: self.settings, self.secrets)
         self.interpreter = Interpreter(self.home)
         self.notifier.sinks.append(self.push.deliver)
@@ -286,6 +290,9 @@ class Runtime:
         self.background = True
         self.scheduler.start()
         await self.apply_telegram()
+        site = bundled_site_packages()
+        if site is not None:
+            await asyncio.to_thread(prune_stale_dist_info, site, __version__)
         await self.updates.on_start()
         return True
 
@@ -605,6 +612,10 @@ class Runtime:
         workspace = WorkspaceGuard(self.workspace_path(conv))
         rules = self.settings.permissions.rules()
         policy = PermissionPolicy(mode=mode, rules=rules)
+        if forced_mode is None:
+            # El permiso de controlar el equipo vale un rato en toda la conversacion (en el
+            # modo voz cada frase es una ejecucion). Lo desatendido no lo hereda.
+            policy.grants = self.grants.for_conversation(conversation_id)
 
         async def audit(entry: dict[str, object]) -> None:
             await self.store.audit(

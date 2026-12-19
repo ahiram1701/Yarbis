@@ -201,7 +201,8 @@ export function SettingsPanel({
           aria-label="Secciones de ajustes"
           className={`min-h-0 shrink-0 overflow-y-auto border-border md:flex md:w-56 md:flex-col md:border-r ${browsing ? "flex flex-1 flex-col md:flex-none" : "hidden"}`}
         >
-          <div className="p-2">
+          {/* El buscador queda fijo arriba aunque la lista de secciones se desplace. */}
+          <div className="sticky top-0 z-10 bg-bg/95 p-2 backdrop-blur-sm">
             <label className="flex items-center gap-2 rounded-md border border-border bg-panel px-2.5 py-1.5 text-sm focus-within:border-accent">
               <Search className="size-4 shrink-0 text-muted" />
               <input

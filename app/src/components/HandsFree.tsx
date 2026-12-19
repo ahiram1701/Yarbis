@@ -4,7 +4,7 @@ import type { ApiClient } from "../api/client";
 import { useAppearance } from "../hooks/useAppearance";
 import { useChat } from "../hooks/useChat";
 import { micBusy, onMicClaims } from "../lib/mic-claim";
-import { primeAudio } from "../lib/voice";
+import { micError, primeAudio } from "../lib/voice";
 import { WakeListener, setWakeEnabled, wakeChime, wakeEnabled } from "../lib/wake";
 import { VoiceMode } from "./VoiceMode";
 
@@ -96,7 +96,7 @@ export function HandsFree({ api }: { api: ApiClient }) {
         setExpanded(false);
         setSession({ conversationId, first: rest });
       } catch (e) {
-        setStatus("error", e instanceof Error ? e.message : String(e));
+        setStatus("error", micError(e));
       } finally {
         waking.current = false;
       }

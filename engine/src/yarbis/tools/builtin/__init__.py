@@ -13,7 +13,9 @@ from yarbis.tools.builtin.browser import (
 )
 from yarbis.tools.builtin.computer import (
     computer_click,
+    computer_focus,
     computer_key,
+    computer_open,
     computer_screenshot,
     computer_scroll,
     computer_type,
@@ -78,6 +80,8 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     computer_type,
     computer_key,
     computer_scroll,
+    computer_open,
+    computer_focus,
 )
 
 

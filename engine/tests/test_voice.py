@@ -169,9 +169,11 @@ async def test_wake_endpoint(make_runtime, monkeypatch):
     runtime = await make_runtime()
     heard: list[str] = ["Oye Yarbis", "Oye Yarbis, ¿qué tiempo hace?"]
     calls: list[int] = []
+    models: list[str | None] = []
 
-    def fake_whisper(self, source, language, prompt, beam_size):  # type: ignore[no-untyped-def]
+    def fake_whisper(self, source, language, prompt, beam_size, model_name=None):  # type: ignore[no-untyped-def]
         calls.append(len(source))
+        models.append(model_name)
         return heard[len(calls) - 1] if len(calls) <= len(heard) else ""
 
     monkeypatch.setattr(voice_module, "local_installed", lambda: True)
@@ -189,6 +191,15 @@ async def test_wake_endpoint(make_runtime, monkeypatch):
         heard[:] = ["Y entonces"]
         no = await http.post("/api/voice/wake", files={"file": ("v.wav", wav)}, headers=H)
         assert no.json() == {"heard": False, "rest": ""} and len(calls) == 1
+
+        # Con "tiny" el nombre se busca con tiny, pero la frase entera con "base" si esta.
+        calls.clear()
+        models.clear()
+        heard[:] = ["Oye Yarbis", "Oye Yarbis, abre la calculadora"]
+        runtime.settings.voice.whisper_model = "tiny"
+        monkeypatch.setattr(voice_module.VoiceService, "_whisper_downloaded", lambda self, m: m == "base")
+        tiny = await http.post("/api/voice/wake", files={"file": ("v.wav", wav)}, headers=H)
+        assert tiny.json()["rest"] == "Abre la calculadora" and models == [None, "base"]
 
         runtime.settings.voice.stt = "cloud"  # nada sale del equipo mientras espera su nombre
         cloud_stt = await http.post("/api/voice/wake", files={"file": ("v.wav", wav)}, headers=H)

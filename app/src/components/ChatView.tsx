@@ -316,7 +316,9 @@ export function ChatView({
           </div>
         )}
         <div className="-ml-9 flex w-[calc(100%+2.25rem)] min-w-0 items-center gap-2 md:ml-auto md:w-auto">
-        <div className="min-w-0 flex-1 md:flex-none">
+        {/* En PC estrecha (1024 px) el selector de modelo se encoge (texto cortado) para que
+            el de permisos no se salga de la ventana. */}
+        <div className="min-w-0 flex-1 md:max-w-56 md:flex-initial">
           <ModelPicker
             api={api}
             compact
