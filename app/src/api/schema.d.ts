@@ -3544,6 +3544,11 @@ export interface components {
              * @default
              */
             rest: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /**
          * WebSettings

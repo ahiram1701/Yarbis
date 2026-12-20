@@ -82,6 +82,9 @@ class WakeResult(BaseModel):
     heard: bool
     # Lo que dijiste tras el nombre ("Yarbis, ¿que hora es?" -> "¿Que hora es?").
     rest: str = ""
+    # Lo que se transcribio (Ajustes → Voz: «Lo ultimo que oi»), para ver por que no
+    # despierta. Viaja solo entre tus dispositivos y tu computadora.
+    text: str = ""
 
 
 WAKE_HEAD_SECONDS = 2.5
@@ -91,6 +94,7 @@ WAKE_VARIANTS: dict[str, frozenset[str]] = {
     "yarbis": frozenset(
         {"jarvis", "yarvis", "llarbis", "llarvis", "jarbis", "garbis", "harvis"}
         | {"yarbi", "yarbiz", "yarvi", "yaris"}
+        | {"yarbes", "yarvez", "arbis", "yarbiss", "jarbes"}
     ),
 }
 
@@ -313,9 +317,10 @@ class VoiceService:
         name = self.settings().appearance.assistant_name
         language = self.voice.language
         # Basta el principio de la frase para saber si empieza por el nombre: rapido.
-        head = self._whisper_text(samples[: int(WAKE_HEAD_SECONDS * 16_000)], language, f"Oye {name}.", 1)
+        # beam 3: el nombre es lo que mas importa acertar, y 2,5 s se transcriben rapido.
+        head = self._whisper_text(samples[: int(WAKE_HEAD_SECONDS * 16_000)], language, f"Oye {name}.", 3)
         if wake_split(head, name) is None:
-            return WakeResult(heard=False)
+            return WakeResult(heard=False, text=head)
         # "tiny" basta para reconocer el nombre, pero la frase entera la destroza
         # ("Peticar en el sac"): si "base" ya esta descargado, se usa para ella.
         better = "base" if self.voice.whisper_model == "tiny" and self._whisper_downloaded("base") else None
@@ -324,7 +329,7 @@ class VoiceService:
         else:
             full = self._whisper_text(samples, language, f"{name}.", 5, better)
         rest = wake_split(full, name)
-        return WakeResult(heard=True, rest=rest or "")
+        return WakeResult(heard=True, rest=rest or "", text=full)
 
     async def wake(self, audio: bytes) -> WakeResult:
         """¿La frase empieza por el nombre del asistente? Y lo que dijiste despues.

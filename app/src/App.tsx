@@ -22,6 +22,7 @@ import { syncAppIcon } from "./lib/app-icon";
 import { applyAppearance } from "./lib/appearance";
 import { onOpenConversation, onTrayNewConversation } from "./lib/desktop";
 import { QuickWindow } from "./components/QuickWindow";
+import { VoiceBubble } from "./components/VoiceBubble";
 import { startDesktopNotifications } from "./lib/desktop-notify";
 import { startPresence, type PresenceHandle } from "./lib/presence";
 import { feedback, unlockAudioOnGesture } from "./lib/sounds";
@@ -35,6 +36,7 @@ const SHARE_TOKEN = PARAMS.get("share");
 const STANDALONE_ARTIFACT = PARAMS.get("artifact");
 /** Ventana rapida del atajo global (escritorio). */
 const QUICK = PARAMS.has("quick");
+const BUBBLE = PARAMS.has("bubble");
 
 export function App({ connection }: { connection?: EngineConnection }) {
   if (SHARE_TOKEN) return <SharedArtifact token={SHARE_TOKEN} />;
@@ -89,6 +91,7 @@ function EngineApp({ connection }: { connection?: EngineConnection }) {
         </div>
       </div>
     );
+  if (!conn && BUBBLE) return null; // la burbuja no muestra «Arrancando…»
   if (!conn)
     return (
       <div className="grid h-full place-items-center text-muted" role="status">
@@ -104,6 +107,7 @@ function EngineApp({ connection }: { connection?: EngineConnection }) {
     );
   if (STANDALONE_ARTIFACT) return <ArtifactPanel api={api(conn)} artifactId={STANDALONE_ARTIFACT} refresh={0} standalone />;
   if (QUICK) return <QuickWindow api={api(conn)} />;
+  if (BUBBLE) return <VoiceBubble api={api(conn)} />;
   return <Workspace api={api(conn)} />;
 }
 

@@ -11,6 +11,7 @@
  * iOS exige que el audio empiece tras un gesto: el contexto se crea en el primer toque.
  */
 import { currentAppearance, type Appearance } from "./appearance";
+import { primeAudio } from "./voice";
 
 export type Sound = "send" | "done" | "boot";
 export type Feedback = Appearance["ui_feedback"];
@@ -64,6 +65,15 @@ function context(mode: Feedback): AudioContext | null {
   return ctx;
 }
 
+/**
+ * El contexto de audio compartido, si puede sonar ya: en la PC (WebView2 deja sonar sin
+ * toque) nace funcionando; en iPhone solo tras un toque. Siempre el mismo, nunca uno nuevo.
+ */
+export function runningContext(): AudioContext | null {
+  const audio = ctx ?? context(currentAppearance().ui_feedback);
+  return audio?.state === "running" ? audio : null;
+}
+
 export function wantsSound(mode: Feedback): boolean {
   return mode === "sound" || mode === "sound_always" || mode === "both";
 }
@@ -75,8 +85,10 @@ export function wantsHaptic(mode: Feedback): boolean {
 /** Desbloquea el audio en el primer gesto (necesario en Safari de iPhone). */
 export function unlockAudioOnGesture(): () => void {
   const unlock = () => {
-    const mode = currentAppearance().ui_feedback;
-    if (wantsSound(mode)) context(mode);
+    // Siempre: tambien lo usa el tono de «Oye Yarbis» (sin toque no sonaria en iPhone).
+    context(currentAppearance().ui_feedback);
+    // Y la voz de Yarbis: en cada toque, por si iOS la volvio a bloquear (segundo plano).
+    primeAudio();
   };
   window.addEventListener("pointerdown", unlock, { passive: true });
   window.addEventListener("keydown", unlock);

@@ -48,3 +48,37 @@ export async function onOpenConversation(handler: (id: string) => void): Promise
   const { listen } = await import("@tauri-apps/api/event");
   return listen<string>("open-conversation", (event) => handler(event.payload));
 }
+
+/** ¿La ventana principal esta cerrada (en la bandeja) o minimizada? */
+export async function mainWindowHidden(): Promise<boolean> {
+  if (!isDesktop()) return false;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+  return !(await win.isVisible()) || (await win.isMinimized());
+}
+
+// Lo que dijiste tras «Yarbis» pasa a la burbuja por localStorage (mismo origen y misma
+// carpeta de datos): asi no hay que esperar a que cargue para mandarselo.
+const BUBBLE_KEY = "yarbis.bubble.first";
+
+/** «Oye Yarbis» con la ventana cerrada: abre la burbuja flotante. */
+export async function showVoiceBubble(first: string): Promise<void> {
+  localStorage.setItem(BUBBLE_KEY, first);
+  await invoke<void>("show_voice_bubble");
+}
+
+/** En la burbuja: lo que dijiste tras el nombre (una sola vez). */
+export function takeBubbleFirst(): string {
+  const first = localStorage.getItem(BUBBLE_KEY) ?? "";
+  localStorage.removeItem(BUBBLE_KEY);
+  return first;
+}
+
+export const closeVoiceBubble = () => invoke<void>("close_voice_bubble");
+
+/** La burbuja se cerro: la ventana principal vuelve a esperar su nombre. */
+export async function onVoiceBubbleClosed(handler: () => void): Promise<() => void> {
+  if (!isDesktop()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen("voice-bubble-closed", handler);
+}

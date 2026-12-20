@@ -5,7 +5,8 @@
   "windows": [
     "main",
     "artifact-*",
-    "quick"
+    "quick",
+    "bubble"
   ],
   "permissions": [
     "core:default",
@@ -13,6 +14,8 @@
     "notification:default",
     "core:webview:allow-create-webview-window",
     "core:window:allow-set-title",
-    "core:window:allow-hide"
+    "core:window:allow-hide",
+    "core:window:allow-is-visible",
+    "core:window:allow-is-minimized"
   ]
 }

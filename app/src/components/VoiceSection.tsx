@@ -4,7 +4,7 @@ import type { ApiClient } from "../api/client";
 import type { Settings, VoiceSettings, VoiceStatus } from "../api/types";
 import { CLOUD_STT_MODELS, CLOUD_TTS_MODELS, CLOUD_VOICES, isSttModel, isTtsModel, mergeChoices, useRemoteList } from "../lib/model-choices";
 import { Speaker, primeAudio, systemVoices } from "../lib/voice";
-import { setWakeEnabled, wakeEnabled } from "../lib/wake";
+import { lastWakeText, onWakeText, setWakeEnabled, wakeEnabled } from "../lib/wake";
 import { ChoiceInput } from "./ChoiceInput";
 
 const WHISPER: { id: VoiceSettings["whisper_model"]; label: string }[] = [
@@ -239,6 +239,8 @@ export function VoiceSection({ api, settings, update }: { api: ApiClient; settin
 /** «Oye Yarbis» en este dispositivo (cada uno decide: la PC y el celular). */
 function WakeToggle({ name, local }: { name: string; local: boolean }) {
   const [on, setOn] = useState(wakeEnabled);
+  const [heard, setHeard] = useState(lastWakeText);
+  useEffect(() => onWakeText(() => setHeard(lastWakeText())), []);
   useEffect(() => {
     const sync = () => setOn(wakeEnabled());
     window.addEventListener("yarbis:wake", sync);
@@ -266,6 +268,17 @@ function WakeToggle({ name, local }: { name: string; local: boolean }) {
           ? `Di «${name}» (o «Oye ${name}, …») y te contesta sin abrir nada. Lo que se habla se entiende en tu computadora y no sale de ella. En el iPhone solo funciona con ${name} abierto y la pantalla encendida.`
           : "Necesita la voz local (Entender: «En tu equipo»): así nada de lo que se habla sale de tu computadora."}
       </p>
+      {on && local && (
+        <p className="text-xs text-muted" data-testid="wake-heard">
+          {heard ? (
+            <>
+              Lo último que oí: <q className="text-fg">{heard}</q>
+            </>
+          ) : (
+            "Aún no he oído nada aquí."
+          )}
+        </p>
+      )}
     </div>
   );
 }

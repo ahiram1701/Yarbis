@@ -1242,3 +1242,14 @@ button {
 .citation:hover {
   background: color-mix(in oklab, var(--color-accent) 32%, transparent);
 }
+
+/* Burbuja de «Oye Yarbis» en la PC (ventana sin fondo): solo se ve la pastilla. */
+html.voice-bubble,
+html.voice-bubble body,
+html.voice-bubble #root {
+  background: transparent !important;
+}
+html.voice-bubble body::before,
+html.voice-bubble body::after {
+  display: none !important;
+}

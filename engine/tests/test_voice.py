@@ -161,6 +161,9 @@ def test_wake_split_needs_the_name_first():
     # Otro nombre (Ajustes → Apariencia): casa aunque Whisper lo escriba algo distinto.
     assert wake_split("Oye Nóvaa, hola", "Nova") == "Hola"
     assert wake_split("Novela nueva", "Nova") is None
+    # Como suele oirlo Whisper desde el celular.
+    assert wake_split("Arbis, ¿qué hora es?", "Yarbis") == "¿Qué hora es?"
+    assert wake_split("Oye Yarbes", "Yarbis") == ""
 
 
 async def test_wake_endpoint(make_runtime, monkeypatch):
@@ -184,13 +187,19 @@ async def test_wake_endpoint(make_runtime, monkeypatch):
     ) as http:
         wav = make_wav(rate=16000, seconds=4)
         ok = await http.post("/api/voice/wake", files={"file": ("v.wav", wav)}, headers=H)
-        assert ok.status_code == 200 and ok.json() == {"heard": True, "rest": "¿Qué tiempo hace?"}
+        assert ok.status_code == 200
+        assert ok.json() == {
+            "heard": True,
+            "rest": "¿Qué tiempo hace?",
+            "text": "Oye Yarbis, ¿qué tiempo hace?",
+        }
         assert calls[0] == 40000 and calls[1] == 64000  # solo 2,5 s para buscar el nombre
 
         calls.clear()
         heard[:] = ["Y entonces"]
         no = await http.post("/api/voice/wake", files={"file": ("v.wav", wav)}, headers=H)
-        assert no.json() == {"heard": False, "rest": ""} and len(calls) == 1
+        # Sin nombre: se cuenta lo que oyo (Ajustes → Voz), para ver por que no desperto.
+        assert no.json() == {"heard": False, "rest": "", "text": "Y entonces"} and len(calls) == 1
 
         # Con "tiny" el nombre se busca con tiny, pero la frase entera con "base" si esta.
         calls.clear()
