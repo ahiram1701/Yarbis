@@ -49,19 +49,21 @@ export async function onOpenConversation(handler: (id: string) => void): Promise
   return listen<string>("open-conversation", (event) => handler(event.payload));
 }
 
-/** ¿La ventana principal esta cerrada (en la bandeja) o minimizada? */
+/** ¿La ventana principal no se ve? Cerrada (en la bandeja), minimizada o detras de otra app. */
 export async function mainWindowHidden(): Promise<boolean> {
   if (!isDesktop()) return false;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const win = getCurrentWindow();
-  return !(await win.isVisible()) || (await win.isMinimized());
+  // No basta con «oculta o minimizada»: detras de otras ventanas tampoco la ves. Si no
+  // tiene el foco (otra app esta al frente), «Oye Yarbis» contesta en la burbuja.
+  return !(await win.isVisible()) || (await win.isMinimized()) || !(await win.isFocused());
 }
 
 // Lo que dijiste tras «Yarbis» pasa a la burbuja por localStorage (mismo origen y misma
 // carpeta de datos): asi no hay que esperar a que cargue para mandarselo.
 const BUBBLE_KEY = "yarbis.bubble.first";
 
-/** «Oye Yarbis» con la ventana cerrada: abre la burbuja flotante. */
+/** «Oye Yarbis» sin la ventana al frente: abre la burbuja flotante. */
 export async function showVoiceBubble(first: string): Promise<void> {
   localStorage.setItem(BUBBLE_KEY, first);
   await invoke<void>("show_voice_bubble");
