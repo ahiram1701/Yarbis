@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.21.2](https://github.com/ahiram1701/Yarbis/compare/v2.21.1...v2.21.2) (2026-12-20)
+
+
+### Correcciones
+
+* **voz:** la burbuja de «Oye Yarbis» también sale con la ventana detrás de otras ([#125](https://github.com/ahiram1701/Yarbis/issues/125)) ([0518099](https://github.com/ahiram1701/Yarbis/commit/0518099a17421d5399b0a39dfb465ef11874092d))
+
 ## [2.21.1](https://github.com/ahiram1701/Yarbis/compare/v2.21.0...v2.21.1) (2026-12-20)
 
 
