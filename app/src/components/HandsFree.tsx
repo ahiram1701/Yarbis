@@ -84,7 +84,7 @@ export function HandsFree({ api }: { api: ApiClient }) {
   const [session, setSession] = useState<{ conversationId: string; first: string } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  // PC con la ventana cerrada: se conversa en la burbuja flotante (otra ventana).
+  // PC con la ventana cerrada, minimizada o detras de otras: se conversa en la burbuja flotante (otra ventana).
   const [bubble, setBubble] = useState(false);
   const chat = useChat(api, session?.conversationId ?? null);
   const waking = useRef(false);
