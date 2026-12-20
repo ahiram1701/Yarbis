@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from yarbis.config import ProviderSettings, Settings, VoiceSettings
 from yarbis.secrets import SecretStore
+from yarbis.speaker import SPEAKER_THRESHOLD, SpeakerId, speaker_installed
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +86,8 @@ class WakeResult(BaseModel):
     # Lo que se transcribio (Ajustes → Voz: «Lo ultimo que oi»), para ver por que no
     # despierta. Viaja solo entre tus dispositivos y tu computadora.
     text: str = ""
+    # Dijo el nombre, pero no con tu voz (Ajustes → Voz → «Solo hacerme caso a mi»).
+    other_voice: bool = False
 
 
 WAKE_HEAD_SECONDS = 2.5
@@ -150,6 +153,9 @@ class VoiceStatus(BaseModel):
     local_installed: bool
     download: VoiceDownload
     piper_voices: list[str]
+    # Reconocer tu voz: si esta instalacion puede, y cuantas frases tuyas hay grabadas.
+    speaker_available: bool = False
+    speaker_samples: int = 0
 
 
 def local_installed() -> bool:
@@ -171,6 +177,13 @@ class VoiceService:
     _piper: dict[str, Any] = field(default_factory=dict[str, Any])
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _task: asyncio.Task[None] | None = None
+    _speaker: SpeakerId | None = None
+
+    @property
+    def speaker(self) -> SpeakerId:
+        if self._speaker is None:
+            self._speaker = SpeakerId(self.models, self.home)
+        return self._speaker
 
     @property
     def models(self) -> Path:
@@ -213,6 +226,8 @@ class VoiceService:
             local_installed=installed,
             download=self.download,
             piper_voices=list(PIPER_VOICES),
+            speaker_available=speaker_installed(),
+            speaker_samples=self.speaker.enrolled(),
         )
 
     # -------------------------------------------------------------- descargas
@@ -321,6 +336,8 @@ class VoiceService:
         head = self._whisper_text(samples[: int(WAKE_HEAD_SECONDS * 16_000)], language, f"Oye {name}.", 3)
         if wake_split(head, name) is None:
             return WakeResult(heard=False, text=head)
+        if self._is_owner(samples) is False:  # otra persona dijo el nombre: ni caso
+            return WakeResult(heard=False, text=f"(otra voz) {head}", other_voice=True)
         # "tiny" basta para reconocer el nombre, pero la frase entera la destroza
         # ("Peticar en el sac"): si "base" ya esta descargado, se usa para ella.
         better = "base" if self.voice.whisper_model == "tiny" and self._whisper_downloaded("base") else None
@@ -344,6 +361,47 @@ class VoiceService:
         if not audio:
             return WakeResult(heard=False)
         return await asyncio.to_thread(self._wake_local, audio)
+
+    # ------------------------------------------------------------ tu voz
+
+    def _is_owner(self, samples: Any) -> bool | None:
+        """¿Eres tu? None = no se comprueba (apagado, sin tu voz grabada o frase corta)."""
+        if not self.voice.only_my_voice:
+            return None
+        try:
+            score = self.speaker.score(samples)
+        except Exception as exc:  # el filtro nunca deja sordo a Yarbis
+            log.warning("Reconociendo la voz: %s", exc)
+            return None
+        return None if score is None else score >= SPEAKER_THRESHOLD
+
+    async def other_voice(self, audio: bytes) -> bool:
+        """Modo voz: ¿la frase es de otra persona? (y entonces ni se transcribe)."""
+        if not self.voice.only_my_voice:
+            return False
+        samples = wav_to_float32(audio)
+        return samples is not None and await asyncio.to_thread(self._is_owner, samples) is False
+
+    async def enroll(self, audio: bytes) -> VoiceStatus:
+        """Graba una frase tuya en tu huella de voz (Ajustes → Voz → «Grabar mi voz»)."""
+        if not speaker_installed():
+            raise VoiceError("Esta instalación no puede reconocer voces (falta sherpa-onnx).")
+        samples = wav_to_float32(audio)
+        if samples is None:
+            raise VoiceError("Para grabar tu voz hace falta audio WAV.")
+        try:
+            await self.speaker.ensure_model()
+        except httpx.HTTPError as exc:
+            raise VoiceError(f"No se pudo descargar el modelo de voces: {exc}") from exc
+        vector = await asyncio.to_thread(self.speaker.embed, samples)
+        if vector is None:
+            raise VoiceError("La frase fue muy corta: di la frase completa.")
+        self.speaker.add(vector)
+        return self.status()
+
+    def forget_voice(self) -> VoiceStatus:
+        self.speaker.clear()
+        return self.status()
 
     async def transcribe(self, audio: bytes, filename: str = "voz.wav", context: str = "") -> str:
         """`context`: lo ultimo que dijo el asistente (ayuda a entender la respuesta)."""

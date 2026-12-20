@@ -216,6 +216,10 @@ class VoiceSettings(BaseModel):
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     language: str = Field(default="es", max_length=10, description="Idioma al transcribir; vacio = detectar")
     auto_listen: bool = Field(default=True, description="Modo voz: volver a escuchar tras cada respuesta")
+    only_my_voice: bool = Field(
+        default=False,
+        description="«Oye Yarbis» y el modo voz ignoran otras voces (hace falta grabar la tuya)",
+    )
 
 
 APPEARANCE_DEFAULTS_VERSION = 2

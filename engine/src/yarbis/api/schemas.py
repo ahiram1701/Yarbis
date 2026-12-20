@@ -284,6 +284,8 @@ class ArtifactAnswer(BaseModel):
 
 class Transcription(BaseModel):
     text: str
+    # Modo voz con «Solo hacerme caso a mi»: hablo otra persona y no se transcribio.
+    other_voice: bool = False
 
 
 class SpeakRequest(BaseModel):

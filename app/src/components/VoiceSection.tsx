@@ -1,9 +1,9 @@
-import { Download, Loader2, Volume2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Download, Loader2, Mic as MicIcon, Trash2, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { Settings, VoiceSettings, VoiceStatus } from "../api/types";
 import { CLOUD_STT_MODELS, CLOUD_TTS_MODELS, CLOUD_VOICES, isSttModel, isTtsModel, mergeChoices, useRemoteList } from "../lib/model-choices";
-import { Speaker, primeAudio, systemVoices } from "../lib/voice";
+import { Mic, Speaker, micError, primeAudio, systemVoices } from "../lib/voice";
 import { lastWakeText, onWakeText, setWakeEnabled, wakeEnabled } from "../lib/wake";
 import { ChoiceInput } from "./ChoiceInput";
 
@@ -212,6 +212,9 @@ export function VoiceSection({ api, settings, update }: { api: ApiClient; settin
         <input type="checkbox" role="switch" className="switch" aria-label="Volver a escuchar" checked={voice.auto_listen} onChange={(e) => set({ auto_listen: e.target.checked })} />
       </label>
       <WakeToggle name={settings.appearance.assistant_name} local={voice.stt === "local"} />
+      {status?.speaker_available && (
+        <MyVoice api={api} name={settings.appearance.assistant_name} samples={status.speaker_samples ?? 0} on={voice.only_my_voice} setOn={(only_my_voice) => set({ only_my_voice })} onStatus={setStatus} />
+      )}
 
       <div className="flex flex-wrap items-center gap-2" data-testid="voice-status">
         {needsLocal && status && !status.local_installed && (
@@ -279,6 +282,140 @@ function WakeToggle({ name, local }: { name: string; local: boolean }) {
           )}
         </p>
       )}
+    </div>
+  );
+}
+
+const ENROLL_PHRASES = (name: string) => [
+  `Oye ${name}, ¿qué tiempo va a hacer hoy?`,
+  `${name}, recuérdame comprar café mañana temprano.`,
+  "Me gusta poder hablarte desde cualquier lugar de la casa.",
+];
+
+/** Reconocer tu voz: grabar 3 frases y, con el interruptor, ignorar otras voces. */
+function MyVoice({
+  api,
+  name,
+  samples,
+  on,
+  setOn,
+  onStatus,
+}: {
+  api: ApiClient;
+  name: string;
+  samples: number;
+  on: boolean;
+  setOn: (on: boolean) => void;
+  onStatus: (status: VoiceStatus) => void;
+}) {
+  const phrases = ENROLL_PHRASES(name);
+  // null = no se esta grabando; 0..2 = la frase que toca leer.
+  const [step, setStep] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const mic = useRef<Mic | null>(null);
+  const stepRef = useRef(0);
+
+  const stop = () => {
+    void mic.current?.stop();
+    mic.current = null;
+    setStep(null);
+    setBusy(false);
+  };
+  useEffect(() => () => void mic.current?.stop(), []);
+
+  const record = async () => {
+    setError("");
+    primeAudio();
+    // Volver a grabar empieza de cero: frases nuevas, en este micro.
+    if (samples) onStatus(await api.voiceForget());
+    stepRef.current = 0;
+    setStep(0);
+    const m = new Mic({
+      onUtterance: (wav, seconds) => {
+        if (seconds < 1.2) return setError("Di la frase completa.");
+        setBusy(true);
+        void api
+          .voiceEnroll(wav)
+          .then((status) => {
+            onStatus(status);
+            setError("");
+            stepRef.current += 1;
+            if (stepRef.current >= phrases.length) {
+              stop();
+              setOn(true);
+            } else {
+              setStep(stepRef.current);
+              setBusy(false);
+            }
+          })
+          .catch((e: unknown) => {
+            setError(e instanceof Error ? e.message : String(e));
+            setBusy(false);
+          });
+      },
+    });
+    mic.current = m;
+    try {
+      await m.start();
+    } catch (e) {
+      setError(micError(e));
+      stop();
+    }
+  };
+
+  const forget = async () => {
+    stop();
+    setOn(false);
+    onStatus(await api.voiceForget());
+  };
+
+  return (
+    <div className="space-y-2" data-testid="my-voice">
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>Solo hacerme caso a mí</span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="switch"
+          aria-label="Solo hacerme caso a mí"
+          checked={on && samples > 0}
+          disabled={samples === 0}
+          onChange={(e) => setOn(e.target.checked)}
+        />
+      </label>
+      <p className="text-xs text-muted">
+        {samples > 0
+          ? `«${name}» y el modo voz ignoran otras voces (la tele, otra persona). Tu voz se guarda como una huella en tu computadora.`
+          : `Graba tu voz para que «${name}» y el modo voz solo te hagan caso a ti. Se queda en tu computadora.`}
+      </p>
+      {step !== null ? (
+        <div className="space-y-1 rounded-lg border border-border p-3 text-sm" data-testid="my-voice-recording">
+          <p className="text-xs text-muted">
+            Frase {step + 1} de {phrases.length}: léela en voz alta
+          </p>
+          <p className="font-medium">«{phrases[step]}»</p>
+          <div className="flex items-center gap-2">
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <MicIcon className="size-4 text-accent" />}
+            <span className="text-xs text-muted">{busy ? "Guardando…" : "Escuchando…"}</span>
+            <button type="button" className="btn ml-auto" onClick={stop}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn" onClick={() => void record()}>
+            <MicIcon className="size-4" /> {samples > 0 ? "Volver a grabar mi voz" : "Grabar mi voz"}
+          </button>
+          {samples > 0 && (
+            <button type="button" className="btn" onClick={() => void forget()}>
+              <Trash2 className="size-4" /> Borrar mi voz
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
 }

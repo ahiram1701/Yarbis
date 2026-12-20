@@ -2635,6 +2635,61 @@
         }
       }
     },
+    "/api/voice/enroll": {
+      "post": {
+        "summary": "Voice Enroll",
+        "description": "Una frase tuya mas para reconocer tu voz.",
+        "operationId": "voice_enroll_api_voice_enroll_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_voice_enroll_api_voice_enroll_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Voice Forget",
+        "operationId": "voice_forget_api_voice_enroll_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/voice/speak": {
       "post": {
         "summary": "Voice Speak",
@@ -4340,6 +4395,21 @@
         ],
         "title": "Body_upload_attachment_api_attachments_post"
       },
+      "Body_voice_enroll_api_voice_enroll_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_voice_enroll_api_voice_enroll_post"
+      },
       "Body_voice_transcribe_api_voice_transcribe_post": {
         "properties": {
           "file": {
@@ -4353,6 +4423,11 @@
             "maxLength": 2000,
             "title": "Prompt",
             "default": ""
+          },
+          "check_speaker": {
+            "type": "boolean",
+            "title": "Check Speaker",
+            "default": false
           }
         },
         "type": "object",
@@ -7592,6 +7667,11 @@
           "text": {
             "type": "string",
             "title": "Text"
+          },
+          "other_voice": {
+            "type": "boolean",
+            "title": "Other Voice",
+            "default": false
           }
         },
         "type": "object",
@@ -7911,6 +7991,12 @@
             "title": "Auto Listen",
             "description": "Modo voz: volver a escuchar tras cada respuesta",
             "default": true
+          },
+          "only_my_voice": {
+            "type": "boolean",
+            "title": "Only My Voice",
+            "description": "«Oye Yarbis» y el modo voz ignoran otras voces (hace falta grabar la tuya)",
+            "default": false
           }
         },
         "type": "object",
@@ -7948,6 +8034,16 @@
             },
             "type": "array",
             "title": "Piper Voices"
+          },
+          "speaker_available": {
+            "type": "boolean",
+            "title": "Speaker Available",
+            "default": false
+          },
+          "speaker_samples": {
+            "type": "integer",
+            "title": "Speaker Samples",
+            "default": 0
           }
         },
         "type": "object",
@@ -7977,6 +8073,11 @@
             "type": "string",
             "title": "Text",
             "default": ""
+          },
+          "other_voice": {
+            "type": "boolean",
+            "title": "Other Voice",
+            "default": false
           }
         },
         "type": "object",

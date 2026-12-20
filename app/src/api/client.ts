@@ -205,13 +205,25 @@ export class ApiClient {
     });
   voiceStatus = () => this.request<VoiceStatus>("GET", "/api/voice/status");
   voicePrepare = () => this.request<VoiceStatus>("POST", "/api/voice/prepare");
-  /** `prompt`: lo ultimo que dijo el asistente (contexto para entender la respuesta). */
-  transcribe = async (audio: Blob, name = "voz.wav", prompt = "") => {
+  /**
+   * `prompt`: lo ultimo que dijo el asistente (contexto para entender la respuesta).
+   * `checkSpeaker` (modo voz): si esta activo «Solo hacerme caso a mi» y habla otra
+   * persona, no se transcribe y vuelve `other_voice`.
+   */
+  transcribe = async (audio: Blob, name = "voz.wav", prompt = "", checkSpeaker = false) => {
     const form = new FormData();
     form.append("file", audio, name);
     if (prompt) form.append("prompt", prompt.slice(-500));
-    return this.request<{ text: string }>("POST", "/api/voice/transcribe", form);
+    if (checkSpeaker) form.append("check_speaker", "true");
+    return this.request<{ text: string; other_voice?: boolean }>("POST", "/api/voice/transcribe", form);
   };
+  /** Una frase tuya mas para reconocer tu voz. */
+  voiceEnroll = async (audio: Blob) => {
+    const form = new FormData();
+    form.append("file", audio, "voz.wav");
+    return this.request<VoiceStatus>("POST", "/api/voice/enroll", form);
+  };
+  voiceForget = () => this.request<VoiceStatus>("DELETE", "/api/voice/enroll");
   speak = (text: string) => this.blob("POST", "/api/voice/speak", { text });
   /** ¿La frase empieza por el nombre del asistente? 409 si la voz no es local. */
   wake = async (audio: Blob) => {
