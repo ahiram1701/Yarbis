@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.21.1](https://github.com/ahiram1701/Yarbis/compare/v2.21.0...v2.21.1) (2026-12-20)
+
+
+### Correcciones
+
+* **escritorio:** la burbuja de voz ya no bloquea la app y «Salir» vuelve a cerrar ([#123](https://github.com/ahiram1701/Yarbis/issues/123)) ([aae1761](https://github.com/ahiram1701/Yarbis/commit/aae176144ce17cf8e38f2339850f27b17ca099fb))
+
 ## [2.21.0](https://github.com/ahiram1701/Yarbis/compare/v2.20.1...v2.21.0) (2026-12-20)
 
 
