@@ -24,7 +24,16 @@ export function VoiceBubble({ api }: { api: ApiClient }) {
       .catch(() => void closeVoiceBubble());
   }, [api]);
 
-  if (!session || chat.conversation?.id !== session.conversationId) return null;
+  // Si no llega a estar lista (motor sin responder...), se cierra: una burbuja vacia e
+  // invisible dejaria a la ventana principal sin escuchar.
+  const ready = !!session && chat.conversation?.id === session.conversationId;
+  useEffect(() => {
+    if (ready) return;
+    const timer = setTimeout(() => void closeVoiceBubble(), 15_000);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
+  if (!ready || !session) return null;
   return (
     <VoiceMode
       api={api}

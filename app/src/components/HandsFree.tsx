@@ -4,18 +4,18 @@ import type { ApiClient } from "../api/client";
 import { useAppearance } from "../hooks/useAppearance";
 import { useChat } from "../hooks/useChat";
 import { micBusy, onMicClaims } from "../lib/mic-claim";
-import { touchDevice } from "../lib/camera";
-import { mainWindowHidden, onVoiceBubbleClosed, showVoiceBubble } from "../lib/desktop";
-import { audioUnlocked, micError, onAudioUnlocked, primeAudio } from "../lib/voice";
+import { closeVoiceBubble, mainWindowHidden, onVoiceBubbleClosed, showVoiceBubble } from "../lib/desktop";
+import { micError, primeAudio } from "../lib/voice";
 import { WakeListener, setWakeEnabled, wakeChime, wakeEnabled } from "../lib/wake";
 import { VoiceMode } from "./VoiceMode";
 
 /** Tras responder, cuanto espera a que sigas sin decir su nombre. */
 export const FOLLOW_UP_MS = 8000;
+/** Lo que se espera a que abra la burbuja de la PC antes de seguir sin ella. */
+const BUBBLE_OPEN_MS = 5000;
 const CONVERSATION_KEY = "yarbis.handsfree";
 
-// "silent": escucha, pero en el iPhone aun no puede sonar (falta un toque).
-export type WakeStatus = "off" | "listening" | "silent" | "talking" | "needs-tap" | "error";
+export type WakeStatus = "off" | "listening" | "talking" | "needs-tap" | "error";
 
 // Estado compartido con el indicador de la barra lateral.
 let status: { state: WakeStatus; message: string } = { state: "off", message: "" };
@@ -105,10 +105,19 @@ export function HandsFree({ api }: { api: ApiClient }) {
         if (await mainWindowHidden()) {
           try {
             setBubble(true); // suelta el micro antes de que la burbuja lo abra
-            await showVoiceBubble(rest);
-            return;
+            // Si no abre a tiempo, mejor seguir escuchando que quedarse sordo.
+            const opening = showVoiceBubble(rest);
+            try {
+              await Promise.race([opening, new Promise((_, fail) => setTimeout(() => fail(new Error("sin burbuja")), BUBBLE_OPEN_MS))]);
+              return;
+            } catch (e) {
+              // Si abre tarde, se cierra en cuanto aparezca: ya se sigue sin ella.
+              void opening.then(() => closeVoiceBubble()).catch(() => undefined);
+              throw e;
+            }
           } catch {
             setBubble(false); // sin burbuja: la pastilla de siempre
+            void closeVoiceBubble().catch(() => undefined);
           }
         }
         const conversationId = await handsFreeConversation(api);
@@ -149,15 +158,13 @@ export function HandsFree({ api }: { api: ApiClient }) {
     );
     listener
       .start()
-      .then(() => alive && setStatus(touchDevice && !audioUnlocked() ? "silent" : "listening"))
+      .then(() => alive && setStatus("listening"))
       .catch(() => {
         // Sin toque previo el navegador (iPhone) no deja abrir el micro: se pide un toque.
         if (alive) setStatus("needs-tap");
       });
-    const offUnlock = onAudioUnlocked(() => alive && status.state === "silent" && setStatus("listening"));
     return () => {
       alive = false;
-      offUnlock();
       void listener.stop();
     };
   }, [api, enabled, session, bubble, own, wake, attempt]);
@@ -212,20 +219,6 @@ export function WakeIndicator() {
       </button>
     );
   }
-  if (state === "silent") {
-    return (
-      <button
-        type="button"
-        className="btn-icon text-warn"
-        aria-label={`Escuchando «${name}». Toca una vez para que pueda hablarte`}
-        title={`Escuchando «${name}». Toca una vez para que pueda hablarte`}
-        onClick={() => primeAudio()}
-        data-testid="wake-indicator"
-      >
-        <Ear className="size-5 animate-pulse" />
-      </button>
-    );
-  }
   return (
     <button
       type="button"
@@ -243,14 +236,12 @@ export function WakeIndicator() {
 /** Movil: el navegador pide un toque para abrir el micro (al abrir la app). */
 function TapToListen({ name }: { name: string }) {
   const { state } = useWakeStatus();
-  if (state !== "needs-tap" && state !== "silent") return null;
-  const silent = state === "silent";
+  if (state !== "needs-tap") return null;
   return (
     <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+7.5rem)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-bg/95 py-1 pr-1 pl-3 text-sm whitespace-nowrap shadow-lg backdrop-blur-md md:hidden">
-      {/* "silent": ya escucha, pero el iPhone no deja sonar su voz hasta un toque. */}
-      <button type="button" className="flex items-center gap-2" onClick={() => (silent ? primeAudio() : retry?.())}>
-        <Ear className={`size-4 text-accent ${silent ? "animate-pulse" : ""}`} />
-        {silent ? "Toca una vez para que pueda hablarte" : `Toca para escuchar «${name}»`}
+      <button type="button" className="flex items-center gap-2" onClick={() => retry?.()}>
+        <Ear className="size-4 text-accent" />
+        Toca para escuchar «{name}»
       </button>
       <button type="button" className="btn-icon size-7" aria-label={`No escuchar «${name}»`} onClick={() => setWakeEnabled(false)}>
         <EarOff className="size-3.5" />
