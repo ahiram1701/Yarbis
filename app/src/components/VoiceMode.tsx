@@ -301,7 +301,9 @@ export function VoiceMode({
     if (!interrupting) setPhase("transcribing");
     try {
       // Lo ultimo que dijo Yarbis ayuda a Whisper a entender tu respuesta.
-      const { text } = await api.transcribe(wav, "voz.wav", lastReply());
+      const { text, other_voice } = await api.transcribe(wav, "voz.wav", lastReply(), true);
+      // Hablo otra persona (con «Solo hacerme caso a mí»): ni caso, sigue escuchando.
+      if (other_voice) return resume();
       const now = Date.now();
       const recent = spoken.current.filter((s) => now - s.at < ECHO_WINDOW_MS).map((s) => s.text);
       // Su propia voz devuelta por el altavoz: ni se interrumpe ni se manda como mensaje. Tambien

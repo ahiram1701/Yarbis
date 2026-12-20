@@ -1075,6 +1075,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/voice/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Voice Enroll
+         * @description Una frase tuya mas para reconocer tu voz.
+         */
+        post: operations["voice_enroll_api_voice_enroll_post"];
+        /** Voice Forget */
+        delete: operations["voice_forget_api_voice_enroll_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/voice/speak": {
         parameters: {
             query?: never;
@@ -1839,6 +1860,14 @@ export interface components {
              */
             file: string;
         };
+        /** Body_voice_enroll_api_voice_enroll_post */
+        Body_voice_enroll_api_voice_enroll_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_voice_transcribe_api_voice_transcribe_post */
         Body_voice_transcribe_api_voice_transcribe_post: {
             /**
@@ -1851,6 +1880,11 @@ export interface components {
              * @default
              */
             prompt: string;
+            /**
+             * Check Speaker
+             * @default false
+             */
+            check_speaker: boolean;
         };
         /** Body_voice_wake_api_voice_wake_post */
         Body_voice_wake_api_voice_wake_post: {
@@ -3342,6 +3376,11 @@ export interface components {
         Transcription: {
             /** Text */
             text: string;
+            /**
+             * Other Voice
+             * @default false
+             */
+            other_voice: boolean;
         };
         /** UpdateReport */
         UpdateReport: {
@@ -3518,6 +3557,12 @@ export interface components {
              * @default true
              */
             auto_listen: boolean;
+            /**
+             * Only My Voice
+             * @description «Oye Yarbis» y el modo voz ignoran otras voces (hace falta grabar la tuya)
+             * @default false
+             */
+            only_my_voice: boolean;
         };
         /** VoiceStatus */
         VoiceStatus: {
@@ -3534,6 +3579,16 @@ export interface components {
             download: components["schemas"]["VoiceDownload"];
             /** Piper Voices */
             piper_voices: string[];
+            /**
+             * Speaker Available
+             * @default false
+             */
+            speaker_available: boolean;
+            /**
+             * Speaker Samples
+             * @default 0
+             */
+            speaker_samples: number;
         };
         /** WakeResult */
         WakeResult: {
@@ -3549,6 +3604,11 @@ export interface components {
              * @default
              */
             text: string;
+            /**
+             * Other Voice
+             * @default false
+             */
+            other_voice: boolean;
         };
         /**
          * WebSettings
@@ -5745,6 +5805,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_enroll_api_voice_enroll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_voice_enroll_api_voice_enroll_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_forget_api_voice_enroll_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceStatus"];
                 };
             };
         };

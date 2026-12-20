@@ -3,7 +3,7 @@ import { clampOffset, coverScale } from "../components/AvatarCropper";
 import { findMatches, fold } from "../components/ChatSearch";
 import { greeting } from "../components/ChatView";
 import { normalize } from "./appearance";
-import { addUserMessage, dayKey, dayLabel, editLastTurn, emptyChat, fromMessages, type ChatItem } from "./chat-state";
+import { addUserMessage, dayKey, dayLabel, editLastTurn, timeLabel, emptyChat, fromMessages, type ChatItem } from "./chat-state";
 import { wantsHaptic, wantsSound } from "./sounds";
 
 describe("respuesta al enviar y recibir", () => {
@@ -31,6 +31,10 @@ describe("horas y dias de los mensajes", () => {
     expect(dayLabel(new Date(2026, 11, 11, 10).toISOString(), now)).toMatch(/^[A-ZÁÉÍÓÚ]/);
     expect(dayLabel(new Date(2026, 10, 2).toISOString(), now)).toMatch(/2/);
     expect(dayLabel(new Date(2025, 10, 2).toISOString(), now)).toMatch(/2025/);
+    expect(timeLabel(new Date(2026, 11, 15, 9, 5).toISOString(), now)).toMatch(/^Hoy · 0?9:05$/);
+    expect(timeLabel(new Date(2026, 11, 14, 23, 40).toISOString(), now)).toMatch(/^Ayer · 23:40$/);
+    expect(timeLabel(new Date(2026, 10, 2, 8).toISOString(), now)).toMatch(/^2 nov\.? · 0?8:00$/);
+    expect(timeLabel(new Date(2025, 10, 2, 8).toISOString(), now)).toMatch(/2025 · 0?8:00$/);
   });
 
   it("dos horas del mismo dia comparten clave", () => {

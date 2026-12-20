@@ -954,11 +954,16 @@ def create_app(
 
     @app.post("/api/voice/transcribe")
     async def voice_transcribe(
-        file: UploadFile, prompt: Annotated[str, Form(max_length=2000)] = ""
+        file: UploadFile,
+        prompt: Annotated[str, Form(max_length=2000)] = "",
+        check_speaker: Annotated[bool, Form()] = False,
     ) -> Transcription:
         audio = await file.read(MAX_VOICE_BYTES + 1)
         if len(audio) > MAX_VOICE_BYTES:
             raise HTTPException(413, "El audio es demasiado largo")
+        # Modo voz: si no eres tu (la tele, otra persona), ni se transcribe.
+        if check_speaker and await runtime.voice.other_voice(audio):
+            return Transcription(text="", other_voice=True)
         try:
             text = await runtime.voice.transcribe(audio, file.filename or "voz.wav", context=prompt)
         except VoiceError as exc:
@@ -977,6 +982,21 @@ def create_app(
             raise HTTPException(409, str(exc)) from exc
         except VoiceError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/api/voice/enroll")
+    async def voice_enroll(file: UploadFile) -> VoiceStatus:
+        """Una frase tuya mas para reconocer tu voz."""
+        audio = await file.read(MAX_VOICE_BYTES + 1)
+        if len(audio) > MAX_VOICE_BYTES:
+            raise HTTPException(413, "El audio es demasiado largo")
+        try:
+            return await runtime.voice.enroll(audio)
+        except VoiceError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.delete("/api/voice/enroll")
+    async def voice_forget() -> VoiceStatus:
+        return runtime.voice.forget_voice()
 
     @app.post("/api/voice/speak")
     async def voice_speak(body: SpeakRequest) -> Response:

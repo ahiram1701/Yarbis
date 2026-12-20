@@ -239,9 +239,19 @@ export function dayLabel(iso: string, now = new Date()): string {
   return date.toLocaleDateString("es", { day: "numeric", month: "short", ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
 }
 
-/** Hora corta de un mensaje (13:05). */
-export function timeLabel(iso: string): string {
-  return new Date(iso).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+/** Fecha y hora de un mensaje: «Hoy · 13:05», «Ayer · 13:05», «18 dic · 13:05» (con el ano si no es este). */
+export function timeLabel(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const time = date.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(date)) / DAY_MS);
+  const day =
+    days === 0
+      ? "Hoy"
+      : days === 1
+        ? "Ayer"
+        : date.toLocaleDateString("es", { day: "numeric", month: "short", ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  return `${day} · ${time}`;
 }
 
 /** Clave del dia (AAAA-MM-DD local) para poner separadores entre dias. */
