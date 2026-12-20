@@ -69,12 +69,14 @@ describe("voz bloqueada en iPhone", () => {
     await speaker.idle();
     expect(onBlocked).toHaveBeenLastCalledWith(true);
     expect(speaker.blocked).toBe(true);
+    // Lo que llega despues (respuesta en streaming) se suma, no sustituye.
+    speaker.say("Y es jueves.");
 
     speak.mockResolvedValue(undefined);
     speaker.resume();
     await speaker.idle();
     expect(onBlocked).toHaveBeenLastCalledWith(false);
-    expect(said).toEqual(["Son las tres.", "Son las tres.", "¿Algo más?"]);
+    expect(said).toEqual(["Son las tres.", "Son las tres.", "¿Algo más?", "Y es jueves."]);
     expect(speaker.blocked).toBe(false);
   });
 });

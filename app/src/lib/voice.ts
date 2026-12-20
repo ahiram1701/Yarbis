@@ -582,6 +582,11 @@ export class Speaker {
   say(sentence: string) {
     const text = sentence.trim();
     if (!text) return;
+    if (this.held.length) {
+      // Sigue bloqueado: espera con las demas al toque (no arranca otra vuelta).
+      this.held.push(text);
+      return;
+    }
     this.queue.push(text);
     if (this.opts.engine !== "system" && this.opts.fetchAudio && !this.prefetch.has(text)) {
       this.prefetch.set(text, this.opts.fetchAudio(text)); // pide el audio mientras suena el anterior
@@ -652,7 +657,7 @@ export class Speaker {
           // iPhone: sin un toque previo no deja sonar nada (tampoco la voz del sistema).
           // Se guardan las frases y se pide un toque.
           if (generation === this.generation) {
-            this.held = [text, ...this.queue];
+            this.held = [...this.held, text, ...this.queue];
             this.queue = [];
             this.opts.onBlocked?.(true);
           }
