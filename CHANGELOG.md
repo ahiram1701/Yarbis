@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.22.0](https://github.com/ahiram1701/Yarbis/compare/v2.21.2...v2.22.0) (2026-12-20)
+
+
+### Novedades
+
+* Yarbis reconoce tu voz y cada mensaje muestra su fecha ([#127](https://github.com/ahiram1701/Yarbis/issues/127)) ([d9ff11b](https://github.com/ahiram1701/Yarbis/commit/d9ff11b4168e0c0ff3660ee9555e8e40d90897d9))
+
 ## [2.21.2](https://github.com/ahiram1701/Yarbis/compare/v2.21.1...v2.21.2) (2026-12-20)
 
 
