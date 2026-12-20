@@ -106,8 +106,15 @@ export function HandsFree({ api }: { api: ApiClient }) {
           try {
             setBubble(true); // suelta el micro antes de que la burbuja lo abra
             // Si no abre a tiempo, mejor seguir escuchando que quedarse sordo.
-            await Promise.race([showVoiceBubble(rest), new Promise((_, fail) => setTimeout(() => fail(new Error("sin burbuja")), BUBBLE_OPEN_MS))]);
-            return;
+            const opening = showVoiceBubble(rest);
+            try {
+              await Promise.race([opening, new Promise((_, fail) => setTimeout(() => fail(new Error("sin burbuja")), BUBBLE_OPEN_MS))]);
+              return;
+            } catch (e) {
+              // Si abre tarde, se cierra en cuanto aparezca: ya se sigue sin ella.
+              void opening.then(() => closeVoiceBubble()).catch(() => undefined);
+              throw e;
+            }
           } catch {
             setBubble(false); // sin burbuja: la pastilla de siempre
             void closeVoiceBubble().catch(() => undefined);
