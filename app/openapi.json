@@ -7972,6 +7972,11 @@
             "type": "string",
             "title": "Rest",
             "default": ""
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
           }
         },
         "type": "object",

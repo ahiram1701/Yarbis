@@ -1,4 +1,4 @@
-import { Camera, CameraOff, Flashlight, Maximize2, Mic as MicIcon, MicOff, Settings2, Square, SwitchCamera, X } from "lucide-react";
+import { Camera, CameraOff, Flashlight, Maximize2, Mic as MicIcon, MicOff, Settings2, Square, SwitchCamera, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ApiClient } from "../api/client";
@@ -62,6 +62,8 @@ export function VoiceMode({
   const [heard, setHeard] = useState("");
   const [sentence, setSentence] = useState(""); // lo que Yarbis dice ahora (subtitulos)
   const [muted, setMuted] = useState(false);
+  // iPhone sin un toque: la respuesta no puede sonar hasta que toques.
+  const [blocked, setBlocked] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
@@ -194,6 +196,7 @@ export function VoiceMode({
         systemVoice: settings.voice.system_voice,
         speed: settings.voice.speed,
         language: settings.voice.language,
+        onBlocked: setBlocked,
         onSentence: (text) => {
           setSentence(text);
           if (text) {
@@ -370,7 +373,7 @@ export function VoiceMode({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
-    if (!idleCloseMs || phase !== "listening" || chat.state.permissions.length) return;
+    if (!idleCloseMs || phase !== "listening" || chat.state.permissions.length || blocked) return;
     let timer = 0;
     const wait = () => {
       timer = window.setTimeout(() => {
@@ -381,7 +384,7 @@ export function VoiceMode({
     };
     wait();
     return () => clearTimeout(timer);
-  }, [idleCloseMs, phase, chat.state.permissions.length]);
+  }, [idleCloseMs, phase, chat.state.permissions.length, blocked]);
 
   // Lee la respuesta frase a frase mientras llega.
   useEffect(() => {
@@ -479,6 +482,12 @@ export function VoiceMode({
   const allow = () => permission && void chat.decide(permission.request_id, true, !!permission.task_grant);
   const deny = () => permission && void chat.decide(permission.request_id, false);
 
+  // El toque desbloquea el audio y lee lo que no pudo sonar.
+  const hear = () => {
+    primeAudio();
+    speaker.current?.resume();
+  };
+
   if (variant === "compact") {
     const line = permission ? `¿Uso ${permission.tool.replace(/_/g, " ")}? Di «sí» o «no».` : phase === "speaking" && sentence ? sentence : heard ? `Tú: «${heard}»` : detail;
     return createPortal(
@@ -497,7 +506,11 @@ export function VoiceMode({
           </p>
           {line && <p className="truncate text-xs text-muted">{line}</p>}
         </div>
-        {permission ? (
+        {blocked ? (
+          <button type="button" className="btn-primary px-2 py-1 text-xs" onClick={hear}>
+            <Volume2 className="size-3.5" /> Toca para oír
+          </button>
+        ) : permission ? (
           <>
             <button type="button" className="btn-primary px-2 py-1 text-xs" onClick={allow}>
               Permitir
@@ -589,6 +602,11 @@ export function VoiceMode({
           {muted && phase === "listening" ? "Micrófono silenciado" : label}
         </p>
         {detail && <p className="max-w-md text-sm text-muted">{detail}</p>}
+        {blocked && (
+          <button type="button" className="btn-primary" onClick={hear}>
+            <Volume2 className="size-4" /> Toca para oír la respuesta
+          </button>
+        )}
         {phase === "speaking" && sentence && (
           <p className="max-w-xl text-lg leading-snug" data-testid="voice-subtitle">
             {sentence}

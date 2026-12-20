@@ -456,6 +456,8 @@ export interface SpeakerOptions {
   onSpeaking?: (speaking: boolean) => void;
   /** La frase que empieza a sonar (subtitulos); "" al callarse. */
   onSentence?: (text: string) => void;
+  /** El navegador no deja sonar sin un toque (true) o ya se puede (false). */
+  onBlocked?: (blocked: boolean) => void;
 }
 
 // Un solo <audio> para todas las respuestas. Safari (iPhone) solo deja sonar un audio
@@ -469,6 +471,19 @@ function audioElement(): HTMLAudioElement {
   return sharedAudio;
 }
 
+// ¿Ya sono algo tras un toque? Sin eso, en iPhone Yarbis contesta pero no se le oye.
+let unlocked = false;
+const unlockListeners = new Set<() => void>();
+
+export function audioUnlocked(): boolean {
+  return unlocked;
+}
+
+export function onAudioUnlocked(fn: () => void): () => void {
+  unlockListeners.add(fn);
+  return () => unlockListeners.delete(fn);
+}
+
 /** Llamar dentro de un toque/clic: desbloquea el audio (y la voz del sistema) en iPhone. */
 export function primeAudio(): void {
   if (typeof window === "undefined") return;
@@ -476,7 +491,14 @@ export function primeAudio(): void {
   // Ya desbloqueado y sonando una respuesta: no tocarlo (cortaria la frase).
   if (!audio.paused && !audio.ended) return;
   audio.src = SILENCE;
-  void audio.play().catch(() => undefined);
+  // Promise.resolve: algun navegador (y jsdom) no devuelve promesa.
+  void Promise.resolve(audio.play())
+    .then(() => {
+      if (unlocked) return;
+      unlocked = true;
+      unlockListeners.forEach((fn) => fn());
+    })
+    .catch(() => undefined);
   if (typeof speechSynthesis !== "undefined") {
     const warm = new SpeechSynthesisUtterance("");
     warm.volume = 0;
@@ -518,8 +540,24 @@ export class Speaker {
   private idleWaiters: (() => void)[] = [];
   // Volumen de la frase que suena, en trozos de 50 ms (para animar el orbe).
   private envelope: number[] = [];
+  // Frases que el navegador no dejo sonar (iPhone sin un toque): esperan a `resume`.
+  private held: string[] = [];
 
   constructor(public opts: SpeakerOptions) {}
+
+  /** ¿Hay frases esperando a que toques la pantalla para poder sonar? */
+  get blocked(): boolean {
+    return this.held.length > 0;
+  }
+
+  /** Tras un toque (y `primeAudio`): lee lo que no pudo sonar. */
+  resume() {
+    if (!this.held.length) return;
+    this.queue = [...this.held, ...this.queue];
+    this.held = [];
+    this.opts.onBlocked?.(false);
+    if (!this.playing) void this.loop(this.generation);
+  }
 
   /** Cambia voz, velocidad... desde la siguiente frase. */
   setOptions(patch: Partial<SpeakerOptions>) {
@@ -560,6 +598,10 @@ export class Speaker {
   stop() {
     this.generation++;
     this.queue = [];
+    if (this.held.length) {
+      this.held = [];
+      this.opts.onBlocked?.(false);
+    }
     this.prefetch.clear();
     this.duck(false);
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
@@ -606,17 +648,27 @@ export class Speaker {
         if (this.opts.engine === "system" || !this.opts.fetchAudio) await this.speakSystem(text);
         else await this.playAudio(text, generation);
       } catch (error) {
+        if (error instanceof Error && error.name === "NotAllowedError") {
+          // iPhone: sin un toque previo no deja sonar nada (tampoco la voz del sistema).
+          // Se guardan las frases y se pide un toque.
+          if (generation === this.generation) {
+            this.held = [text, ...this.queue];
+            this.queue = [];
+            this.opts.onBlocked?.(true);
+          }
+          break;
+        }
         // El motor de voz fallo (modelo sin descargar, nube caida...): mejor la voz del
         // sistema que quedarse callado.
         console.warn("No se pudo leer en voz alta:", error);
-        if (generation === this.generation) await this.speakSystem(text);
+        if (generation === this.generation) await this.speakSystem(text).catch(() => undefined);
       }
     }
     if (generation === this.generation) this.finish();
   }
 
   private speakSystem(text: string): Promise<void> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       if (typeof speechSynthesis === "undefined") return resolve();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = this.opts.language || "es-ES";
@@ -624,7 +676,11 @@ export class Speaker {
       const voice = systemVoices().find((v) => v.name === this.opts.systemVoice);
       if (voice) utterance.voice = voice;
       utterance.onend = () => resolve();
-      utterance.onerror = () => resolve();
+      utterance.onerror = (e) => {
+        // Sin un toque previo (iPhone): lo mismo que un <audio> bloqueado.
+        if (e.error === "not-allowed") reject(Object.assign(new Error("not-allowed"), { name: "NotAllowedError" }));
+        else resolve();
+      };
       speechSynthesis.speak(utterance);
     });
   }

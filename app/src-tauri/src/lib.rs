@@ -11,7 +11,7 @@ mod updates;
 
 use desktop::DesktopState;
 use engine::EngineState;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub fn run() {
     tauri::Builder::default()
@@ -41,6 +41,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // La burbuja de voz se cerro: la principal vuelve a esperar «Yarbis».
+            if let tauri::WindowEvent::Destroyed = event {
+                if window.label() == "bubble" {
+                    let _ = window.app_handle().emit_to("main", "voice-bubble-closed", ());
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" && window.state::<DesktopState>().background_on_close()
                 {
@@ -58,6 +64,8 @@ pub fn run() {
             desktop::set_desktop_prefs,
             desktop::set_app_icon,
             desktop::open_in_main,
+            desktop::show_voice_bubble,
+            desktop::close_voice_bubble,
         ])
         .build(tauri::generate_context!())
         .expect("no pude construir la app")

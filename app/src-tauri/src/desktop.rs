@@ -110,6 +110,54 @@ pub fn toggle_quick<R: Runtime>(app: &AppHandle<R>) {
     .build();
 }
 
+/// Burbuja de «Oye Yarbis» con la ventana cerrada: pequena, sin marco ni fondo, encima de
+/// todo, abajo a la derecha. No roba el foco (sigues con lo que estabas haciendo).
+const BUBBLE_W: f64 = 460.0;
+const BUBBLE_H: f64 = 120.0;
+
+#[tauri::command]
+pub fn show_voice_bubble(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("bubble") {
+        // Ya abierta (otra frase): que se vea, la conversacion sigue en ella.
+        let _ = window.show();
+        return Ok(());
+    }
+    let mut builder = tauri::WebviewWindowBuilder::new(
+        &app,
+        "bubble",
+        tauri::WebviewUrl::App("index.html?bubble=1".into()),
+    )
+    .title("Yarbis")
+    .additional_browser_args(BROWSER_ARGS)
+    .inner_size(BUBBLE_W, BUBBLE_H)
+    .resizable(false)
+    .decorations(false)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(false);
+    // En macOS el fondo transparente pide la API privada: alli queda con fondo.
+    #[cfg(not(target_os = "macos"))]
+    {
+        builder = builder.transparent(true);
+    }
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        let x = (area.position.x as f64 + area.size.width as f64) / scale - BUBBLE_W - 16.0;
+        let y = (area.position.y as f64 + area.size.height as f64) / scale - BUBBLE_H - 8.0;
+        builder = builder.position(x, y);
+    }
+    builder.build().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn close_voice_bubble(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("bubble") {
+        let _ = window.close();
+    }
+}
+
 /// Igual que `additionalBrowserArgs` de la ventana principal en tauri.conf.json.
 const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
@@ -323,6 +371,7 @@ pub fn open_in_main(app: AppHandle, conversation_id: String) {
     if let Some(quick) = app.get_webview_window("quick") {
         let _ = quick.hide();
     }
+    close_voice_bubble(app.clone());
 }
 
 #[cfg(test)]

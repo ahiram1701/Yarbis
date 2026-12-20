@@ -4,6 +4,7 @@
  * Nada sale del equipo: el motor solo acepta esto con la voz local.
  */
 import { ApiError } from "../api/client";
+import { runningContext } from "./sounds";
 import { Mic, type MicEvents } from "./voice";
 
 /** Frases mas largas no son "Yarbis, ...": no merece la pena transcribirlas. */
@@ -11,7 +12,23 @@ export const WAKE_MAX_SECONDS = 8;
 const KEY = "yarbis.wake";
 
 export interface WakeApi {
-  wake: (audio: Blob) => Promise<{ heard: boolean; rest: string }>;
+  wake: (audio: Blob) => Promise<{ heard: boolean; rest: string; text?: string }>;
+}
+
+// Lo ultimo que se oyo esperando el nombre (Ajustes → Voz): para ver por que no despierta.
+let lastHeard = "";
+const heardListeners = new Set<() => void>();
+export function lastWakeText(): string {
+  return lastHeard;
+}
+export function onWakeText(fn: () => void): () => void {
+  heardListeners.add(fn);
+  return () => heardListeners.delete(fn);
+}
+function setLastHeard(text: string) {
+  if (!text || text === lastHeard) return;
+  lastHeard = text;
+  heardListeners.forEach((fn) => fn());
 }
 
 type MicLike = Pick<Mic, "start" | "stop">;
@@ -20,6 +37,9 @@ export class WakeListener {
   private mic: MicLike | null = null;
   private checking = false;
   private running = false;
+  // La ultima frase que llego mientras se comprobaba otra: se comprueba despues (en el
+  // celular cada comprobacion viaja a la PC; descartarla perdia el «Yarbis»).
+  private next: { wav: Blob; seconds: number } | null = null;
 
   constructor(
     private readonly api: WakeApi,
@@ -56,6 +76,7 @@ export class WakeListener {
   /** Suelta el micro (lo usa el modo voz, el dictado o la camara). */
   async stop(): Promise<void> {
     this.running = false;
+    this.next = null;
     const mic = this.mic;
     this.mic = null;
     await mic?.stop();
@@ -63,12 +84,21 @@ export class WakeListener {
 
   /** Para las pruebas: lo que haria el micro al terminar una frase. */
   async check(wav: Blob, seconds: number): Promise<void> {
-    // Mientras se comprueba una frase, las que llegan se descartan: nada de cola.
-    if (!this.running || this.checking || seconds > WAKE_MAX_SECONDS) return;
+    if (!this.running || seconds > WAKE_MAX_SECONDS) return;
+    if (this.checking) {
+      this.next = { wav, seconds }; // solo la mas reciente: una cola de una
+      return;
+    }
     this.checking = true;
+    let woke = false;
     try {
       const result = await this.api.wake(wav);
-      if (result.heard && this.running) this.onWake(result.rest);
+      setLastHeard(result.text ?? "");
+      woke = result.heard && this.running;
+      if (woke) {
+        this.next = null;
+        this.onWake(result.rest);
+      }
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         await this.stop();
@@ -78,6 +108,9 @@ export class WakeListener {
     } finally {
       this.checking = false;
     }
+    const next = this.next;
+    this.next = null;
+    if (next && !woke) await this.check(next.wav, next.seconds);
   }
 }
 
@@ -100,11 +133,12 @@ export function setWakeEnabled(on: boolean): void {
   window.dispatchEvent(new Event("yarbis:wake"));
 }
 
-/** Un tono corto de "te escucho" (no depende de los sonidos de la interfaz). */
+/** Un tono corto de "te escucho" (no depende de los sonidos de la interfaz). Usa el
+ * contexto compartido, ya desbloqueado por un toque: uno nuevo no sonaria en iPhone. */
 export function wakeChime(): void {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
+    const ctx = runningContext();
+    if (!ctx) return;
     const now = ctx.currentTime;
     const master = ctx.createGain();
     master.gain.value = 0.08;
@@ -123,7 +157,6 @@ export function wakeChime(): void {
       osc.start(now + start);
       osc.stop(now + start + 0.2);
     }
-    setTimeout(() => void ctx.close().catch(() => undefined), 600);
   } catch {
     /* sin audio */
   }
