@@ -115,8 +115,11 @@ pub fn toggle_quick<R: Runtime>(app: &AppHandle<R>) {
 const BUBBLE_W: f64 = 460.0;
 const BUBBLE_H: f64 = 120.0;
 
+/// Asincrono a proposito: en Windows crear una ventana desde un comando sincrono se
+/// bloquea (WebView2 espera al hilo principal, que espera al comando). Asi pasaba: la
+/// burbuja quedaba vacia, la principal dejaba de escuchar y «Salir» no respondia.
 #[tauri::command]
-pub fn show_voice_bubble(app: AppHandle) -> Result<(), String> {
+pub async fn show_voice_bubble(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("bubble") {
         // Ya abierta (otra frase): que se vea, la conversacion sigue en ella.
         let _ = window.show();
@@ -152,7 +155,11 @@ pub fn show_voice_bubble(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn close_voice_bubble(app: AppHandle) {
+pub async fn close_voice_bubble(app: AppHandle) {
+    close_bubble(&app);
+}
+
+fn close_bubble(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("bubble") {
         let _ = window.close();
     }
@@ -371,7 +378,7 @@ pub fn open_in_main(app: AppHandle, conversation_id: String) {
     if let Some(quick) = app.get_webview_window("quick") {
         let _ = quick.hide();
     }
-    close_voice_bubble(app.clone());
+    close_bubble(&app);
 }
 
 #[cfg(test)]

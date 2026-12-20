@@ -471,19 +471,6 @@ function audioElement(): HTMLAudioElement {
   return sharedAudio;
 }
 
-// ¿Ya sono algo tras un toque? Sin eso, en iPhone Yarbis contesta pero no se le oye.
-let unlocked = false;
-const unlockListeners = new Set<() => void>();
-
-export function audioUnlocked(): boolean {
-  return unlocked;
-}
-
-export function onAudioUnlocked(fn: () => void): () => void {
-  unlockListeners.add(fn);
-  return () => unlockListeners.delete(fn);
-}
-
 /** Llamar dentro de un toque/clic: desbloquea el audio (y la voz del sistema) en iPhone. */
 export function primeAudio(): void {
   if (typeof window === "undefined") return;
@@ -492,13 +479,7 @@ export function primeAudio(): void {
   if (!audio.paused && !audio.ended) return;
   audio.src = SILENCE;
   // Promise.resolve: algun navegador (y jsdom) no devuelve promesa.
-  void Promise.resolve(audio.play())
-    .then(() => {
-      if (unlocked) return;
-      unlocked = true;
-      unlockListeners.forEach((fn) => fn());
-    })
-    .catch(() => undefined);
+  void Promise.resolve(audio.play()).catch(() => undefined);
   if (typeof speechSynthesis !== "undefined") {
     const warm = new SpeechSynthesisUtterance("");
     warm.volume = 0;
