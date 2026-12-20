@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.21.0](https://github.com/ahiram1701/Yarbis/compare/v2.20.1...v2.21.0) (2026-12-20)
+
+
+### Novedades
+
+* **voz:** Yarbis suena en el iPhone, oye mejor su nombre y abre una burbuja en la PC ([#121](https://github.com/ahiram1701/Yarbis/issues/121)) ([420e764](https://github.com/ahiram1701/Yarbis/commit/420e7649f1fe1bdd3744437a793d5511fda250cd))
+
 ## [2.20.1](https://github.com/ahiram1701/Yarbis/compare/v2.20.0...v2.20.1) (2026-12-19)
 
 
