@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.23.0](https://github.com/ahiram1701/Yarbis/compare/v2.22.0...v2.23.0) (2026-12-21)
+
+
+### Novedades
+
+* **artefactos:** ver los artefactos de cada conversación dentro de ella ([#131](https://github.com/ahiram1701/Yarbis/issues/131)) ([48b07a5](https://github.com/ahiram1701/Yarbis/commit/48b07a5f96088e8450b95d8c3b8500b3647d8731))
+* **permisos:** modo «Todo permitido» y «Permitir siempre» por sitio ([#129](https://github.com/ahiram1701/Yarbis/issues/129)) ([1de8323](https://github.com/ahiram1701/Yarbis/commit/1de832374c329a7d1643e53c907842a8b06f8a78))
+
 ## [2.22.0](https://github.com/ahiram1701/Yarbis/compare/v2.21.2...v2.22.0) (2026-12-20)
 
 
