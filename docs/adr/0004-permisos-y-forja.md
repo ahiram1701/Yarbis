@@ -9,7 +9,8 @@
   lectura), `accept_edits` (acepta escrituras dentro del workspace),
   `auto` (acepta todo salvo `external`/`critical`), `proactive` (como `plan`
   + notificar; lo demas queda aparcado para aprobacion), `full` (todo
-  permitido, tambien `external`/`critical` y lecturas fuera del workspace;
+  permitido, tambien `external`/`critical`; las herramientas de archivos
+  siguen limitadas al workspace por `WorkspaceGuard`;
   solo lo frenan las reglas `deny`/`ask`; las ejecuciones desatendidas nunca
   lo usan: se fuerzan a `proactive`).
 - Reglas `allow`/`ask`/`deny` con patron sobre la herramienta y su argumento

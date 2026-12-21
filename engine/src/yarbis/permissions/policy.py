@@ -86,7 +86,8 @@ class Rule:
             parts = urlsplit(url.strip())
         except ValueError:
             parts = None
-        host = parts.netloc if parts else ""
+        # Los dominios no distinguen mayusculas: la regla se guarda en minusculas.
+        host = parts.netloc.lower() if parts else ""
         if (
             parts is None
             or parts.scheme not in ("http", "https")
@@ -182,6 +183,8 @@ class PermissionPolicy:
 
     def _mode_default(self, risk: Risk, inside_workspace: bool) -> Decision:
         if self.mode is Mode.FULL:
+            # No pregunta nada. Las herramientas de archivos siguen limitadas al workspace
+            # (WorkspaceGuard): eso no es un permiso, es la frontera de seguridad del motor.
             return Decision("allow", "modo todo permitido")
         if risk is Risk.READ:
             if inside_workspace or self.mode is Mode.AUTO:

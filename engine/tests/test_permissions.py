@@ -81,6 +81,9 @@ class TestPolicy:
         assert not reparsed.matches("web_fetch", "https://example.com.evil.net/x")
         assert not reparsed.matches("web_fetch", "http://example.com/x")
         assert not reparsed.matches("web_fetch", "https://otro.com/")
+        # Los dominios no distinguen mayusculas.
+        upper = Rule.for_url("allow", "web_fetch", "https://Example.COM/a")
+        assert str(upper) == "web_fetch(https://example.com/*)"
         # Sin esquema http(s) claro: regla exacta.
         assert str(Rule.for_url("allow", "web_fetch", "example.com/*")) == "web_fetch(example.com/[*])"
 
