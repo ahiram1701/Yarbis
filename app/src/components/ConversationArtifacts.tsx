@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { createPortal } from "react-dom";
 import type { ApiClient } from "../api/client";
 import type { ArtifactInfo } from "../api/types";
+import { countUnseen, markSeen, seenIn } from "../lib/artifacts-seen";
 import { kindInfo } from "./ArtifactGallery";
 
 const WIDTH = 320;
@@ -22,6 +23,9 @@ export function popoverStyle(anchor: DOMRect, viewport: number): CSSProperties {
 /**
  * Los artefactos de esta conversacion, desde la cabecera del chat. Se recarga cuando
  * Yarbis crea o edita uno (`latest` cambia con cada evento artifact.updated).
+ *
+ * El globito avisa solo de lo nuevo: artefactos o versiones que no has visto (ni en la
+ * lista ni abiertos en el panel). Abrir la lista lo quita.
  */
 export function ConversationArtifacts({
   api,
@@ -42,7 +46,10 @@ export function ConversationArtifacts({
   onOpenGallery?: () => void;
 }) {
   const [items, setItems] = useState<ArtifactInfo[]>([]);
+  const [seen, setSeen] = useState<Record<string, number> | null>(null);
   const [open, setOpen] = useState(false);
+  const openRef = useRef(open);
+  openRef.current = open;
   const box = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<CSSProperties>({});
@@ -52,9 +59,25 @@ export function ConversationArtifacts({
     // Fijados primero; dentro de cada grupo, en el orden en que se crearon (el del chat).
     api
       .listArtifacts(conversationId)
-      .then((list) => setItems([...list].sort((a, b) => Number(b.pinned) - Number(a.pinned))))
+      .then((list) => {
+        // La primera vez en este dispositivo lo que ya habia cuenta como visto: avisar
+        // solo de lo que llegue despues. Con la lista abierta, todo esta a la vista.
+        if (seenIn(conversationId) === null || openRef.current) markSeen(conversationId, list);
+        setSeen(seenIn(conversationId));
+        setItems([...list].sort((a, b) => Number(b.pinned) - Number(a.pinned)));
+      })
       .catch(() => {});
   }, [api, conversationId]);
+
+  useEffect(() => setSeen(seenIn(conversationId)), [conversationId]);
+
+  // El abierto en el panel lateral ya lo estas viendo (tambien sus versiones nuevas).
+  const openItem = items.find((item) => item.id === openId);
+  useEffect(() => {
+    if (!openItem) return;
+    markSeen(conversationId, [openItem]);
+    setSeen(seenIn(conversationId));
+  }, [conversationId, openItem]);
 
   useEffect(load, [load, latest?.id, latest?.version]);
 
@@ -86,24 +109,34 @@ export function ConversationArtifacts({
 
   if (items.length === 0) return null;
   const count = items.length;
+  const unseen = countUnseen(items, seen);
+  const label = `Artefactos de esta conversación (${count}${unseen ? `, ${unseen} ${unseen === 1 ? "nuevo" : "nuevos"}` : ""})`;
 
   return (
     <div className="relative shrink-0" ref={box}>
       <button
         type="button"
-        aria-label={`Artefactos de esta conversación (${count})`}
+        aria-label={label}
         aria-expanded={open}
-        title="Artefactos de esta conversación"
+        title={unseen ? label : "Artefactos de esta conversación"}
         className="btn-icon relative text-muted pointer-coarse:size-10"
         onClick={() => {
           setOpen(!open);
-          if (!open) load();
+          if (open) return;
+          markSeen(conversationId, items);
+          setSeen(seenIn(conversationId));
+          load();
         }}
       >
         <LayoutGrid className="size-4" />
-        <span className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-accent text-[10px] font-semibold text-on-accent">
-          {count > 9 ? "9+" : count}
-        </span>
+        {unseen > 0 && (
+          <span
+            data-testid="new-artifacts"
+            className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-accent text-[10px] font-semibold text-on-accent"
+          >
+            {unseen > 9 ? "9+" : unseen}
+          </span>
+        )}
       </button>
       {open && createPortal(
         <div

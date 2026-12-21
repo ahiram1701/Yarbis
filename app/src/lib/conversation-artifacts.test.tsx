@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ArtifactInfo } from "../api/types";
 import { ConversationArtifacts, popoverStyle } from "../components/ConversationArtifacts";
 
@@ -17,6 +18,11 @@ const item = (id: string, title: string, extra: Partial<ArtifactInfo> = {}): Art
   }) as ArtifactInfo;
 
 describe("artefactos de la conversación", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
   it("no muestra el botón si la conversación no tiene artefactos", async () => {
     const listArtifacts = vi.fn().mockResolvedValue([]);
     render(<ConversationArtifacts api={{ listArtifacts }} conversationId="c1" latest={null} onOpen={() => {}} />);
@@ -48,9 +54,60 @@ describe("artefactos de la conversación", () => {
     const { rerender } = render(<ConversationArtifacts api={{ listArtifacts }} conversationId="c1" latest={null} onOpen={() => {}} />);
     await waitFor(() => expect(listArtifacts).toHaveBeenCalledTimes(1));
     rerender(<ConversationArtifacts api={{ listArtifacts }} conversationId="c1" latest={{ id: "a", version: 1 }} onOpen={() => {}} />);
-    expect(await screen.findByRole("button", { name: "Artefactos de esta conversación (1)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Artefactos de esta conversación (1, 1 nuevo)" })).toBeTruthy();
     rerender(<ConversationArtifacts api={{ listArtifacts }} conversationId="c1" latest={{ id: "a", version: 2 }} onOpen={() => {}} />);
     await waitFor(() => expect(listArtifacts).toHaveBeenCalledTimes(3));
+  });
+});
+
+describe("aviso de artefactos nuevos", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+  const props = { conversationId: "c1", latest: null, onOpen: () => {} };
+
+  it("lo que ya había la primera vez no es nuevo; lo que llega después sí, hasta abrir la lista", async () => {
+    let list = [item("a", "Viejo")];
+    const listArtifacts = vi.fn(() => Promise.resolve(list));
+    const { rerender } = render(<ConversationArtifacts api={{ listArtifacts }} {...props} />);
+    await screen.findByRole("button", { name: "Artefactos de esta conversación (1)" });
+    expect(screen.queryByTestId("new-artifacts")).toBeNull();
+
+    list = [item("a", "Viejo"), item("b", "Nuevo")];
+    rerender(<ConversationArtifacts api={{ listArtifacts }} {...props} latest={{ id: "b", version: 1 }} />);
+    const button = await screen.findByRole("button", { name: "Artefactos de esta conversación (2, 1 nuevo)" });
+    expect(screen.getByTestId("new-artifacts").textContent).toBe("1");
+
+    fireEvent.click(button);
+    expect(screen.queryByTestId("new-artifacts")).toBeNull();
+    await waitFor(() => expect(listArtifacts).toHaveBeenCalledTimes(3));
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    // Una version nueva de uno ya visto vuelve a avisar.
+    list = [item("a", "Viejo", { version: 2 }), item("b", "Nuevo")];
+    rerender(<ConversationArtifacts api={{ listArtifacts }} {...props} latest={{ id: "a", version: 2 }} />);
+    expect(await screen.findByTestId("new-artifacts")).toBeTruthy();
+  });
+
+  it("el abierto en el panel cuenta como visto, y se recuerda al volver", async () => {
+    let list = [item("a", "Uno")];
+    const listArtifacts = vi.fn(() => Promise.resolve(list));
+    const { rerender, unmount } = render(<ConversationArtifacts api={{ listArtifacts }} {...props} />);
+    await screen.findByRole("button", { name: "Artefactos de esta conversación (1)" });
+
+    list = [item("a", "Uno"), item("b", "Dos")];
+    rerender(<ConversationArtifacts api={{ listArtifacts }} {...props} latest={{ id: "b", version: 1 }} openId="b" />);
+    await waitFor(() => expect(listArtifacts).toHaveBeenCalledTimes(2));
+    await screen.findByRole("button", { name: "Artefactos de esta conversación (2)" });
+    expect(screen.queryByTestId("new-artifacts")).toBeNull();
+    unmount();
+
+    list = [...list, item("c", "Tres")];
+    await act(async () => {
+      render(<ConversationArtifacts api={{ listArtifacts }} {...props} />);
+    });
+    expect(await screen.findByRole("button", { name: "Artefactos de esta conversación (3, 1 nuevo)" })).toBeTruthy();
   });
 });
 
