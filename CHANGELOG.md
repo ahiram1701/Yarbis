@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.24.0](https://github.com/ahiram1701/Yarbis/compare/v2.23.1...v2.24.0) (2026-12-21)
+
+
+### Novedades
+
+* **artefactos:** el globito de la conversación avisa solo de lo nuevo ([#134](https://github.com/ahiram1701/Yarbis/issues/134)) ([2d270b0](https://github.com/ahiram1701/Yarbis/commit/2d270b069f2377589e6ead378b04bd8c1fd8f726))
+
 ## [2.23.1](https://github.com/ahiram1701/Yarbis/compare/v2.23.0...v2.23.1) (2026-12-21)
 
 
