@@ -49,7 +49,11 @@ export function ConversationArtifacts({
 
   const load = useCallback(() => {
     // Sin aviso si falla: el boton simplemente no aparece.
-    api.listArtifacts(conversationId).then(setItems).catch(() => {});
+    // Fijados primero; dentro de cada grupo, en el orden en que se crearon (el del chat).
+    api
+      .listArtifacts(conversationId)
+      .then((list) => setItems([...list].sort((a, b) => Number(b.pinned) - Number(a.pinned))))
+      .catch(() => {});
   }, [api, conversationId]);
 
   useEffect(load, [load, latest?.id, latest?.version]);

@@ -25,7 +25,7 @@ describe("artefactos de la conversación", () => {
   });
 
   it("cuenta, lista y abre el artefacto elegido", async () => {
-    const listArtifacts = vi.fn().mockResolvedValue([item("a", "Informe", { pinned: true }), item("b", "Diagrama", { kind: "mermaid", version: 3 })]);
+    const listArtifacts = vi.fn().mockResolvedValue([item("b", "Diagrama", { kind: "mermaid", version: 3 }), item("a", "Informe", { pinned: true })]);
     const onOpen = vi.fn();
     const onOpenGallery = vi.fn();
     render(<ConversationArtifacts api={{ listArtifacts }} conversationId="c1" latest={null} openId="a" onOpen={onOpen} onOpenGallery={onOpenGallery} />);
