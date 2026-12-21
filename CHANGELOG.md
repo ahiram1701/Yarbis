@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.23.1](https://github.com/ahiram1701/Yarbis/compare/v2.23.0...v2.23.1) (2026-12-21)
+
+
+### Correcciones
+
+* **permisos:** el modo que eliges en la conversación vale al momento ([#132](https://github.com/ahiram1701/Yarbis/issues/132)) ([2279cc1](https://github.com/ahiram1701/Yarbis/commit/2279cc109f6847d9a980b52c60b9ff08ff8c97c3))
+
 ## [2.23.0](https://github.com/ahiram1701/Yarbis/compare/v2.22.0...v2.23.0) (2026-12-21)
 
 
