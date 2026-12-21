@@ -198,14 +198,15 @@ class TestScheduler:
         del runtime.runs._active[conv.id]
         assert await runtime.scheduler._budget_left(datetime.now().astimezone())  # intacto
 
-    async def test_followups_always_run_in_proactive_mode(self, make_runtime):
+    @pytest.mark.parametrize("mode", [Mode.AUTO, Mode.FULL])
+    async def test_followups_always_run_in_proactive_mode(self, make_runtime, mode):
         def writer(request: ModelRequest):
             if request.messages[-1].tool_results:
                 return [PTextDelta(text="Listo.")]
             return [PToolCall(id="w", name="write_file", input={"path": "a.txt", "content": "x"})]
 
         # Aunque la conversacion este en «auto», el seguimiento desatendido pide permiso.
-        runtime = await make_runtime(FakeProvider(writer), mode=Mode.AUTO)
+        runtime = await make_runtime(FakeProvider(writer), mode=mode)
         conv = await runtime.store.create_conversation()
         await past_followup(runtime, conv.id, kind="continue")
         [run_id] = await runtime.scheduler.tick()

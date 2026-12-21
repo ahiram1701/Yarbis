@@ -2537,7 +2537,7 @@ export interface components {
          * Mode
          * @enum {string}
          */
-        Mode: "plan" | "ask" | "accept_edits" | "auto" | "proactive";
+        Mode: "plan" | "ask" | "accept_edits" | "auto" | "proactive" | "full";
         /** ModelInfo */
         ModelInfo: {
             /** Id */

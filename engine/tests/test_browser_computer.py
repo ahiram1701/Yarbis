@@ -397,3 +397,32 @@ async def test_computer_grant_spans_the_conversation_runs(make_runtime):
     assert "computer" in runner.executor.policy.grants
     unattended, _ = await runtime._runner_factory(conv.id, approver, forced_mode="proactive")
     assert "computer" not in unattended.executor.policy.grants  # lo desatendido no lo hereda
+
+
+async def test_full_mode_never_asks_for_computer_control(workspace: Path):
+    from yarbis.core.events import Event, PermissionRequested
+    from yarbis.core.messages import ToolUseBlock
+    from yarbis.permissions import PermissionPolicy, WorkspaceGuard
+    from yarbis.tools.base import ToolContext
+    from yarbis.tools.builtin import builtin_registry
+    from yarbis.tools.executor import PermissionAnswer, ToolExecutor
+
+    asked: list[PermissionRequested] = []
+
+    async def approver(request: PermissionRequested) -> PermissionAnswer:
+        asked.append(request)
+        return PermissionAnswer(allowed=False)
+
+    async def emit(_event: Event) -> None:
+        pass
+
+    ctx = ToolContext(
+        workspace=WorkspaceGuard(workspace),
+        run_id="r",
+        extras={"computer": ComputerController(FakeBackend())},
+    )
+    executor = ToolExecutor(builtin_registry(), PermissionPolicy(mode=Mode.FULL), approver=approver)
+    [result] = await executor.execute(
+        [ToolUseBlock(id="c", name="computer_click", input={"x": 1, "y": 1})], ctx, emit
+    )
+    assert not result.is_error and asked == []

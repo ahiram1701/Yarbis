@@ -46,6 +46,11 @@ class TestPolicy:
             (Mode.AUTO, Risk.EXTERNAL, True, "ask"),
             (Mode.AUTO, Risk.CRITICAL, True, "ask"),
             (Mode.PROACTIVE, Risk.WRITE, True, "ask"),
+            (Mode.FULL, Risk.READ, False, "allow"),
+            (Mode.FULL, Risk.WRITE, False, "allow"),
+            (Mode.FULL, Risk.EXECUTE, True, "allow"),
+            (Mode.FULL, Risk.EXTERNAL, True, "allow"),
+            (Mode.FULL, Risk.CRITICAL, True, "allow"),
         ],
     )
     def test_mode_defaults(self, mode, risk, inside, expected):
@@ -58,6 +63,26 @@ class TestPolicy:
         )
         assert policy.decide("shell", Risk.EXECUTE, "rm -rf /").action == "deny"
         assert policy.decide("shell", Risk.EXECUTE, "ls").action == "allow"
+
+    def test_full_mode_still_obeys_deny_and_ask_rules(self):
+        policy = PermissionPolicy(
+            mode=Mode.FULL,
+            rules=[Rule.parse("deny", "shell(rm *)"), Rule.parse("ask", "computer_type")],
+        )
+        assert policy.decide("shell", Risk.EXECUTE, "rm -rf x").action == "deny"
+        assert policy.decide("computer_type", Risk.CRITICAL).action == "ask"
+        assert policy.decide("shell", Risk.EXECUTE, "ls").action == "allow"
+
+    def test_url_rule_covers_the_whole_site(self):
+        rule = Rule.for_url("allow", "web_fetch", "https://example.com/a/b?q=1")
+        assert rule is not None and str(rule) == "web_fetch(https://example.com/*)"
+        reparsed = Rule.parse("allow", str(rule))
+        assert reparsed.matches("web_fetch", "https://example.com/otra")
+        assert not reparsed.matches("web_fetch", "https://example.com.evil.net/x")
+        assert not reparsed.matches("web_fetch", "http://example.com/x")
+        assert not reparsed.matches("web_fetch", "https://otro.com/")
+        # Sin esquema http(s) claro: regla exacta.
+        assert str(Rule.for_url("allow", "web_fetch", "example.com/*")) == "web_fetch(example.com/[*])"
 
     def test_allow_rule_overrides_mode(self):
         policy = PermissionPolicy(mode=Mode.ASK, rules=[Rule.parse("allow", "shell(git status*)")])

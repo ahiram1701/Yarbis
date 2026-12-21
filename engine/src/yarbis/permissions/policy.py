@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
+from urllib.parse import urlsplit
 
 
 class Risk(StrEnum):
@@ -26,6 +27,9 @@ class Mode(StrEnum):
     ACCEPT_EDITS = "accept_edits"
     AUTO = "auto"
     PROACTIVE = "proactive"
+    # Todo permitido: no pregunta nada (ni web ni control del equipo). Solo las reglas
+    # "deny" y "ask" del usuario lo frenan, y lo desatendido nunca lo usa.
+    FULL = "full"
 
 
 Action = Literal["allow", "ask", "deny"]
@@ -71,6 +75,26 @@ class Rule:
         if "\n" in subject or "\r" in subject:
             return None
         return cls(action=action, tool=tool, subject=re.sub(r"([*?\[])", r"[\1]", subject))
+
+    @classmethod
+    def for_url(cls, action: Action, tool: str, url: str) -> Rule | None:
+        """Regla para todo el sitio de la URL: `web_fetch(https://dominio.com/*)`.
+
+        Recae en `exact` si la URL no tiene esquema y dominio claros.
+        """
+        try:
+            parts = urlsplit(url.strip())
+        except ValueError:
+            parts = None
+        host = parts.netloc if parts else ""
+        if (
+            parts is None
+            or parts.scheme not in ("http", "https")
+            or not host
+            or re.search(r"[*?\[\s()]", host)
+        ):
+            return cls.exact(action, tool, url)
+        return cls(action=action, tool=tool, subject=f"{parts.scheme}://{host}/*")
 
 
 @dataclass(frozen=True)
@@ -149,7 +173,7 @@ class PermissionPolicy:
     ) -> Decision:
         rules = self.rules or []
         for wanted in ("deny", "allow", "ask"):
-            if wanted == "allow" and risk is Risk.CRITICAL:
+            if wanted == "allow" and risk is Risk.CRITICAL and self.mode is not Mode.FULL:
                 continue  # lo critico (control del equipo...) pregunta siempre
             for rule in rules:
                 if rule.action == wanted and rule.matches(tool, subject):
@@ -157,6 +181,8 @@ class PermissionPolicy:
         return self._mode_default(risk, inside_workspace)
 
     def _mode_default(self, risk: Risk, inside_workspace: bool) -> Decision:
+        if self.mode is Mode.FULL:
+            return Decision("allow", "modo todo permitido")
         if risk is Risk.READ:
             if inside_workspace or self.mode is Mode.AUTO:
                 return Decision("allow", "lectura")

@@ -17,9 +17,11 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 | Preguntar | Pregunta antes de cualquier acción con efectos (por defecto). |
 | Aceptar ediciones | Edita archivos del espacio de trabajo sin preguntar; el resto pregunta. |
 | Automático | Solo pregunta lo externo y lo crítico. |
+| Todo permitido | No pregunta nada, tampoco la web ni el control del ratón y el teclado. Solo lo frenan tus reglas «Bloquear» y «Preguntar siempre». |
 | Proactivo | El de las tareas programadas: lo que no es lectura queda aparcado hasta que lo apruebas. |
 
-- **Reglas** (Ajustes → Permisos): `allow`, `ask` o `deny` por patrón, por ejemplo `shell(git status*)` o `edit_file(src/**)`. Las acciones críticas no se pueden permitir «siempre».
+- **Reglas** (Ajustes → Permisos): `allow`, `ask` o `deny` por patrón, por ejemplo `shell(git status*)` o `edit_file(src/**)`. Las acciones críticas no se pueden permitir «siempre» (salvo con el modo «Todo permitido»). «Permitir siempre» en una web guarda la regla para todo ese sitio, p. ej. `web_fetch(https://ejemplo.com/*)`.
+- **Lo desatendido** (seguimientos y tareas programadas) usa siempre el modo proactivo, aunque la conversación esté en «Todo permitido».
 - **Deshacer**: cada ejecución que edita archivos deja un checkpoint. La tarjeta de cambios muestra el diff y permite revertir.
 
 ## 3. Proyectos, adjuntos y artefactos

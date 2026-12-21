@@ -5848,7 +5848,8 @@
           "ask",
           "accept_edits",
           "auto",
-          "proactive"
+          "proactive",
+          "full"
         ],
         "title": "Mode"
       },

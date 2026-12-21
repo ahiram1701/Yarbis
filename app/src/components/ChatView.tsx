@@ -331,7 +331,7 @@ export function ChatView({
         </div>
         <select
           aria-label="Modo de permisos"
-          className="input w-auto min-w-0 shrink-0 py-1 text-sm"
+          className={`input w-auto min-w-0 shrink-0 py-1 text-sm ${mode === "full" ? "border-warn text-warn" : ""}`}
           value={mode}
           onChange={(e) => void chat.updateConversation({ mode: e.target.value as Mode })}
           title={MODES.find((m) => m.value === mode)?.hint}
