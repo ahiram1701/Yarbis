@@ -55,5 +55,20 @@ describe("modo proactivo", () => {
     expect(MODES.map((m) => m.value)).not.toContain("proactive");
     expect(chatMode("proactive")).toBe("ask");
     expect(chatMode("auto")).toBe("auto");
+    expect(MODES.map((m) => m.value)).toContain("full");
+    expect(chatMode("full")).toBe("full");
+  });
+});
+
+describe("modo «Todo permitido»", () => {
+  it("avisa en Ajustes solo cuando está elegido", async () => {
+    const { PermissionsSection } = await import("../components/PermissionsSection");
+    type Props = Parameters<typeof PermissionsSection>[0];
+    const settings = (mode: string) => ({ permissions: { mode, allow: [], ask: [], deny: [] } }) as unknown as Props["settings"];
+    const { rerender } = render(<PermissionsSection settings={settings("auto")} update={() => {}} />);
+    expect(screen.queryByTestId("full-mode-warning")).toBeNull();
+    rerender(<PermissionsSection settings={settings("full")} update={() => {}} />);
+    expect(screen.getByTestId("full-mode-warning").textContent).toContain("sin preguntar");
+    expect(screen.getByRole("radio", { name: /Todo permitido/ }).getAttribute("aria-checked")).toBe("true");
   });
 });

@@ -227,3 +227,33 @@ class TestApi:
         assert read == {conv.id: True, "otra": False}
         assert (await client.delete("/api/notifications")).status_code == 204
         assert await runtime.store.list_notifications() == []
+
+
+async def test_allow_always_on_a_url_remembers_the_whole_site(workspace):
+    from yarbis.core.events import Event
+    from yarbis.core.messages import ToolUseBlock
+    from yarbis.permissions import PermissionPolicy, Risk, WorkspaceGuard
+    from yarbis.tools.base import ToolContext, ToolRegistry, tool
+    from yarbis.tools.executor import PermissionAnswer, ToolExecutor
+
+    @tool(risk=Risk.EXTERNAL, subject="url")
+    async def fetch(url: str) -> str:
+        """Trae una URL."""
+        return "ok"
+
+    registry = ToolRegistry()
+    registry.register(fetch)
+    asked: list[PermissionRequested] = []
+
+    async def approver(request: PermissionRequested) -> PermissionAnswer:
+        asked.append(request)
+        return PermissionAnswer(allowed=True, remember=True)
+
+    async def emit(_event: Event) -> None:
+        pass
+
+    executor = ToolExecutor(registry, PermissionPolicy(mode=Mode.AUTO), approver=approver)
+    ctx = ToolContext(workspace=WorkspaceGuard(workspace), run_id="r")
+    for n, url in enumerate(["https://example.com/a", "https://example.com/b", "https://otro.com/"]):
+        await executor.execute([ToolUseBlock(id=f"f{n}", name="fetch", input={"url": url})], ctx, emit)
+    assert [a.remember_rule for a in asked] == ["fetch(https://example.com/*)", "fetch(https://otro.com/*)"]

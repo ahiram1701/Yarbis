@@ -112,8 +112,15 @@ export function PermissionsSection({ settings, update }: { settings: Settings; u
           ))}
         </div>
       </div>
+      {current === "full" && (
+        <p role="alert" data-testid="full-mode-warning" className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-xs">
+          Yarbis podrá usar tu ratón, teclado, la terminal y la web sin preguntar. Las reglas «Bloquear» y «Preguntar siempre» siguen valiendo, y las
+          tareas que hace solo (seguimientos y tareas programadas) siguen pidiendo permiso.
+        </p>
+      )}
       <p className="text-xs text-muted">
-        Las acciones críticas (controlar el ratón y el teclado) piden permiso sea cual sea el modo o las reglas; si lo das, vale media hora en esa conversación.
+        Salvo en «Todo permitido», las acciones críticas (controlar el ratón y el teclado) piden permiso sea cual sea el modo o las reglas; si lo das, vale
+        media hora en esa conversación. «Permitir siempre» en una web vale para todo ese sitio.
         En las reglas, <code>*</code> vale cualquier texto y <code>?</code> un carácter.
       </p>
       {KINDS.map((k) => (

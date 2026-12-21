@@ -116,6 +116,7 @@ export const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: "ask", label: "Preguntar", hint: "Pide permiso para todo lo que no sea leer" },
   { value: "accept_edits", label: "Aceptar ediciones", hint: "Edita el workspace sin preguntar" },
   { value: "auto", label: "Auto", hint: "Solo pregunta acciones externas o criticas" },
+  { value: "full", label: "Todo permitido", hint: "No pregunta nada: ni la web ni el ratón y el teclado" },
 ];
 
 /**

@@ -172,7 +172,7 @@ class ToolExecutor:
         critical = definition.risk is Risk.CRITICAL
         grant = definition.category if critical and definition.category in TASK_GRANTS else None
         if grant is None:
-            rule = None if critical else Rule.exact("allow", definition.name, subject)
+            rule = None if critical else self._remember_rule(definition, subject)
             return await self._ask(definition, call, ctx, emit, decision.reason, rule, None)
         # Subagentes en paralelo pidiendo el mismo permiso de tarea: uno pregunta y los
         # demas esperan su respuesta (si lo concede, ya no vuelven a preguntar).
@@ -180,6 +180,14 @@ class ToolExecutor:
             if grant in self.policy.grants:
                 return True, "permitido para esta tarea"
             return await self._ask(definition, call, ctx, emit, decision.reason, None, grant)
+
+    @staticmethod
+    def _remember_rule(definition: ToolDefinition, subject: str | None) -> Rule | None:
+        """Regla de "Permitir siempre": las URLs valen para todo el sitio; lo demas, exacto
+        (generalizar comandos de shell o codigo seria peligroso)."""
+        if subject is not None and definition.subject_arg == "url":
+            return Rule.for_url("allow", definition.name, subject)
+        return Rule.exact("allow", definition.name, subject)
 
     async def _ask(
         self,

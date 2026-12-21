@@ -8,9 +8,15 @@
 - Modos de sesion: `plan` (solo lectura), `ask` (pregunta todo lo que no es
   lectura), `accept_edits` (acepta escrituras dentro del workspace),
   `auto` (acepta todo salvo `external`/`critical`), `proactive` (como `plan`
-  + notificar; lo demas queda aparcado para aprobacion).
+  + notificar; lo demas queda aparcado para aprobacion), `full` (todo
+  permitido, tambien `external`/`critical`; las herramientas de archivos
+  siguen limitadas al workspace por `WorkspaceGuard`;
+  solo lo frenan las reglas `deny`/`ask`; las ejecuciones desatendidas nunca
+  lo usan: se fuerzan a `proactive`).
 - Reglas `allow`/`ask`/`deny` con patron sobre la herramienta y su argumento
   principal, p. ej. `shell(git status*)`, `edit_file(src/**)`. `deny` gana.
+- «Permitir siempre» guarda la regla exacta, salvo en herramientas con sujeto
+  URL, donde vale para todo el sitio (`web_fetch(https://dominio/*)`).
 - `WorkspaceGuard` resuelve rutas reales (symlinks, `..`, UNC, `\\?\`, ADS) y
   rechaza todo lo que salga de las raices permitidas.
 - Toda decision y ejecucion queda en un `audit_log` append-only encadenado por
