@@ -247,6 +247,14 @@ test("crear artefactos html, react y markdown y verlos en el panel", async ({ pa
   await expect(panel).toBeHidden();
   await page.getByTestId("artifact-card").filter({ hasText: "Saludo" }).click();
   await expect(panel.getByRole("heading", { name: "Saludo" })).toBeVisible();
+
+  // Los tres, desde la cabecera de la conversacion.
+  await panel.getByRole("button", { name: "Cerrar artefacto" }).click();
+  await page.getByRole("button", { name: "Artefactos de esta conversación (3)" }).click();
+  const list = page.getByRole("dialog", { name: "Artefactos de esta conversación" });
+  await expect(list.getByTestId("conversation-artifact")).toHaveCount(3);
+  await list.getByTestId("conversation-artifact").filter({ hasText: "Notas" }).click();
+  await expect(panel.getByRole("heading", { name: "Notas", level: 2 })).toBeVisible();
 });
 
 test("apps con datos guardados, exportar a Word y galeria de artefactos", async ({ page }) => {

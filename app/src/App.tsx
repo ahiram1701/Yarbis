@@ -543,6 +543,10 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
             defaultModel={defaultModel}
             onActivity={() => void refresh()}
             initialSearch={jumpSearch?.id === selected ? jumpSearch.query : undefined}
+            onOpenGallery={() => {
+              setMenu(false);
+              setShowGallery(true);
+            }}
             headerMenu={(c, actions) => (
               <ConversationMenu
                 conversation={c}
