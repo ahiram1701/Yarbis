@@ -28,6 +28,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 - **Proyectos**: instrucciones propias y archivos de conocimiento (PDF, Word, texto). Yarbis los consulta con `project_search`.
 - **Adjuntos**: arrastra archivos o imágenes al chat (hasta 2 GB cada uno, con barra de progreso). Las fotos grandes se reducen solas antes de enviarlas al modelo (el original se conserva) y, si un documento no cabe entero en el mensaje, Yarbis lo busca y lo lee por partes.
 - **Artefactos**: cuando Yarbis crea un documento, código, HTML, una app React, un SVG o un diagrama Mermaid, se abre en el panel lateral con su historial de versiones. El HTML y React se ejecutan en un iframe aislado, sin acceso a la app ni a la red.
+  - **En cada conversación**: el botón de artefactos de la cabecera (con su número) lista los de esa conversación y abre el que elijas en el panel lateral.
   - **Galería**: **Artefactos**, en la barra lateral, reúne los de todas las conversaciones: busca, fija, renombra, borra o ve a la conversación de cada uno.
   - **Ver y exportar**: pantalla completa (en el móvil siempre), ventana aparte, PDF o impresión, PNG (SVG y diagramas), Word (documentos) y Excel (tablas o CSV).
   - **Compartir**: crea un enlace de solo lectura y revócalo cuando quieras. Se abre desde otros dispositivos si tienes activado el acceso desde el móvil (Ajustes → Móvil).

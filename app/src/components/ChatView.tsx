@@ -13,6 +13,7 @@ import { isHolo } from "../lib/appearance";
 import { useAppearance } from "../hooks/useAppearance";
 import { useChat } from "../hooks/useChat";
 import { ArtifactPanel } from "./ArtifactPanel";
+import { ConversationArtifacts } from "./ConversationArtifacts";
 import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
 import { feedback } from "../lib/sounds";
@@ -34,7 +35,10 @@ export function ChatView({
   headerMenu,
   initialSearch,
   escapeCancels = true,
+  onOpenGallery,
 }: {
+  /** Ir a la galeria de artefactos de todas las conversaciones. */
+  onOpenGallery?: () => void;
   /** Menu «⋯» de la conversacion (lo pone App, que tiene proyectos y acciones). */
   headerMenu?: (conversation: ConversationInfo, actions: { rename: () => void; copyMarkdown: () => void }) => ReactNode;
   /** Abrir con la busqueda dentro de la conversacion ya escrita (desde la barra lateral). */
@@ -303,6 +307,14 @@ export function ChatView({
           >
             <Search className="size-4" />
           </button>
+          <ConversationArtifacts
+            api={api}
+            conversationId={conversationId}
+            latest={latest}
+            openId={artifact?.id}
+            onOpen={(id) => setArtifact((a) => ({ id, refresh: (a?.refresh ?? 0) + 1 }))}
+            onOpenGallery={onOpenGallery}
+          />
           <button
             type="button"
             aria-label="Dar seguimiento"
