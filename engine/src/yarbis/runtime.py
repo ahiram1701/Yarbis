@@ -644,6 +644,9 @@ class Runtime:
             policy.grants = self.grants.for_conversation(conversation_id)
             if self.overrides.mode is None:
                 self._track_policy(conversation_id, policy)
+                # Registrar y despues releer: un cambio de modo mientras se cargaba la
+                # conversacion (o su proyecto) no se pierde.
+                await self.refresh_live_policies(conversation_id)
 
         async def audit(entry: dict[str, object]) -> None:
             await self.store.audit(

@@ -56,3 +56,19 @@ async def test_changing_the_default_mode_applies_to_running_answers_without_thei
     assert any("npm test" in str(r) for r in plain_runner.executor.policy.rules or [])  # reglas nuevas
     assert own_runner.executor.policy.mode is Mode.PLAN  # el modo de la conversacion manda
     assert unattended.executor.policy.mode is Mode.PROACTIVE  # lo desatendido sigue en su modo
+
+
+async def test_a_mode_change_while_the_answer_starts_is_not_lost(make_runtime):
+    runtime = await _live_runtime(make_runtime)
+    conv = await runtime.store.create_conversation()
+    original = runtime.conversation_context
+
+    async def slow_context(settings):  # type: ignore[no-untyped-def]
+        # El usuario cambia el modo justo mientras se carga la conversacion.
+        await runtime.store.update_conversation(conv.id, settings={"mode": "auto"})
+        await runtime.refresh_live_policies(conv.id)
+        return await original(settings)
+
+    runtime.conversation_context = slow_context  # type: ignore[method-assign]
+    runner, _ = await runtime._runner_factory(conv.id, None)  # type: ignore[arg-type]
+    assert runner.executor.policy.mode is Mode.AUTO
