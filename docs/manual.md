@@ -22,6 +22,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 
 - **Reglas** (Ajustes → Permisos): `allow`, `ask` o `deny` por patrón, por ejemplo `shell(git status*)` o `edit_file(src/**)`. Las acciones críticas no se pueden permitir «siempre» (salvo con el modo «Todo permitido»). «Permitir siempre» en una web guarda la regla para todo ese sitio, p. ej. `web_fetch(https://ejemplo.com/*)`.
 - **Lo desatendido** (seguimientos y tareas programadas) usa siempre el modo proactivo, aunque la conversación esté en «Todo permitido».
+- **El modo de cada conversación** (selector del chat) manda sobre el de Ajustes, y cambiarlo vale al momento: si Yarbis te está pidiendo permisos en mitad de una respuesta y pasas a «Automático», las siguientes acciones ya no preguntan (la petición que ya está en pantalla sí hay que responderla).
 - **Deshacer**: cada ejecución que edita archivos deja un checkpoint. La tarjeta de cambios muestra el diff y permite revertir.
 
 ## 3. Proyectos, adjuntos y artefactos

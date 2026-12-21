@@ -341,6 +341,9 @@ def create_app(
         )
         if info is None:
             raise HTTPException(404, "Conversacion no encontrada")
+        if "mode" in settings:
+            # Vale ya: si una respuesta esta pidiendo permisos, deja de pedirlos.
+            await runtime.refresh_live_policies(conversation_id)
         return info
 
     @app.delete("/api/conversations/{conversation_id}", status_code=204)
