@@ -9,6 +9,7 @@ import json
 import logging
 import subprocess
 import time
+import weakref
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -128,6 +129,11 @@ class Runtime:
     _served: tuple[str, int] | None = field(init=False, default=None)
     _models: dict[str, tuple[float, ProviderModelsResult]] = field(init=False, default_factory=dict)
     _lock: BackgroundLock | None = field(init=False, default=None)
+    # Politicas de las ejecuciones en curso: cambiar el modo (en el chat o en Ajustes) vale
+    # ya para la respuesta que esta en marcha, no solo para la siguiente.
+    _live_policies: list[tuple[str, weakref.ReferenceType[PermissionPolicy]]] = field(
+        init=False, default_factory=list
+    )
     _embedder_cache: tuple[tuple[str, str], Embedder] | None = field(init=False, default=None)
     extensions: bool = True  # False: no conecta servidores MCP (p. ej. en mcp-serve)
 
@@ -257,7 +263,27 @@ class Runtime:
             await self.apply_telegram()
         await self.apply_remote()
         self._models.clear()  # puede haber cambiado una URL o una clave
+        await self.refresh_live_policies()
         self.events.publish("settings.updated")
+
+    def conversation_mode(self, conv: dict[str, Any]) -> Mode:
+        """El modo de la conversacion; sin uno propio, el de Ajustes."""
+        return Mode(conv.get("mode") or self.settings.permissions.mode)
+
+    def _track_policy(self, conversation_id: str, policy: PermissionPolicy) -> None:
+        self._live_policies = [(c, r) for c, r in self._live_policies if r() is not None]
+        self._live_policies.append((conversation_id, weakref.ref(policy)))
+
+    async def refresh_live_policies(self, conversation_id: str | None = None) -> None:
+        """Aplica el modo y las reglas actuales a lo que esta en marcha (lo desatendido no
+        se registra: sigue en su modo forzado)."""
+        for conv_id, ref in list(self._live_policies):
+            policy = ref()
+            if policy is None or (conversation_id is not None and conv_id != conversation_id):
+                continue
+            info = await self.store.get_conversation(conv_id)
+            policy.mode = self.conversation_mode(info.settings if info else {})
+            policy.rules = self.settings.permissions.rules()
 
     async def remember_permission(self, rule: Rule) -> None:
         """ "Permitir siempre": la regla queda en Ajustes y vale para las proximas ejecuciones."""
@@ -605,7 +631,7 @@ class Runtime:
             self.settings.provider(provider_id), self.secrets
         )
         model = self.overrides.model or conv.get("model") or self.settings.model_for(provider_id)
-        mode = self.overrides.mode or Mode(conv.get("mode", self.settings.permissions.mode))
+        mode = self.overrides.mode or self.conversation_mode(conv)
         if forced_mode is not None and mode is not Mode.PLAN:
             # Ejecucion desatendida (seguimiento): nunca mas permisiva que el modo forzado.
             mode = Mode(forced_mode)
@@ -616,6 +642,8 @@ class Runtime:
             # El permiso de controlar el equipo vale un rato en toda la conversacion (en el
             # modo voz cada frase es una ejecucion). Lo desatendido no lo hereda.
             policy.grants = self.grants.for_conversation(conversation_id)
+            if self.overrides.mode is None:
+                self._track_policy(conversation_id, policy)
 
         async def audit(entry: dict[str, object]) -> None:
             await self.store.audit(
