@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.24.1](https://github.com/ahiram1701/Yarbis/compare/v2.24.0...v2.24.1) (2026-12-23)
+
+
+### Correcciones
+
+* **móvil:** la app del celular vuelve sola tras reiniciar el PC ([#143](https://github.com/ahiram1701/Yarbis/issues/143)) ([4587cf5](https://github.com/ahiram1701/Yarbis/commit/4587cf5be55df5be9b160f9c824cd62fcec8a303))
+
 ## [2.24.0](https://github.com/ahiram1701/Yarbis/compare/v2.23.1...v2.24.0) (2026-12-21)
 
 
