@@ -81,6 +81,7 @@ def install_guard(policy: dict, tool_dir: str) -> None:
             *policy.get("read", []),
             *policy.get("write", []),
             *temp,
+            *policy.get("runtime", []),
             tool_dir,
             sys.prefix,
             sys.base_prefix,

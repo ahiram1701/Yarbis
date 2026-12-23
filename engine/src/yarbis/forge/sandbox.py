@@ -51,6 +51,9 @@ class SandboxPolicy:
             "read": self.read,
             "write": self.write,
             "subprocess": self.subprocess,
+            # Dentro del AppContainer realpath no resuelve un prefijo que sea un junction (los
+            # Python de uv), pero si los archivos que cuelgan de el: se resuelve aqui, fuera.
+            "runtime": sorted({os.path.realpath(p) for p in (sys.prefix, sys.base_prefix)}),
         }
 
 

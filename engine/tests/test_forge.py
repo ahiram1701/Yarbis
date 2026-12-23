@@ -174,6 +174,15 @@ def test_native_policy_grants_only_what_is_needed(tmp_path: Path):
     )
 
 
+def test_runner_gets_the_resolved_interpreter(monkeypatch: pytest.MonkeyPatch):
+    """El prefijo de los Python de uv es un junction que el AppContainer no puede resolver."""
+    from yarbis.forge import sandbox
+
+    monkeypatch.setattr(sandbox.sys, "base_prefix", "/python-3.15")
+    monkeypatch.setattr(sandbox.os.path, "realpath", lambda p: "/python-3.15.3" if p == "/python-3.15" else p)
+    assert "/python-3.15.3" in SandboxPolicy().for_runner()["runtime"]
+
+
 def test_missing_native_sandbox_falls_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from yarbis.forge import sandbox
 
