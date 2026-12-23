@@ -283,7 +283,8 @@ async def run_sandboxed(
             if sys.platform == "win32" and native is None:
                 # El runner espera a leer stdin: se mete en el job antes de ejecutar nada.
                 job = _windows_job(int(process._transport.get_extra_info("subprocess")._handle), policy)  # type: ignore[attr-defined]
-            payload = json.dumps({**request, "policy": policy.for_runner()}).encode() + b"\n"
+            runner_policy = {**policy.for_runner(), "temp": str(home)}
+            payload = json.dumps({**request, "policy": runner_policy}).encode() + b"\n"
             out, err = await asyncio.wait_for(process.communicate(payload), policy.timeout)
         except TimeoutError as exc:
             process.kill()

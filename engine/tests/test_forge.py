@@ -194,3 +194,68 @@ def test_native_sandbox_is_used_when_available():
     backend = describe_backend()
     assert backend["native"] is True and backend["os_isolation"] is True
     assert backend["backend"] in {"appcontainer", "landlock", "seatbelt"}
+
+
+async def run_code(tmp_path: Path, code: str, **policy):
+    folder = write_tool(tmp_path / "t", code)
+    return await run_sandboxed(folder, {"mode": "call", "args": {}}, SandboxPolicy(timeout=30, **policy))
+
+
+async def test_tempfile_works_without_capabilities(tmp_path: Path):
+    reply = await run_code(
+        tmp_path,
+        "import os, tempfile\n"
+        "def run():\n"
+        "    with tempfile.TemporaryFile() as f:\n"
+        "        f.write(b'x')\n"
+        "    with tempfile.TemporaryDirectory() as d:\n"
+        "        path = os.path.join(d, 'a.txt')\n"
+        "        with open(path, 'w') as f:\n"
+        "            f.write('hola')\n"
+        "        with open(path) as f:\n"
+        "            return f.read()\n",
+    )
+    assert reply.get("result") == "hola", reply
+
+
+@pytest.mark.parametrize(
+    "action", ["os.replace(src, dst)", "os.link(dst, src + '2')", "os.symlink(dst, src + '2')"]
+)
+async def test_temp_folder_is_not_a_way_out(tmp_path: Path, action: str):
+    outside = tmp_path / "fuera.txt"
+    outside.write_text("original")
+    reply = await run_code(
+        tmp_path,
+        "import os, tempfile\n"
+        "def run():\n"
+        "    src = os.path.join(tempfile.gettempdir(), 'a.txt')\n"
+        f"    dst = {str(outside)!r}\n"
+        "    with open(src, 'w') as f:\n"
+        "        f.write('cambiado')\n"
+        f"    {action}\n",
+    )
+    assert not reply["ok"] and "Modificacion no permitida" in reply["error"], reply
+    assert outside.read_text() == "original"
+
+
+async def test_subprocess_only_with_capability(tmp_path: Path):
+    command = ["cmd", "/c", "echo hola"] if sys.platform == "win32" else ["/bin/echo", "hola"]
+    code = (
+        "def run():\n"
+        "    import subprocess\n"
+        f"    return subprocess.run({command!r}, capture_output=True, text=True).stdout\n"
+    )
+    allowed = await run_code(tmp_path, code, subprocess=True)
+    assert allowed.get("result", "").strip() == "hola", allowed
+    denied = await run_code(tmp_path, code)
+    assert not denied["ok"], denied
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="named pipes de Windows")
+async def test_named_pipes_are_blocked(tmp_path: Path):
+    from multiprocessing.connection import Listener
+
+    address = rf"\\.\pipe\yarbis-test-{os.getpid()}"
+    with Listener(address, family="AF_PIPE"):
+        reply = await run_code(tmp_path, f"def run():\n    open({address!r}, 'r+b', buffering=0)\n")
+    assert not reply["ok"] and "no permitida" in reply["error"], reply

@@ -23,6 +23,8 @@ import traceback
 from typing import Any
 
 ALWAYS_BANNED = {"ctypes", "_ctypes", "cffi", "winreg", "_winapi", "msvcrt"}
+# `subprocess` los importa por dentro en Windows: se permiten solo con esa capacidad.
+SUBPROCESS_INTERNALS = {"msvcrt", "_winapi"}
 NETWORK_MODULES = {"socket", "_socket", "ssl", "_ssl"}
 SUBPROCESS_EVENTS = {
     "subprocess.Popen",
@@ -45,6 +47,9 @@ def _norm(path: object) -> str | None:
         path = os.fsdecode(path)
     if not isinstance(path, str):
         return None
+    plain = os.path.normcase(path)
+    if plain.startswith(("\\\\.\\", "\\\\?\\pipe\\")):
+        return plain  # dispositivo o named pipe: realpath se conectaria a el
     return os.path.normcase(os.path.realpath(path))
 
 
@@ -55,16 +60,44 @@ def _under(path: str, roots: list[str]) -> bool:
 def install_guard(policy: dict, tool_dir: str) -> None:
     network = policy.get("network", [])  # lista de hosts permitidos, o ["*"]
     allow_subprocess = bool(policy.get("subprocess", False))
-    write_roots = [_norm(p) for p in policy.get("write", [])]
+    # Carpeta temporal propia de esta llamada (la crea y la borra sandbox.py). AppContainer
+    # redirige TEMP a otra, asi que se fija aqui.
+    temp = [policy["temp"]] if policy.get("temp") else []
+    for name in ("TEMP", "TMP", "TMPDIR") if temp else ():
+        os.environ[name] = temp[0]
+    if temp and sys.platform == "win32":
+        # mkdtemp usa mkdir(0o700), que en Windows deja la carpeta solo para el usuario: el
+        # AppContainer no podria entrar. Sin modo hereda los permisos de la temporal.
+        real_mkdir = os.mkdir
+
+        def mkdir(path: Any, mode: int = 0o777, *, dir_fd: int | None = None) -> None:
+            real_mkdir(path, dir_fd=dir_fd)
+
+        os.mkdir = mkdir
+    write_roots = [_norm(p) for p in [*policy.get("write", []), *temp]]
     read_roots = [
         _norm(p)
-        for p in [*policy.get("read", []), *policy.get("write", []), tool_dir, sys.prefix, sys.base_prefix]
+        for p in [
+            *policy.get("read", []),
+            *policy.get("write", []),
+            *temp,
+            tool_dir,
+            sys.prefix,
+            sys.base_prefix,
+        ]
     ]
     write_roots = [p for p in write_roots if p]
     read_roots = [p for p in read_roots if p]
     banned_imports = set(ALWAYS_BANNED)
+    if allow_subprocess:
+        banned_imports -= SUBPROCESS_INTERNALS
     if not network:
         banned_imports |= NETWORK_MODULES
+
+    def check_target(target: object) -> None:
+        path = _norm(target)
+        if path is not None and not _under(path, write_roots):
+            raise PermissionError(f"Modificacion no permitida: {target}")
 
     def hook(event: str, args: tuple[Any, ...]) -> None:
         if event == "import":
@@ -100,6 +133,12 @@ def install_guard(policy: dict, tool_dir: str) -> None:
             path = _norm(args[0])
             if path is not None and not _under(path, write_roots):
                 raise PermissionError(f"Modificacion no permitida: {args[0]}")
+            if event == "os.rename":
+                check_target(args[1])
+        elif event in ("os.link", "os.symlink"):
+            # Un enlace en la carpeta temporal no puede servir para tocar algo de fuera.
+            check_target(args[0])
+            check_target(args[1])
 
     sys.addaudithook(hook)
 
