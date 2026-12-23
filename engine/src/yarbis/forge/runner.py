@@ -67,11 +67,16 @@ def install_guard(policy: dict, tool_dir: str) -> None:
         os.environ[name] = temp[0]
     if temp and sys.platform == "win32":
         # mkdtemp usa mkdir(0o700), que en Windows deja la carpeta solo para el usuario: el
-        # AppContainer no podria entrar. Sin modo hereda los permisos de la temporal.
+        # AppContainer no podria entrar. Sin modo hereda los permisos de la temporal. Fuera
+        # de ella se respeta el modo pedido.
         real_mkdir = os.mkdir
+        temp_roots = [p for p in (_norm(temp[0]),) if p]
 
         def mkdir(path: Any, mode: int = 0o777, *, dir_fd: int | None = None) -> None:
-            real_mkdir(path, dir_fd=dir_fd)
+            target = _norm(os.fspath(path))
+            if target is not None and _under(target, temp_roots):
+                mode = 0o777
+            real_mkdir(path, mode, dir_fd=dir_fd)
 
         os.mkdir = mkdir
     write_roots = [_norm(p) for p in [*policy.get("write", []), *temp]]

@@ -247,6 +247,24 @@ async def test_temp_folder_is_not_a_way_out(tmp_path: Path, action: str):
     assert outside.read_text() == "original"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="ACL de Windows")
+async def test_private_folders_outside_temp_stay_private(tmp_path: Path):
+    import subprocess
+
+    shared = tmp_path / "compartida"
+    shared.mkdir()
+    for name, mode in (("privada", 0o700), ("normal", 0o777)):
+        code = f"import os\ndef run():\n    os.mkdir({str(shared / name)!r}, {mode})\n    return 'ok'\n"
+        reply = await run_code(tmp_path / name, code, write=[str(shared)])
+        assert reply.get("result") == "ok", reply
+
+    def inherits(name: str) -> bool:
+        acl = subprocess.run(["icacls", str(shared / name)], capture_output=True, check=True)  # noqa: S603, S607
+        return b"(I)" in acl.stdout
+
+    assert inherits("normal") and not inherits("privada")
+
+
 async def test_subprocess_only_with_capability(tmp_path: Path):
     command = ["cmd", "/c", "echo hola"] if sys.platform == "win32" else ["/bin/echo", "hola"]
     code = (
