@@ -111,6 +111,8 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 
 Lo que hagas en el móvil (conversaciones nuevas, mensajes, aprobaciones) aparece al instante en el escritorio, y al revés.
 
+Al encender el PC, el acceso móvil puede tardar un poco en volver: Yarbis espera a que Tailscale conecte y lo publica solo. Mientras tanto, la app del móvil abre su interfaz y avisa de que no hay conexión.
+
 Alternativa sin Tailscale: "IP de la red (HTTP)", eligiendo una IP propia; requiere reiniciar Yarbis y no se puede instalar como app (sin HTTPS).
 
 "Renovar" o "Revocar" desconecta los móviles emparejados sin afectar a la app de escritorio.

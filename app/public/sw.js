@@ -15,10 +15,15 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// Tailscale responde esto (con la pagina vacia) cuando el PC esta encendido pero Yarbis no
+// contesta: para la app es lo mismo que no tener conexion.
+const ENGINE_DOWN = [502, 503, 504];
+const saved = (request) => caches.match(request).then((hit) => hit || caches.match("/"));
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
-  // Red primero (siempre la version actual); la cache solo si no hay conexion.
+  // Red primero (siempre la version actual); la cache solo si no hay conexion con el motor.
   event.respondWith(
     // "no-cache": revalida con el motor y no usa la cache HTTP de Safari (que podia
     // devolver un index.html viejo, con la version anterior de la app).
@@ -27,10 +32,12 @@ self.addEventListener("fetch", (event) => {
         if (response.ok) {
           const copy = response.clone();
           void caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+        } else if (ENGINE_DOWN.includes(response.status)) {
+          return saved(event.request).then((hit) => hit || response);
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((hit) => hit || caches.match("/"))),
+      .catch(() => saved(event.request)),
   );
 });
 

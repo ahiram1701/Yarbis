@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import subprocess
 import sys
@@ -254,6 +255,73 @@ async def test_tailscale_mode_serves_https_origin(make_runtime, ui: Path, tailsc
     assert fake.web == {}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as phone:
         assert (await phone.get("/api/health")).status_code == 421
+
+
+async def wait_until(condition) -> None:
+    async with asyncio.timeout(10):
+        while not condition():  # noqa: ASYNC110 - sondeo corto, solo en pruebas
+            await asyncio.sleep(0.01)
+
+
+async def test_tailscale_late_after_boot_is_retried(make_runtime, tailscale, monkeypatch):
+    """Tras encender el PC, Tailscale conecta despues que Yarbis: la regla guardada apunta
+    al puerto de la sesion anterior y el movil veria una pantalla en blanco (502)."""
+    from yarbis import remote
+    from yarbis import runtime as runtime_module
+
+    key = "pc.tail1.ts.net:8444"
+    fake = tailscale({key: "http://127.0.0.1:5000"}, status={"BackendState": "NoState"})
+    monkeypatch.setattr(remote, "_run", fake)
+    monkeypatch.setattr(runtime_module, "REMOTE_RETRY_DELAYS", (0.01,))
+    runtime = await make_runtime()
+    (runtime.home / "remote-ports.json").write_text("[5000]", encoding="utf-8")
+    runtime.settings.remote.enabled = True
+    runtime.settings.remote.mode = "tailscale"
+    runtime.local_port = 5001
+    runtime.background = True
+
+    await runtime.apply_remote()
+    assert runtime.remote_error and "no esta conectado" in runtime.remote_error
+    tries = len(fake.calls)
+    await wait_until(lambda: len(fake.calls) > tries + 1)  # sigue probando mientras falle
+    assert fake.web[key] == "http://127.0.0.1:5000"
+
+    fake.status = TS_STATUS
+    await wait_until(lambda: runtime._remote_retry.done())
+    assert fake.web[key] == "http://127.0.0.1:5001"
+    assert runtime.remote_url == "https://pc.tail1.ts.net:8444" and runtime.remote_error is None
+
+
+async def test_tailscale_retry_stops_when_disabled_or_closed(make_runtime, tailscale, monkeypatch):
+    from yarbis import remote
+    from yarbis import runtime as runtime_module
+
+    fake = tailscale(status={"BackendState": "NoState"})
+    monkeypatch.setattr(remote, "_run", fake)
+    monkeypatch.setattr(runtime_module, "REMOTE_RETRY_DELAYS", (0.01,))
+    runtime = await make_runtime()
+    runtime.local_port = 5000
+    runtime.background = True
+    settings = runtime.settings.model_copy(deep=True)
+    settings.remote.enabled = True
+    settings.remote.mode = "tailscale"
+    await runtime.save_settings(settings)
+    first = runtime._remote_retry
+    assert first is not None
+
+    settings = settings.model_copy(deep=True)
+    settings.remote.enabled = False
+    await runtime.save_settings(settings)
+    await wait_until(first.done)
+    assert runtime.remote_error is None and fake.web == {}
+
+    settings = settings.model_copy(deep=True)
+    settings.remote.enabled = True
+    await runtime.save_settings(settings)
+    second = runtime._remote_retry
+    assert second is not None and second is not first
+    await runtime.close()
+    assert second.cancelled()
 
 
 def test_old_remote_settings_keep_ip_mode():

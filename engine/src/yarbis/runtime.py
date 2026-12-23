@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import itertools
 import json
 import logging
 import subprocess
@@ -88,6 +89,8 @@ class Overrides:
 
 
 MODELS_TTL = 300.0  # segundos de cache de la lista de modelos
+# Segundos entre intentos de publicar en Tailscale; el ultimo se repite.
+REMOTE_RETRY_DELAYS = (2.0, 5.0, 10.0, 20.0, 30.0, 60.0)
 
 
 @dataclass
@@ -127,6 +130,8 @@ class Runtime:
     remote_url: str | None = field(init=False, default=None)  # https://pc.tailnet.ts.net:8444
     remote_error: str | None = field(init=False, default=None)
     _served: tuple[str, int] | None = field(init=False, default=None)
+    _remote_lock: asyncio.Lock = field(init=False, default_factory=asyncio.Lock)
+    _remote_retry: asyncio.Task[None] | None = field(init=False, default=None)
     _models: dict[str, tuple[float, ProviderModelsResult]] = field(init=False, default_factory=dict)
     _lock: BackgroundLock | None = field(init=False, default=None)
     # Politicas de las ejecuciones en curso: cambiar el modo (en el chat o en Ajustes) vale
@@ -405,14 +410,33 @@ class Runtime:
     async def apply_remote(self) -> None:
         """Modo tailscale: publica (o retira) https://<equipo>.ts.net:<puerto> sin reiniciar.
 
-        Solo lo hace el proceso con el cerrojo (app o servicio), y solo toca su propia regla."""
+        Solo lo hace el proceso con el cerrojo (app o servicio), y solo toca su propia regla.
+        Si falla (p. ej. al encender el equipo, Tailscale aun no ha conectado), sigue
+        intentandolo en segundo plano: la regla vieja apunta a un puerto que ya no existe."""
         if self.local_port is None or not self.background:
             return
+        async with self._remote_lock:
+            await self._publish_remote(self.local_port)
+        if self.remote_error and (self._remote_retry is None or self._remote_retry.done()):
+            self._remote_retry = asyncio.create_task(self._retry_remote(self.local_port))
+
+    async def _retry_remote(self, local_port: int) -> None:
+        for delay in itertools.chain(REMOTE_RETRY_DELAYS, itertools.repeat(REMOTE_RETRY_DELAYS[-1])):
+            await asyncio.sleep(delay)
+            async with self._remote_lock:
+                if self.remote_error:  # si no, ya lo arreglo un guardado o «Reintentar»
+                    await self._publish_remote(local_port)
+                    if not self.remote_error:
+                        self.events.publish("settings.updated")  # Ajustes > Movil se refresca
+            if not self.remote_error:
+                return
+
+    async def _publish_remote(self, local_port: int) -> None:
         remote = self.settings.remote
         wanted = remote.enabled and remote.mode == "tailscale"
         if self._served and (not wanted or self._served[1] != remote.https_port):
             host, port = self._served
-            ours = [self.local_port, *self._known_ports()]
+            ours = [local_port, *self._known_ports()]
             with contextlib.suppress(TailscaleError, OSError, subprocess.SubprocessError):
                 await asyncio.to_thread(tailscale_serve_remove, host, port, ours)
             self._served = None
@@ -426,20 +450,25 @@ class Runtime:
                 tailscale_serve_ensure,
                 host,
                 remote.https_port,
-                self.local_port,
+                local_port,
                 previous_ports=self._known_ports(),
             )
         except (TailscaleError, OSError, subprocess.SubprocessError) as exc:
+            if self.remote_error != str(exc):  # los reintentos no repiten el mismo aviso
+                log.warning("Acceso movil por Tailscale: %s", exc)
             self.remote_error = str(exc)
             self.remote_url = None
-            log.warning("Acceso movil por Tailscale: %s", exc)
             return
-        self._remember_port(self.local_port)
+        self._remember_port(local_port)
         self._served = (host, remote.https_port)
         self.remote_url = url
         self.remote_error = None
 
     async def close(self) -> None:
+        if self._remote_retry is not None:
+            self._remote_retry.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._remote_retry
         await self.scheduler.stop()
         await self.notifier.close()
         if self._lock is not None:
