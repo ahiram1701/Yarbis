@@ -247,22 +247,25 @@ async def test_temp_folder_is_not_a_way_out(tmp_path: Path, action: str):
     assert outside.read_text() == "original"
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="ACL de Windows")
-async def test_private_folders_outside_temp_stay_private(tmp_path: Path):
+def icacls(path: Path, *args: str) -> bytes:
     import subprocess
 
+    return subprocess.run(["icacls", str(path), *args], capture_output=True, check=True).stdout  # noqa: S603, S607
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ACL de Windows")
+async def test_private_folders_outside_temp_stay_private(tmp_path: Path):
     shared = tmp_path / "compartida"
     shared.mkdir()
+    # Un permiso heredable propio: el de la carpeta temporal del sistema varia (en CI no hay).
+    icacls(shared, "/grant", "*S-1-1-0:(OI)(CI)R")
     for name, mode in (("privada", 0o700), ("normal", 0o777)):
         code = f"import os\ndef run():\n    os.mkdir({str(shared / name)!r}, {mode})\n    return 'ok'\n"
         reply = await run_code(tmp_path / name, code, write=[str(shared)])
         assert reply.get("result") == "ok", reply
 
-    def inherits(name: str) -> bool:
-        acl = subprocess.run(["icacls", str(shared / name)], capture_output=True, check=True)  # noqa: S603, S607
-        return b"(I)" in acl.stdout
-
-    assert inherits("normal") and not inherits("privada")
+    assert b"(I)" in icacls(shared / "normal")
+    assert b"(I)" not in icacls(shared / "privada")
 
 
 async def test_subprocess_only_with_capability(tmp_path: Path):
