@@ -27,7 +27,7 @@ El botón de la rama, bajo cada respuesta terminada, copia la conversación hast
 ### Chat temporal
 El icono del fantasma, junto a «Crear conversación», abre un chat que no usa la memoria, no crea seguimientos ni avisos, y no aparece en la lista, la búsqueda ni la galería. Se borra al salir de él (con sus mensajes, artefactos y adjuntos), al cerrar la ventana o, si se cerró de golpe, la próxima vez que arranca Yarbis.
 
-**Lo que no cubre:** los archivos que Yarbis cree o cambie en tu carpeta (y las copias para «Deshacer»), los adjuntos que subas y no llegues a enviar, lo que guarde por su cuenta el proveedor del modelo y lo que haga en otros servicios. El registro de auditoría anota qué herramienta usó, pero no con qué datos.
+**Lo que no cubre:** los archivos que Yarbis cree o cambie en tu carpeta (y las copias para «Deshacer»), lo que guarde por su cuenta el proveedor del modelo y lo que haga en otros servicios. El registro de auditoría anota qué herramienta usó, pero no con qué datos.
 
 ## 2. Permisos
 Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, externa o crítica. El **modo** de la conversación decide qué se pregunta:

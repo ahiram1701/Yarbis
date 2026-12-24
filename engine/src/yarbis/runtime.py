@@ -681,6 +681,20 @@ class Runtime:
             return ""
         return followup_prompt(can_create=proactive.followups_by_yarbis)
 
+    async def _forget_attachments(self, conversation_id: str) -> None:
+        for sha in await self.store.forget_attachments_of(conversation_id):
+            await asyncio.to_thread(self.blobs.remove, sha)
+
+    async def uploaded_to(self, info: AttachmentInfo, conversation_id: str) -> None:
+        """Un adjunto subido a un chat temporal se borra con el, aunque no llegue a enviarse."""
+        conversation = await self.store.get_conversation(conversation_id)
+        if conversation is not None and not conversation.settings.get("temporary"):
+            return
+        await self.store.attachment_belongs_to(info.id, conversation_id)
+        if await self.store.get_conversation(conversation_id) is None:
+            await self._forget_attachments(conversation_id)  # salio del chat mientras subia
+            raise AttachmentError("La conversacion ya no existe")
+
     async def delete_conversation(self, conversation_id: str) -> bool:
         """Borra una conversacion. De una temporal no queda nada: ni adjuntos ni ficheros."""
         info = await self.store.get_conversation(conversation_id)
@@ -690,8 +704,7 @@ class Runtime:
             active = self.runs.active_run(conversation_id)
             if active is not None:
                 await self.runs.cancel(active)
-            for sha in await self.store.forget_attachments_of(conversation_id):
-                await asyncio.to_thread(self.blobs.remove, sha)
+            await self._forget_attachments(conversation_id)
             await self.store.delete_setting(f"todos:{conversation_id}")
             await asyncio.to_thread(self.interpreter.forget, conversation_id)
         return await self.store.delete_conversation(conversation_id)

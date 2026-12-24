@@ -495,8 +495,8 @@ class Store:
         """Borra los adjuntos que solo usa esta conversacion. Devuelve los hashes de los
         ficheros que ya no necesita nadie."""
         only_here = text(
-            "SELECT a.id, a.sha256 FROM attachments a WHERE EXISTS (SELECT 1 FROM messages m "
-            "WHERE m.conversation_id = :c AND instr(m.content_json, a.id) > 0) "
+            "SELECT a.id, a.sha256 FROM attachments a WHERE (a.temporary_in = :c OR EXISTS (SELECT 1 "
+            "FROM messages m WHERE m.conversation_id = :c AND instr(m.content_json, a.id) > 0)) "
             "AND NOT EXISTS (SELECT 1 FROM messages m "
             "WHERE m.conversation_id != :c AND instr(m.content_json, a.id) > 0) "
             "AND NOT EXISTS (SELECT 1 FROM project_files p WHERE p.attachment_id = a.id)"
@@ -1097,6 +1097,13 @@ class Store:
         async with self._session.begin() as session:
             session.add(row)
         return _attachment(row)
+
+    async def attachment_belongs_to(self, attachment_id: str, conversation_id: str) -> None:
+        """Lo subieron en ese chat temporal: se ira con el."""
+        async with self._session.begin() as session:
+            row = await session.get(AttachmentRow, attachment_id)
+            if row is not None:
+                row.temporary_in = conversation_id
 
     async def get_attachment(self, attachment_id: str) -> AttachmentInfo | None:
         async with self._session() as session:

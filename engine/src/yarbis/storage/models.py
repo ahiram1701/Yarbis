@@ -197,6 +197,8 @@ class AttachmentRow(Base):
     media_type: Mapped[str] = mapped_column(String(150))
     size: Mapped[int] = mapped_column(Integer)
     text_chars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Chat temporal al que se subio: se borra con el, aunque no llegara a enviarse.
+    temporary_in: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

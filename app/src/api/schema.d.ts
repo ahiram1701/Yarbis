@@ -6179,7 +6179,9 @@ export interface operations {
     };
     upload_attachment_api_attachments_post: {
         parameters: {
-            query?: never;
+            query?: {
+                conversation_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6243,7 +6245,9 @@ export interface operations {
     };
     capture_screen_api_screen_capture_post: {
         parameters: {
-            query?: never;
+            query?: {
+                conversation_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6257,6 +6261,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

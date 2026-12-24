@@ -219,3 +219,19 @@ async def test_provider_reports_overflow():
     with pytest.raises(ContextOverflowError):
         async for _ in provider.stream(ModelRequest(model="m", messages=[Message.user("a")])):
             pass
+
+
+async def test_small_windows_keep_shrinking_after_an_overflow():
+    from yarbis.core.compaction import Compactor
+
+    async def window():
+        return 100_000
+
+    compactor = Compactor(FakeProvider(lambda _r: [PTextDelta(text="corto")]), "m", window)
+    history = [m for _ in range(12) for m in (Message.user("u" * 500), Message.assistant("a" * 500))]
+    assert await compactor.plan(history, "", []) == 0  # cree que cabe: unos 3 500 tokens
+    compactor.overflowed()
+    count = await compactor.plan(history, "", [])
+    assert count > 0
+    assert await compactor.compact(history, count, "", [])
+    assert total_tokens(await compactor.fit(history, "", [])) < 2_000

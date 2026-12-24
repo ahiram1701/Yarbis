@@ -227,7 +227,7 @@ export function ChatView({
       setUploads((list) => [...list, { key, name: file.name, progress: 0 }]);
       const onProgress = (progress: number) => setUploads((list) => list.map((u) => (u.key === key ? { ...u, progress } : u)));
       try {
-        const [info, image]: [AttachmentInfo, string | undefined] = await Promise.all([api.uploadAttachment(file, onProgress), readPreview(file)]);
+        const [info, image]: [AttachmentInfo, string | undefined] = await Promise.all([api.uploadAttachment(file, onProgress, conversationId), readPreview(file)]);
         setPending((list) => [...list, { id: info.id, view: { name: info.name, mediaType: info.media_type, ...(image ? { image } : {}) } }]);
       } catch (e) {
         chat.setError(`${file.name}: ${String(e)}`);
@@ -285,7 +285,7 @@ export function ChatView({
     // Compartiendo pantalla: cada mensaje lleva una captura nueva.
     if (sharingScreen) {
       try {
-        const info = await api.captureScreen();
+        const info = await api.captureScreen(conversationId);
         attachments = [...attachments, { id: info.id, view: { name: info.name, mediaType: info.media_type } }];
       } catch (e) {
         chat.setError(`No pude capturar la pantalla: ${String(e)}`);

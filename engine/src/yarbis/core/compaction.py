@@ -142,7 +142,7 @@ class Compactor:
 
     def overflowed(self) -> None:
         """El proveedor rechazo la ultima peticion por larga: la ventana es menor de lo creido."""
-        self._cap = max(MIN_BUDGET, int(self._estimate * self._ratio * 0.7))
+        self._cap = max(1, int(self._estimate * self._ratio * 0.7))
 
     def view(self, history: list[Message]) -> list[Message]:
         """Lo que se envia ahora: resumen (si hay) + mensajes recientes."""
@@ -212,7 +212,8 @@ class Compactor:
         window = await self._window()
         if self._cap is not None:
             window = min(window, self._cap)
-        return max(MIN_BUDGET, int(window * FILL / self._ratio) - overhead)
+        # El minimo tambien tiene que caber en una ventana pequena.
+        return max(min(MIN_BUDGET, window // 4), int(window * FILL / self._ratio) - overhead)
 
     def _summary_message(self, history: list[Message]) -> Message:
         text = (

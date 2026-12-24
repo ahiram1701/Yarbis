@@ -1053,7 +1053,7 @@ def create_app(
     # ---------------------------------------------------- adjuntos y proyectos
 
     @app.post("/api/attachments", status_code=201)
-    async def upload_attachment(file: UploadFile) -> AttachmentInfo:
+    async def upload_attachment(file: UploadFile, conversation_id: str | None = None) -> AttachmentInfo:
         # Por bloques a un temporal del almacen: un fichero de 2 GB no pasa entero por la RAM.
         tmp = runtime.blobs.temp_path()
         try:
@@ -1065,7 +1065,10 @@ def create_app(
                         limit = MAX_UPLOAD_BYTES // (1024 * 1024 * 1024)
                         raise HTTPException(413, f"El fichero supera {limit} GB")
                     await asyncio.to_thread(handle.write, block)
-            return await runtime.ingest_file(tmp, file.filename or "adjunto", file.content_type)
+            info = await runtime.ingest_file(tmp, file.filename or "adjunto", file.content_type)
+            if conversation_id:
+                await runtime.uploaded_to(info, conversation_id)
+            return info
         except AttachmentError as exc:
             raise HTTPException(422, str(exc)) from exc
         finally:
@@ -1082,7 +1085,7 @@ def create_app(
             raise HTTPException(502, f"No pude hablar con ComfyUI: {exc}") from exc
 
     @app.post("/api/screen/capture", status_code=201)
-    async def capture_screen() -> AttachmentInfo:
+    async def capture_screen(conversation_id: str | None = None) -> AttachmentInfo:
         """Captura la pantalla del equipo del motor y la guarda como adjunto ("Compartir pantalla")."""
         from yarbis.computer import ComputerError
 
@@ -1091,7 +1094,13 @@ def create_app(
         except ComputerError as exc:
             raise HTTPException(503, str(exc)) from exc
         stamp = time.strftime("%H%M%S")
-        return await runtime.ingest(screen.png, f"pantalla-{stamp}.png", "image/png")
+        info = await runtime.ingest(screen.png, f"pantalla-{stamp}.png", "image/png")
+        if conversation_id:
+            try:
+                await runtime.uploaded_to(info, conversation_id)
+            except AttachmentError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        return info
 
     @app.get("/api/attachments/{attachment_id}")
     async def attachment_info(attachment_id: str) -> AttachmentInfo:

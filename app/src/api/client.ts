@@ -273,14 +273,15 @@ export class ApiClient {
     this.request<string[]>("GET", `/api/images/comfyui/checkpoints${url ? `?url=${encodeURIComponent(url)}` : ""}`);
 
   /** "Compartir pantalla": captura del equipo del motor, ya guardada como adjunto. */
-  captureScreen(): Promise<AttachmentInfo> {
-    return this.request<AttachmentInfo>("POST", "/api/screen/capture");
+  captureScreen(conversationId?: string): Promise<AttachmentInfo> {
+    return this.request<AttachmentInfo>("POST", `/api/screen/capture${conversationId ? `?conversation_id=${conversationId}` : ""}`);
   }
 
-  async uploadAttachment(file: File, onProgress?: (fraction: number) => void): Promise<AttachmentInfo> {
+  /** `conversationId`: donde se sube (si es un chat temporal, se borra con el aunque no se envie). */
+  async uploadAttachment(file: File, onProgress?: (fraction: number) => void, conversationId?: string): Promise<AttachmentInfo> {
     const form = new FormData();
     form.append("file", file, file.name);
-    const url = `${this.conn.baseUrl}/api/attachments`;
+    const url = `${this.conn.baseUrl}/api/attachments${conversationId ? `?conversation_id=${conversationId}` : ""}`;
     if (onProgress && typeof XMLHttpRequest !== "undefined") {
       return new Promise<AttachmentInfo>((resolve, reject) => {
         const xhr = new XMLHttpRequest();

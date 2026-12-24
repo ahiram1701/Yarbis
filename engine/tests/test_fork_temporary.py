@@ -204,3 +204,25 @@ async def test_a_locked_attachment_does_not_keep_the_chat(make_runtime, monkeypa
         patch.setattr("pathlib.Path.unlink", locked)
         assert await runtime.delete_conversation(conv.id)
     assert await runtime.store.get_conversation(conv.id) is None
+
+
+async def test_uploads_never_sent_go_with_the_temporary_chat(make_runtime):
+    runtime = await make_runtime()
+    ids = {t: (await runtime.store.create_conversation("T", temporary=t)).id for t in (True, False)}
+    async with web(runtime) as client:
+
+        async def upload(conversation_id: str, data: bytes):
+            return await client.post(
+                f"/api/attachments?conversation_id={conversation_id}",
+                files={"file": ("n.txt", data, "text/plain")},
+            )
+
+        secret, kept = [(await upload(ids[t], b"a%d" % t)).json() for t in (True, False)]
+        for conversation_id in ids.values():
+            assert (await client.delete(f"/api/conversations/{conversation_id}")).status_code == 204
+        assert await runtime.store.get_attachment(secret["id"]) is None
+        assert await runtime.store.get_attachment(kept["id"]) is not None
+        # La subida acaba despues de salir del chat.
+        assert (await upload(ids[True], b"tarde")).status_code == 422
+    stored = [p for p in (runtime.home / "blobs").rglob("*") if p.is_file()] if runtime.home else []
+    assert {p.read_bytes() for p in stored} == {b"a0"}
