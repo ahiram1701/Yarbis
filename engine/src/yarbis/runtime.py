@@ -36,6 +36,7 @@ from yarbis.checkpoints import CheckpointStore
 from yarbis.computer import ComputerController
 from yarbis.config import McpServerConfig, Settings, yarbis_home
 from yarbis.core.bus import EventBus
+from yarbis.core.compaction import Compactor
 from yarbis.core.events import TERMINAL_EVENT_TYPES, Event
 from yarbis.core.loop import AgentConfig, AgentRunner
 from yarbis.core.messages import ContentBlock, DocumentBlock, ImageBlock, Message, TextBlock
@@ -51,7 +52,14 @@ from yarbis.permissions import GrantStore, Mode, PermissionPolicy, Rule, Workspa
 from yarbis.plugins import PluginStore
 from yarbis.proactive import Notifier, Scheduler
 from yarbis.providers.base import ModelProvider, ModelRequest, PTextDelta
-from yarbis.providers.factory import ModelInfo, build_provider, friendly_error, list_model_infos
+from yarbis.providers.factory import (
+    DEFAULT_WINDOW,
+    ModelInfo,
+    build_provider,
+    context_window,
+    friendly_error,
+    list_model_infos,
+)
 from yarbis.remote import (
     REMOTE_TOKEN_SECRET,
     BackgroundLock,
@@ -86,8 +94,15 @@ class Overrides:
     mode: Mode | None = None
     workspace: Path | None = None
     embedder: Embedder | None = None
+    context_window: int | None = None
 
 
+TEMPORARY_PROMPT = """
+# Chat temporal
+Esta conversacion se borra al cerrarla. No tienes memoria a largo plazo ni seguimientos aqui: no
+ofrezcas recordar nada y, si te lo piden, explica que en un chat temporal no se guarda.
+"""
+WINDOW_TTL = 60.0  # la ventana de Ollama local cambia al cargar el modelo
 MODELS_TTL = 300.0  # segundos de cache de la lista de modelos
 # Segundos entre intentos de publicar en Tailscale; el ultimo se repite.
 REMOTE_RETRY_DELAYS = (2.0, 5.0, 10.0, 20.0, 30.0, 60.0)
@@ -133,6 +148,7 @@ class Runtime:
     _remote_lock: asyncio.Lock = field(init=False, default_factory=asyncio.Lock)
     _remote_retry: asyncio.Task[None] | None = field(init=False, default=None)
     _models: dict[str, tuple[float, ProviderModelsResult]] = field(init=False, default_factory=dict)
+    _windows: dict[tuple[str, str], tuple[float, int]] = field(init=False, default_factory=dict)
     _lock: BackgroundLock | None = field(init=False, default=None)
     # Politicas de las ejecuciones en curso: cambiar el modo (en el chat o en Ajustes) vale
     # ya para la respuesta que esta en marcha, no solo para la siguiente.
@@ -267,6 +283,7 @@ class Runtime:
         if self.background:
             await self.apply_telegram()
         await self.apply_remote()
+        self._windows.clear()
         self._models.clear()  # puede haber cambiado una URL o una clave
         await self.refresh_live_policies()
         self.events.publish("settings.updated")
@@ -319,6 +336,12 @@ class Runtime:
             return False
         self._lock = lock
         self.background = True
+        # Chats temporales que se quedaron abiertos al cerrar de golpe.
+        for conversation_id in await self.store.temporary_conversations():
+            try:
+                await self.delete_conversation(conversation_id)
+            except Exception:  # se reintenta en el proximo arranque; lo demas tiene que arrancar
+                log.exception("No se pudo borrar el chat temporal %s", conversation_id)
         self.scheduler.start()
         await self.apply_telegram()
         site = bundled_site_packages()
@@ -359,6 +382,19 @@ class Runtime:
 
     def forget_models(self) -> None:
         self._models.clear()
+
+    async def model_window(self, provider_id: str | None, model: str) -> int:
+        """Ventana de contexto del modelo (con cache corta)."""
+        if self.overrides.context_window is not None or self.overrides.provider is not None:
+            return self.overrides.context_window or DEFAULT_WINDOW
+        settings = self.settings.provider(provider_id)
+        key = (settings.id, model)
+        cached = self._windows.get(key)
+        if cached and time.monotonic() - cached[0] < WINDOW_TTL:
+            return cached[1]
+        window = await context_window(settings, self.secrets, model)
+        self._windows[key] = (time.monotonic(), window)
+        return window
 
     async def provider_models(self, provider_id: str, *, refresh: bool = False) -> ProviderModelsResult:
         """Modelos de un proveedor con cache corta (Ollama tarda en responder /api/show)."""
@@ -645,6 +681,34 @@ class Runtime:
             return ""
         return followup_prompt(can_create=proactive.followups_by_yarbis)
 
+    async def _forget_attachments(self, conversation_id: str) -> None:
+        for sha in await self.store.forget_attachments_of(conversation_id):
+            await asyncio.to_thread(self.blobs.remove, sha)
+
+    async def uploaded_to(self, info: AttachmentInfo, conversation_id: str) -> None:
+        """Un adjunto subido a un chat temporal se borra con el, aunque no llegue a enviarse."""
+        conversation = await self.store.get_conversation(conversation_id)
+        if conversation is not None and not conversation.settings.get("temporary"):
+            return
+        await self.store.attachment_belongs_to(info.id, conversation_id)
+        if await self.store.get_conversation(conversation_id) is None:
+            await self._forget_attachments(conversation_id)  # salio del chat mientras subia
+            raise AttachmentError("La conversacion ya no existe")
+
+    async def delete_conversation(self, conversation_id: str) -> bool:
+        """Borra una conversacion. De una temporal no queda nada: ni adjuntos ni ficheros."""
+        info = await self.store.get_conversation(conversation_id)
+        if info is None:
+            return False
+        if info.settings.get("temporary"):
+            active = self.runs.active_run(conversation_id)
+            if active is not None:
+                await self.runs.cancel(active)
+            await self._forget_attachments(conversation_id)
+            await self.store.delete_setting(f"todos:{conversation_id}")
+            await asyncio.to_thread(self.interpreter.forget, conversation_id)
+        return await self.store.delete_conversation(conversation_id)
+
     async def _runner_factory(
         self,
         conversation_id: str,
@@ -677,13 +741,23 @@ class Runtime:
                 # conversacion (o su proyecto) no se pierde.
                 await self.refresh_live_policies(conversation_id)
 
+        temporary = bool(conv.get("temporary"))
+
         async def audit(entry: dict[str, object]) -> None:
+            if temporary:  # que herramienta se uso, pero no con que
+                entry = {k: v for k, v in entry.items() if k != "input"}
             await self.store.audit(
                 str(entry.get("kind", "event")), {**entry, "conversation_id": conversation_id}
             )
 
         await self.mcp.wait_ready(5.0)
         registry = self.tool_registry()
+        if temporary:
+            registry = ToolRegistry(
+                d
+                for n in registry.names()
+                if (d := registry.get(n)) is not None and d.category not in ("memory", "followups")
+            )
         executor = ToolExecutor(
             registry, policy, approver=approver, audit=audit, on_remember=self.remember_permission
         )
@@ -694,12 +768,26 @@ class Runtime:
             name=self.settings.appearance.assistant_name,
             extra=prompt_section(skills)
             + (await self.project_prompt(project) if project else "")
-            + self._followup_prompt()
+            + (TEMPORARY_PROMPT if temporary else self._followup_prompt())
             + (VOICE_PROMPT if voice else "")
             + (RESEARCH_PROMPT if research else ""),
         )
         max_turns = max(self.settings.max_turns, 40) if research else self.settings.max_turns
         config = AgentConfig(model=model, system_prompt=base_prompt, max_turns=max_turns)
+
+        async def window() -> int:
+            return await self.model_window(provider_id, model)
+
+        async def save_summary(count: int, summary: str) -> None:
+            await self.store.save_summary(conversation_id, count, summary)
+
+        compactor = Compactor(
+            provider,
+            model,
+            window,
+            saved=await self.store.get_summary(conversation_id),
+            save=save_summary,
+        )
 
         def build_subagent(agent: AgentType, depth: int) -> AgentRunner:
             # Interseccion con las herramientas del padre; sin crear mas al limite.
@@ -714,7 +802,12 @@ class Runtime:
                 on_remember=self.remember_permission,
             )
             prompt = f"{agent.prompt}\n\n{base_prompt}"
-            return AgentRunner(provider, child, AgentConfig(model=model, system_prompt=prompt))
+            return AgentRunner(
+                provider,
+                child,
+                AgentConfig(model=model, system_prompt=prompt),
+                Compactor(provider, model, window),
+            )
 
         def subagent_context(parent: ToolContext, hub: SubagentHub) -> ToolContext:
             return ToolContext(
@@ -766,4 +859,4 @@ class Runtime:
             },
         )
         ctx.on_close.append(hub.close)
-        return AgentRunner(provider, executor, config), ctx
+        return AgentRunner(provider, executor, config, compactor), ctx

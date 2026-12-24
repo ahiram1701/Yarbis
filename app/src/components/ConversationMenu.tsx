@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, FileDown, Folder, FolderMinus, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, FileDown, Folder, FolderMinus, GitBranch, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ConversationInfo, ProjectInfo } from "../api/types";
@@ -16,11 +16,14 @@ export function ConversationMenu({
   openSignal = 0,
   className = "",
   onExport,
+  onFork,
   confirmDelete = false,
   visible = false,
 }: {
   /** Copiar la conversacion como Markdown (solo en la cabecera del chat). */
   onExport?: () => void;
+  /** Seguir en una copia de toda la conversacion. */
+  onFork?: () => void;
   /** Pedir confirmacion dentro del propio menu antes de borrar. */
   confirmDelete?: boolean;
   /** Boton siempre visible (en la cabecera; en la fila aparece al pasar el raton). */
@@ -184,6 +187,11 @@ export function ConversationMenu({
                 {conversation.archived ? <ArchiveRestore className="size-4 text-muted" /> : <Archive className="size-4 text-muted" />}
                 {conversation.archived ? "Desarchivar" : "Archivar"}
               </button>
+              {onFork && (
+                <button type="button" role="menuitem" className={item} onClick={() => pick(onFork)}>
+                  <GitBranch className="size-4 text-muted" /> Continuar en otra
+                </button>
+              )}
               {onExport && (
                 <button type="button" role="menuitem" className={item} onClick={() => pick(onExport)}>
                   <FileDown className="size-4 text-muted" /> Copiar como Markdown

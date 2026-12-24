@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator
 from typing import Any, Literal, Protocol
 
@@ -61,6 +62,21 @@ ProviderEvent = PTextDelta | PThinkingDelta | PToolCall | PUsage | PStop
 
 class ProviderError(RuntimeError):
     """Fallo del proveedor con un mensaje apto para el usuario."""
+
+
+class ContextOverflowError(ProviderError):
+    """La conversacion no cabe en la ventana del modelo."""
+
+
+_OVERFLOW = re.compile(
+    r"context[ _]?(length|window|size)|maximum context|prompt is too long|input is too long"
+    r"|too many (input )?tokens|exceeds? .{0,40}(token|context)",
+    re.IGNORECASE,
+)
+
+
+def is_context_overflow(detail: str) -> bool:
+    return _OVERFLOW.search(detail) is not None
 
 
 class ModelProvider(Protocol):

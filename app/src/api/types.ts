@@ -86,8 +86,12 @@ export type ToolCallFinished = S["ToolCallFinished"];
 export type PermissionRequested = S["PermissionRequested"];
 export type PermissionResolved = S["PermissionResolved"];
 export type MessageCompleted = S["MessageCompleted"];
+export type MessageQueued = S["MessageQueued"];
+export type MessageDelivered = S["MessageDelivered"];
+export type MessageUnqueued = S["MessageUnqueued"];
 export type Usage = S["Usage"];
 export type SubagentEvent = S["SubagentEvent"];
+export type ContextCompacted = S["ContextCompacted"];
 export type RunFinished = S["RunFinished"];
 export type RunFailed = S["RunFailed"];
 export type RunCancelled = S["RunCancelled"];
@@ -102,9 +106,13 @@ export type RunEvent =
   | PermissionRequested
   | PermissionResolved
   | MessageCompleted
+  | MessageQueued
+  | MessageDelivered
+  | MessageUnqueued
   | Usage
   | SubagentEvent
   | ArtifactUpdated
+  | ContextCompacted
   | RunFinished
   | RunFailed
   | RunCancelled;

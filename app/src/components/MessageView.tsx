@@ -1,4 +1,4 @@
-import { Brain, FileText, Pencil, RotateCcw, Share } from "lucide-react";
+import { Brain, FileText, GitBranch, Pencil, RotateCcw, Share } from "lucide-react";
 import { isValidElement, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -19,6 +19,7 @@ export function MessageView({
   showIdentity = false,
   onRegenerate,
   onEdit,
+  onFork,
   searchOutputs = [],
   api,
 }: {
@@ -28,6 +29,8 @@ export function MessageView({
   searchOutputs?: (string | undefined)[];
   /** Solo en tu ultimo mensaje, sin nada ejecutandose: cambiar el texto y volver a pedir. */
   onEdit?: (text: string) => void;
+  /** Al final de cada turno terminado: seguir desde aqui en otra conversacion. */
+  onFork?: () => void;
   /** Solo en la ultima respuesta, cuando no hay nada ejecutandose. */
   onRegenerate?: () => void;
   onOpenArtifact?: (id: string) => void;
@@ -146,11 +149,12 @@ export function MessageView({
           <span />
         </span>
       )}
-      {!item.streaming && (item.text || onRegenerate) && (
+      {!item.streaming && (item.text || onRegenerate || onFork) && (
         <div className="mt-1 flex items-center gap-0.5">
           {item.text && <CopyButton text={item.text} label="Copiar respuesta" className="reveal" />}
           {item.text && canShare() && <ActionButton label="Compartir respuesta" icon={Share} onClick={() => void share(item.text)} />}
           {onRegenerate && <RegenerateButton onClick={onRegenerate} className="reveal" />}
+          {onFork && <ActionButton label="Continuar en otra conversación" icon={GitBranch} onClick={onFork} />}
           {item.at && <time className="reveal px-1 text-[11px] text-muted" dateTime={item.at}>{timeLabel(item.at)}</time>}
         </div>
       )}

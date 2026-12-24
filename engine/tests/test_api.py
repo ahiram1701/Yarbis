@@ -199,9 +199,7 @@ class TestConversationsAndRuns:
         run_id = (
             await client.post(f"/api/conversations/{conv['id']}/messages", json={"text": "a"}, headers=AUTH)
         ).json()["run_id"]
-        busy = await client.post(
-            f"/api/conversations/{conv['id']}/messages", json={"text": "b"}, headers=AUTH
-        )
+        busy = await client.post(f"/api/conversations/{conv['id']}/regenerate", headers=AUTH)
         assert busy.status_code == 409
         assert (await client.delete(f"/api/conversations/{conv['id']}", headers=AUTH)).status_code == 409
         assert (await client.post(f"/api/runs/{run_id}/cancel", headers=AUTH)).status_code == 204

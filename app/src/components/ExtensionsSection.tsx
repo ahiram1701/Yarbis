@@ -1,4 +1,4 @@
-import { Plug, RefreshCw, Trash2 } from "lucide-react";
+import { LogOut, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { CatalogEntry, McpServerConfig, McpServerStatus, PluginInfo, Settings, SkillInfo } from "../api/types";
@@ -15,7 +15,8 @@ type Props = { api: ApiClient; settings: Settings; update: (patch: Partial<Setti
 
 function fromCatalog(entry: CatalogEntry, values: Record<string, string>): McpServerConfig {
   const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? "");
-  return { ...entry.server, args: (entry.server.args ?? []).map(fill), enabled: true };
+  const clientId = fill(entry.server.oauth_client_id ?? "").trim();
+  return { ...entry.server, args: (entry.server.args ?? []).map(fill), oauth_client_id: clientId, enabled: true };
 }
 
 /** Conectores MCP, skills y plugins. Los cambios de configuracion se aplican con "Guardar". */
@@ -50,6 +51,8 @@ export function ExtensionsSection({ api, settings, update }: Props) {
   const addPreset = () => {
     if (!entry) return;
     if (servers.some((s) => s.name === entry.server.name)) return setMessage(`Ya existe un servidor ${entry.server.name}`);
+    const missing = entry.inputs.find((i) => !inputs[i.key]?.trim());
+    if (missing) return setMessage(`Falta: ${missing.label}`);
     setServers([...servers, fromCatalog(entry, inputs)]);
     setPreset("");
     setInputs({});
@@ -105,6 +108,11 @@ export function ExtensionsSection({ api, settings, update }: Props) {
                         <RefreshCw className="size-4" />
                       </button>
                     )}
+                    {st && config?.oauth && st.state === "connected" && (
+                      <button type="button" className="btn-icon" aria-label={`Cerrar sesión en ${name}`} title="Cerrar sesión y volver a entrar" onClick={() => void api.mcpLogout(name).then(refresh)}>
+                        <LogOut className="size-4" />
+                      </button>
+                    )}
                     {config && (
                       <button type="button" className="btn-icon" aria-label={`Quitar ${name}`} onClick={() => setServers(servers.filter((s) => s.name !== name))}>
                         <Trash2 className="size-4" />
@@ -140,6 +148,20 @@ export function ExtensionsSection({ api, settings, update }: Props) {
           {entry && (
             <>
               {entry.requires && <p className="text-xs text-muted">Necesita: {entry.requires}</p>}
+              {(entry.steps ?? []).length > 0 && (
+                <div className="space-y-1 text-xs" data-testid="connector-steps">
+                  <ol className="list-decimal space-y-1 pl-5">
+                    {entry.steps?.map((step) => (
+                      <li key={step} className="break-words">{step}</li>
+                    ))}
+                  </ol>
+                  {entry.help_url && (
+                    <a className="text-accent underline" href={entry.help_url} target="_blank" rel="noreferrer">
+                      Guía oficial
+                    </a>
+                  )}
+                </div>
+              )}
               {entry.inputs.map((i) => (
                 <input key={i.key} className="input" aria-label={i.label} placeholder={i.label} value={inputs[i.key] ?? ""} onChange={(e) => setInputs({ ...inputs, [i.key]: e.target.value })} />
               ))}

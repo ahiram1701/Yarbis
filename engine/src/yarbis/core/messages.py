@@ -82,3 +82,39 @@ class Message(BaseModel):
     @property
     def tool_results(self) -> list[ToolResultBlock]:
         return [block for block in self.content if isinstance(block, ToolResultBlock)]
+
+
+INTERRUPTED = "Interrumpido: la herramienta no llego a terminar. Puede haber hecho parte del trabajo."
+
+
+def repair_history(messages: list[Message]) -> list[Message]:
+    """Pone un resultado a cada `tool_use` que se quedo sin el (se detuvo o se cerro a medias).
+
+    Los proveedores exigen que cada llamada tenga su resultado justo despues. Se mira solo el
+    mensaje siguiente: los ids se pueden repetir a lo largo de la conversacion."""
+    out: list[Message] = []
+    for index, message in enumerate(messages):
+        previous = messages[index - 1] if index else None
+        if previous is not None and previous.role == "assistant" and message.role == "user":
+            missing = _missing_results(previous, message)
+            if missing:
+                message = Message(role="user", content=[*message.tool_results, *missing, *_others(message)])
+        elif previous is not None and previous.role == "assistant" and previous.tool_uses:
+            out.append(Message(role="user", content=list(_missing_results(previous, None))))
+        out.append(message)
+    if out and out[-1].role == "assistant" and out[-1].tool_uses:
+        out.append(Message(role="user", content=list(_missing_results(out[-1], None))))
+    return out
+
+
+def _missing_results(assistant: Message, after: Message | None) -> list[ToolResultBlock]:
+    done = {r.tool_use_id for r in after.tool_results} if after else set[str]()
+    return [
+        ToolResultBlock(tool_use_id=call.id, content=INTERRUPTED, is_error=True)
+        for call in assistant.tool_uses
+        if call.id not in done
+    ]
+
+
+def _others(message: Message) -> list[ContentBlock]:
+    return [block for block in message.content if not isinstance(block, ToolResultBlock)]

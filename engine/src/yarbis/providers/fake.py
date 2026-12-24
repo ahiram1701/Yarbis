@@ -133,6 +133,7 @@ def demo_script(request: ModelRequest) -> Turn:
     - "recuerdame <cosa>": crea un seguimiento para manana.
     - "abre <programa>": `computer_open` (dispara el permiso para controlar el equipo).
     - un seguimiento que vence: pregunta por el (o, si es una revision, "sin novedades").
+    - "tarea larga": mira la carpeta y escribe despacio (para escribirle mientras trabaja).
     - tras un resultado de herramienta: "Hecho." / "No pude: ...".
     - cualquier otra cosa: eco en varios deltas, con algo de markdown.
     """
@@ -147,6 +148,8 @@ def demo_script(request: ModelRequest) -> Turn:
         return [PTextDelta(text=f"Esto encontré: {cites}")]
     if last.tool_results and last.tool_results[0].tool_use_id.startswith(DEMO_IDS):
         return [PTextDelta(text=f"Resultado: {last.tool_results[0].content}")]
+    if last.tool_results and last.tool_results[0].tool_use_id == "demo-long":
+        return [PTextDelta(text=f"Paso {i}. ") for i in range(1, 121)]
     if last.tool_results:
         result = last.tool_results[0]
         text = f"No pude: {result.content}" if result.is_error else "Hecho. He escrito **nota.txt**."
@@ -159,6 +162,8 @@ def demo_script(request: ModelRequest) -> Turn:
     if text.lower() == "proyecto?":
         match = re.search(r"# Proyecto: (.+)", request.system)
         return [PTextDelta(text=f"Proyecto activo: {match.group(1) if match else 'ninguno'}")]
+    if text.lower() == "tarea larga":
+        return [PToolCall(id="demo-long", name="list_dir", input={})]
     if text.lower() == "python demo":
         return [PToolCall(id="demo-python", name="python_exec", input={"code": DEMO_PYTHON})]
     if text.lower().startswith("busca "):

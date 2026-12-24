@@ -8,6 +8,7 @@ from typing import Any
 import openai
 
 from yarbis.providers.base import (
+    ContextOverflowError,
     ModelRequest,
     ProviderError,
     ProviderEvent,
@@ -17,6 +18,7 @@ from yarbis.providers.base import (
     PToolCall,
     PUsage,
     StopReason,
+    is_context_overflow,
 )
 from yarbis.providers.openai_format import parse_tool_arguments, to_openai_messages, to_openai_tools
 
@@ -91,6 +93,10 @@ class OpenAICompatProvider:
             hint = " ¿Esta Ollama abierto?" if self.name == "ollama" else ""
             raise ProviderError(f"No pude conectar con {self.name} ({self._client.base_url}).{hint}") from exc
         except openai.APIStatusError as exc:
+            if exc.status_code in (400, 413, 422, 500) and is_context_overflow(exc.message):
+                raise ContextOverflowError(
+                    f"La conversacion no cabe en la ventana de contexto de {request.model}."
+                ) from exc
             raise ProviderError(
                 status_message(self.name, request.model, exc.status_code, exc.message)
             ) from exc

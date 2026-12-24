@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import shutil
 import sys
 from dataclasses import dataclass
@@ -80,6 +81,11 @@ class Interpreter:
     @property
     def ready(self) -> bool:
         return (self.site / ".ready").exists()
+
+    def forget(self, conversation_id: str) -> None:
+        """Borra la carpeta de trabajo de una conversacion."""
+        if re.fullmatch(r"[0-9a-f]{32}", conversation_id):
+            shutil.rmtree(self.root / "work" / conversation_id, ignore_errors=True)
 
     def workdir(self, conversation_id: str | None) -> Path:
         path = self.root / "work" / (conversation_id or "sin-conversacion")

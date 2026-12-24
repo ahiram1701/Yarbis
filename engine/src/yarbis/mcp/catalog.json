@@ -55,5 +55,115 @@
     "server": {"name": "thinking", "transport": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"], "risk": "read"},
     "inputs": [],
     "requires": "Node.js (npx)"
+  },
+  {
+    "id": "notion",
+    "label": "Notion",
+    "description": "Buscar, leer y escribir páginas y bases de datos de Notion (servidor oficial).",
+    "server": {
+      "name": "notion",
+      "transport": "http",
+      "url": "https://mcp.notion.com/mcp",
+      "oauth": true,
+      "risk": "external"
+    },
+    "inputs": [],
+    "requires": "Iniciar sesión en Notion (se abre el navegador)"
+  },
+  {
+    "id": "linear",
+    "label": "Linear",
+    "description": "Issues, proyectos y comentarios de Linear (servidor oficial).",
+    "server": {
+      "name": "linear",
+      "transport": "http",
+      "url": "https://mcp.linear.app/mcp",
+      "oauth": true,
+      "risk": "external"
+    },
+    "inputs": [],
+    "requires": "Iniciar sesión en Linear (se abre el navegador)"
+  },
+  {
+    "id": "todoist",
+    "label": "Todoist",
+    "description": "Tareas y proyectos de Todoist (servidor oficial).",
+    "server": {
+      "name": "todoist",
+      "transport": "http",
+      "url": "https://ai.todoist.net/mcp",
+      "oauth": true,
+      "risk": "external"
+    },
+    "inputs": [],
+    "requires": "Iniciar sesión en Todoist (se abre el navegador)"
+  },
+  {
+    "id": "gmail",
+    "label": "Gmail",
+    "description": "Buscar y leer correos, etiquetarlos y preparar borradores (servidor oficial de Google).",
+    "server": {
+      "name": "gmail",
+      "transport": "http",
+      "url": "https://gmailmcp.googleapis.com/mcp/v1",
+      "oauth": true,
+      "oauth_client_id": "{client_id}",
+      "oauth_client_secret": "google-oauth-secret",
+      "risk": "external"
+    },
+    "inputs": [
+      {
+        "key": "client_id",
+        "label": "ID de cliente (termina en .apps.googleusercontent.com)"
+      }
+    ],
+    "requires": "Un cliente OAuth propio de Google Cloud (gratis, unos 5 minutos)",
+    "secrets": [
+      "google-oauth-secret"
+    ],
+    "steps": [
+      "Abre la guía de Google y crea (o elige) un proyecto en Google Cloud.",
+      "Activa estas dos API: Gmail API y Gmail MCP API.",
+      "En Google Auth Platform → Audience elige Internal. Si no te deja, External, y añádete en Test users.",
+      "En Clients → Create client elige «Web application» y marca «Use this client for an AI-powered agent».",
+      "En Authorized redirect URIs añade exactamente http://127.0.0.1:33418/callback",
+      "Copia aquí el ID de cliente. El secreto va en Ajustes → Claves → google-oauth-secret. Gmail y Calendar pueden compartir los dos.",
+      "Google pide una confirmación suya para enviar o borrar correos, y Yarbis aún no la admite: puede que solo deje el borrador listo y lo envíes tú."
+    ],
+    "help_url": "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server"
+  },
+  {
+    "id": "google-calendar",
+    "label": "Google Calendar",
+    "description": "Ver, crear y cambiar eventos de tu calendario (servidor oficial de Google).",
+    "server": {
+      "name": "google-calendar",
+      "transport": "http",
+      "url": "https://calendarmcp.googleapis.com/mcp/v1",
+      "oauth": true,
+      "oauth_client_id": "{client_id}",
+      "oauth_client_secret": "google-oauth-secret",
+      "risk": "external"
+    },
+    "inputs": [
+      {
+        "key": "client_id",
+        "label": "ID de cliente (termina en .apps.googleusercontent.com)"
+      }
+    ],
+    "requires": "Un cliente OAuth propio de Google Cloud (gratis, unos 5 minutos)",
+    "secrets": [
+      "google-oauth-secret"
+    ],
+    "steps": [
+      "Abre la guía de Google y crea (o elige) un proyecto en Google Cloud.",
+      "Activa estas dos API: Google Calendar API y Calendar MCP API.",
+      "En Google Auth Platform → Audience elige Internal. Si no te deja, External, y añádete en Test users.",
+      "En Clients → Create client elige «Web application» y marca «Use this client for an AI-powered agent».",
+      "En Authorized redirect URIs añade exactamente http://127.0.0.1:33418/callback",
+      "Copia aquí el ID de cliente. El secreto va en Ajustes → Claves → google-oauth-secret. Gmail y Calendar pueden compartir los dos.",
+      "Google pide una confirmación suya para algunos cambios en eventos compartidos, y Yarbis aún no la admite: esos cambios pueden fallar."
+    ],
+    "help_url": "https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server"
   }
 ]

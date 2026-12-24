@@ -122,6 +122,37 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const api = useMemo(() => initialApi, [initialApi]);
   const [conversations, setConversations] = useState<ConversationInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  // Chat temporal abierto: no esta en la lista y se borra al salir de el.
+  const temporary = useRef<string | null>(null);
+  const creatingTemporary = useRef(false); // una doble pulsacion crearia dos
+  const runningRef = useRef<ReadonlySet<string>>(new Set());
+  /** Unica forma de cambiar de conversacion. False: te quedas en el chat temporal. */
+  const select = useCallback(
+    (next: string | null | ((current: string | null) => string | null)): boolean => {
+      const leaving = temporary.current;
+      const target = typeof next === "function" ? next(selectedRef.current) : next;
+      if (leaving && target !== leaving) {
+        const working = runningRef.current.has(leaving);
+        if (working && !window.confirm("Este chat temporal sigue trabajando. ¿Detenerlo y borrarlo?")) return false;
+        temporary.current = null;
+        api.deleteConversation(leaving).catch(toast.error);
+      }
+      selectedRef.current = target;
+      setSelected(target);
+      return true;
+    },
+    [api],
+  );
+  const selectedRef = useRef(selected);
+  // Al cerrar o recargar la pagina tampoco queda nada (si no llega, lo borra el motor al arrancar).
+  useEffect(() => {
+    const leave = (e: PageTransitionEvent) => {
+      if (!temporary.current || e.persisted) return;
+      void api.deleteConversation(temporary.current, true).catch(() => {});
+    };
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, [api]);
   // Resultado de busqueda «en mensajes»: abrir la conversacion con la busqueda ya escrita.
   const [jumpSearch, setJumpSearch] = useState<{ id: string; query: string; n: number } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -138,6 +169,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   }, [selected]);
   // Conversaciones que estan respondiendo y respuestas que aun no has visto (barra lateral).
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
+  runningRef.current = running;
   const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
   const [defaultMode, setDefaultMode] = useState<Mode>("ask");
   const [defaultModel, setDefaultModel] = useState<{ provider: string; model: string } | null>(null);
@@ -165,7 +197,9 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         setConversations(list);
         setProjects(projectList);
         // El listado sabe que ejecuciones siguen en curso (p. ej. tras recargar).
-        setRunning(new Set(list.filter((c) => c.running).map((c) => c.id)));
+        // El chat temporal no sale en el: se conserva lo que dijeron los eventos.
+        const ids = list.filter((c) => c.running).map((c) => c.id);
+        setRunning((set) => new Set(temporary.current && set.has(temporary.current) ? [...ids, temporary.current] : ids));
       }
       return list;
     } catch (e) {
@@ -191,13 +225,11 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   }, [api]);
 
   useEffect(() => {
-    void refresh().then((list) => setSelected((current) => current ?? list[0]?.id ?? null));
+    void refresh().then((list) => select((current) => current ?? list[0]?.id ?? null));
     loadDefaults();
   }, [refresh, loadDefaults]);
 
   // Lo que hagan el movil u otra ventana aparece aqui sin recargar.
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => {
@@ -213,7 +245,8 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         if (id !== selectedRef.current || document.visibilityState !== "visible") setUnread((set) => with_(set, id, true));
       }
       if (event.type === "conversation.deleted" && event.conversation_id === selectedRef.current) {
-        void refresh().then((list) => setSelected(list[0]?.id ?? null));
+        temporary.current = null; // ya no existe: no hay que borrarlo otra vez
+        void refresh().then((list) => select(list[0]?.id ?? null));
       } else if (
         event.type.startsWith("conversation.") ||
         event.type === "message.created" ||
@@ -239,13 +272,43 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     // en vez de acumular "Nueva conversación" vacias en la lista.
     const blank = conversations.find((c) => DEFAULT_TITLES.has(c.title));
     if (blank) {
-      setSelected(blank.id);
+      select(blank.id);
       return;
     }
     try {
       const created = await api.createConversation(project ? { project_id: project } : {});
       await refresh();
-      setSelected(created.id);
+      select(created.id);
+    } catch (e) {
+      setError(e);
+    }
+  };
+
+  const newTemporary = async () => {
+    setShowSettings(false);
+    setEditingProject(null);
+    setShowGallery(false);
+    setMenu(false);
+    if (creatingTemporary.current || !select(null)) return;
+    creatingTemporary.current = true;
+    try {
+      const created = await api.createConversation({ title: "Chat temporal", temporary: true });
+      temporary.current = created.id;
+      select(created.id);
+    } catch (e) {
+      setError(e);
+    } finally {
+      creatingTemporary.current = false;
+    }
+  };
+
+  /** Seguir en una copia: la original queda como esta. */
+  const fork = async (id: string, until: { turn: number; text: string } | null = null) => {
+    try {
+      const created = await api.forkConversation(id, until);
+      await refresh();
+      select(created.id);
+      toast.success("Sigues en una copia. La conversación original no cambia.");
     } catch (e) {
       setError(e);
     }
@@ -308,7 +371,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     let off: (() => void) | undefined;
     let gone = false;
     void onOpenConversation((id) => {
-      void refresh().then(() => setSelected(id));
+      void refresh().then(() => select(id));
     }).then((unlisten) => {
       if (gone) unlisten();
       else off = unlisten;
@@ -323,7 +386,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     try {
       await api.deleteConversation(id);
       const list = await refresh();
-      if (selected === id) setSelected(list[0]?.id ?? null);
+      if (selected === id) select(list[0]?.id ?? null);
       toast.success("Conversación borrada.");
     } catch (e) {
       setError(e);
@@ -374,7 +437,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     setShowSettings(false);
     setEditingProject(null);
     setMenu(false);
-    setSelected(id);
+    select(id);
   };
   useEffect(() => startDesktopNotifications(api, (id) => openFromNotification.current(id)), [api]);
   useEffect(() => unlockAudioOnGesture(), []);
@@ -444,7 +507,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
           setEditingProject(null);
           setShowGallery(false);
           setMenu(false);
-          setSelected(id);
+          select(id);
         }}
         onArtifacts={() => {
           setShowSettings(false);
@@ -458,9 +521,10 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
           setEditingProject(null);
           setMenu(false);
           setJumpSearch((j) => ({ id, query, n: (j?.n ?? 0) + 1 }));
-          setSelected(id);
+          select(id);
         }}
         onNew={() => void newConversation()}
+        onTemporary={() => void newTemporary()}
         onDelete={(id) => void remove(id)}
         onRename={rename}
         onMove={move}
@@ -483,7 +547,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
         project={project}
         onProject={(id) => {
           setProject(id);
-          setSelected(null);
+          select(null);
           setShowSettings(false);
           setEditingProject(null);
         }}
@@ -492,7 +556,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
             .createProject(name)
             .then((created) => {
               setProject(created.id);
-              setSelected(null);
+              select(null);
               setShowSettings(false);
               setMenu(false);
               setEditingProject(created.id);
@@ -516,7 +580,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
             onOpenConversation={(id) => {
               setShowGallery(false);
               setProject(null);
-              setSelected(id);
+              select(id);
             }}
           />
         ) : showSettings ? (
@@ -542,6 +606,8 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
             defaultMode={defaultMode}
             defaultModel={defaultModel}
             onActivity={() => void refresh()}
+            onFork={(until) => void fork(selected, until)}
+            onDiscard={() => select(conversations[0]?.id ?? null)}
             initialSearch={jumpSearch?.id === selected ? jumpSearch.query : undefined}
             onOpenGallery={() => {
               setMenu(false);
@@ -559,6 +625,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
                 onMove={(projectId) => move(c.id, projectId)}
                 onArchive={(archived) => archive(c.id, archived)}
                 onDelete={() => void remove(c.id)}
+                onFork={() => void fork(c.id)}
                 onExport={actions.copyMarkdown}
               />
             )}

@@ -594,6 +594,56 @@
         }
       }
     },
+    "/api/conversations/{conversation_id}/fork": {
+      "post": {
+        "summary": "Fork Conversation",
+        "description": "Continua en otra conversacion desde un punto de esta (que no cambia).",
+        "operationId": "fork_conversation_api_conversations__conversation_id__fork_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationFork"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/conversations/{conversation_id}/messages": {
       "post": {
         "summary": "Send Message",
@@ -625,7 +675,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RunRef"
+                  "$ref": "#/components/schemas/SentMessage"
                 }
               }
             }
@@ -856,6 +906,88 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/queue/{queued_id}": {
+      "delete": {
+        "summary": "Unqueue Message",
+        "description": "Quita un mensaje que aun espera a que Yarbis lo lea.",
+        "operationId": "unqueue_message_api_runs__run_id__queue__queued_id__delete",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "queued_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Queued Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/queue/now": {
+      "post": {
+        "summary": "Send Queue Now",
+        "description": "Detiene lo que hace y atiende ya los mensajes en espera.",
+        "operationId": "send_queue_now_api_runs__run_id__queue_now_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRef"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2730,15 +2862,33 @@
       "post": {
         "summary": "Upload Attachment",
         "operationId": "upload_attachment_api_attachments_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Conversation Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_upload_attachment_api_attachments_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -2820,6 +2970,24 @@
         "summary": "Capture Screen",
         "description": "Captura la pantalla del equipo del motor y la guarda como adjunto (\"Compartir pantalla\").",
         "operationId": "capture_screen_api_screen_capture_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Conversation Id"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": "Successful Response",
@@ -2827,6 +2995,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AttachmentInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3579,6 +3757,15 @@
                       "$ref": "#/components/schemas/MessageCompleted"
                     },
                     {
+                      "$ref": "#/components/schemas/MessageQueued"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MessageDelivered"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MessageUnqueued"
+                    },
+                    {
                       "$ref": "#/components/schemas/Usage"
                     },
                     {
@@ -3586,6 +3773,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ArtifactUpdated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ContextCompacted"
                     },
                     {
                       "$ref": "#/components/schemas/RunFinished"
@@ -3609,9 +3799,13 @@
                       "permission.requested": "#/components/schemas/PermissionRequested",
                       "permission.resolved": "#/components/schemas/PermissionResolved",
                       "message.completed": "#/components/schemas/MessageCompleted",
+                      "message.queued": "#/components/schemas/MessageQueued",
+                      "message.delivered": "#/components/schemas/MessageDelivered",
+                      "message.unqueued": "#/components/schemas/MessageUnqueued",
                       "usage": "#/components/schemas/Usage",
                       "subagent.event": "#/components/schemas/SubagentEvent",
                       "artifact.updated": "#/components/schemas/ArtifactUpdated",
+                      "context.compacted": "#/components/schemas/ContextCompacted",
                       "run.finished": "#/components/schemas/RunFinished",
                       "run.failed": "#/components/schemas/RunFailed",
                       "run.cancelled": "#/components/schemas/RunCancelled"
@@ -4523,6 +4717,19 @@
             "type": "string",
             "title": "Requires",
             "default": ""
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Steps",
+            "default": []
+          },
+          "help_url": {
+            "type": "string",
+            "title": "Help Url",
+            "default": ""
           }
         },
         "type": "object",
@@ -4551,6 +4758,36 @@
           "label"
         ],
         "title": "CatalogInput"
+      },
+      "ContextCompacted": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "context.compacted",
+            "title": "Type",
+            "default": "context.compacted"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "started",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status"
+        ],
+        "title": "ContextCompacted",
+        "description": "La conversacion no cabia en la ventana del modelo: se resume lo antiguo al enviarla."
       },
       "ConversationCreate": {
         "properties": {
@@ -4612,6 +4849,17 @@
               }
             ],
             "title": "Project Id"
+          },
+          "temporary": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary"
           }
         },
         "type": "object",
@@ -4640,6 +4888,17 @@
             ],
             "title": "Active Run Id"
           },
+          "active_run_base": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Run Base"
+          },
           "message_times": {
             "items": {
               "type": "string",
@@ -4655,6 +4914,37 @@
           "messages"
         ],
         "title": "ConversationDetail"
+      },
+      "ConversationFork": {
+        "properties": {
+          "turn": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Texto de ese mensaje, para comprobarlo"
+          }
+        },
+        "type": "object",
+        "title": "ConversationFork",
+        "description": "Hasta el final de que turno se copia (tus mensajes, desde 1). Sin nada: entera."
       },
       "ConversationInfo": {
         "properties": {
@@ -5561,6 +5851,19 @@
             "description": "Autenticacion OAuth (servidores HTTP remotos)",
             "default": false
           },
+          "oauth_client_id": {
+            "type": "string",
+            "title": "Oauth Client Id",
+            "description": "ID de cliente OAuth propio",
+            "default": ""
+          },
+          "oauth_client_secret": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]*$",
+            "title": "Oauth Client Secret",
+            "description": "Nombre de la clave guardada con su secreto",
+            "default": ""
+          },
           "risk": {
             "type": "string",
             "enum": [
@@ -5840,6 +6143,99 @@
           "message"
         ],
         "title": "MessageCompleted"
+      },
+      "MessageDelivered": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "message.delivered",
+            "title": "Type",
+            "default": "message.delivered"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "queued_id": {
+            "type": "string",
+            "title": "Queued Id"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "queued_id",
+          "message"
+        ],
+        "title": "MessageDelivered",
+        "description": "Un mensaje en espera entra en la conversacion (aqui es cuando se guarda)."
+      },
+      "MessageQueued": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "message.queued",
+            "title": "Type",
+            "default": "message.queued"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "queued_id": {
+            "type": "string",
+            "title": "Queued Id"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "queued_id",
+          "message"
+        ],
+        "title": "MessageQueued",
+        "description": "El usuario escribio con la ejecucion en marcha: su mensaje espera al siguiente paso."
+      },
+      "MessageUnqueued": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "message.unqueued",
+            "title": "Type",
+            "default": "message.unqueued"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "queued_id": {
+            "type": "string",
+            "title": "Queued Id"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "removed",
+              "returned",
+              "moved"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "queued_id",
+          "reason"
+        ],
+        "title": "MessageUnqueued",
+        "description": "Un mensaje en espera sale de la cola sin entregarse en esta ejecucion.\n\n- removed: lo quito el usuario.\n- returned: la ejecucion se detuvo o fallo; vuelve al cuadro de texto.\n- moved: pasa a una ejecucion nueva (\"Enviar ya\" o tras un seguimiento)."
       },
       "Mode": {
         "type": "string",
@@ -6617,6 +7013,14 @@
             "type": "string",
             "title": "Default Model",
             "default": ""
+          },
+          "context_tokens": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Context Tokens",
+            "description": "Ventana de contexto de sus modelos; 0 = automatica",
+            "default": 0
           }
         },
         "type": "object",
@@ -7148,6 +7552,30 @@
           "text"
         ],
         "title": "SendMessage"
+      },
+      "SentMessage": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "queued_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id"
+        ],
+        "title": "SentMessage"
       },
       "ServiceStatus": {
         "properties": {

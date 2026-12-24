@@ -89,7 +89,7 @@ export function VoiceMode({
     try {
       setFlash(true); // que se note cuando "mira"
       setTimeout(() => setFlash(false), 350);
-      const info = await api.uploadAttachment(await grabFrame(video, 0.8));
+      const info = await api.uploadAttachment(await grabFrame(video, 0.8), undefined, chat.conversation?.id);
       return [{ id: info.id, view: { name: info.name, mediaType: info.media_type } }];
     } catch {
       return [];

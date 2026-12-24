@@ -248,6 +248,26 @@ export interface paths {
         patch: operations["patch_conversation_api_conversations__conversation_id__patch"];
         trace?: never;
     };
+    "/api/conversations/{conversation_id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fork Conversation
+         * @description Continua en otra conversacion desde un punto de esta (que no cambia).
+         */
+        post: operations["fork_conversation_api_conversations__conversation_id__fork_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{conversation_id}/messages": {
         parameters: {
             query?: never;
@@ -353,6 +373,46 @@ export interface paths {
         put?: never;
         /** Cancel Run */
         post: operations["cancel_run_api_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/queue/{queued_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unqueue Message
+         * @description Quita un mensaje que aun espera a que Yarbis lo lea.
+         */
+        delete: operations["unqueue_message_api_runs__run_id__queue__queued_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/queue/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Queue Now
+         * @description Detiene lo que hace y atiende ya los mensajes en espera.
+         */
+        post: operations["send_queue_now_api_runs__run_id__queue_now_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1941,6 +2001,16 @@ export interface components {
              * @default
              */
             requires: string;
+            /**
+             * Steps
+             * @default []
+             */
+            steps: string[];
+            /**
+             * Help Url
+             * @default
+             */
+            help_url: string;
         };
         /** CatalogInput */
         CatalogInput: {
@@ -1948,6 +2018,24 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /**
+         * ContextCompacted
+         * @description La conversacion no cabia en la ventana del modelo: se resume lo antiguo al enviarla.
+         */
+        ContextCompacted: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "context.compacted";
+            /** Run Id */
+            run_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "started" | "done" | "failed";
         };
         /** ConversationCreate */
         ConversationCreate: {
@@ -1965,6 +2053,8 @@ export interface components {
             workspace?: string | null;
             /** Project Id */
             project_id?: string | null;
+            /** Temporary */
+            temporary?: boolean | null;
         };
         /** ConversationDetail */
         ConversationDetail: {
@@ -1973,8 +2063,23 @@ export interface components {
             messages: components["schemas"]["Message"][];
             /** Active Run Id */
             active_run_id?: string | null;
+            /** Active Run Base */
+            active_run_base?: number | null;
             /** Message Times */
             message_times?: string[];
+        };
+        /**
+         * ConversationFork
+         * @description Hasta el final de que turno se copia (tus mensajes, desde 1). Sin nada: entera.
+         */
+        ConversationFork: {
+            /** Turn */
+            turn?: number | null;
+            /**
+             * Text
+             * @description Texto de ese mensaje, para comprobarlo
+             */
+            text?: string | null;
         };
         /** ConversationInfo */
         ConversationInfo: {
@@ -2413,6 +2518,18 @@ export interface components {
              */
             oauth: boolean;
             /**
+             * Oauth Client Id
+             * @description ID de cliente OAuth propio
+             * @default
+             */
+            oauth_client_id: string;
+            /**
+             * Oauth Client Secret
+             * @description Nombre de la clave guardada con su secreto
+             * @default
+             */
+            oauth_client_secret: string;
+            /**
              * Risk
              * @default external
              * @enum {string}
@@ -2532,6 +2649,62 @@ export interface components {
             /** Run Id */
             run_id: string;
             message: components["schemas"]["Message"];
+        };
+        /**
+         * MessageDelivered
+         * @description Un mensaje en espera entra en la conversacion (aqui es cuando se guarda).
+         */
+        MessageDelivered: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "message.delivered";
+            /** Run Id */
+            run_id: string;
+            /** Queued Id */
+            queued_id: string;
+            message: components["schemas"]["Message"];
+        };
+        /**
+         * MessageQueued
+         * @description El usuario escribio con la ejecucion en marcha: su mensaje espera al siguiente paso.
+         */
+        MessageQueued: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "message.queued";
+            /** Run Id */
+            run_id: string;
+            /** Queued Id */
+            queued_id: string;
+            message: components["schemas"]["Message"];
+        };
+        /**
+         * MessageUnqueued
+         * @description Un mensaje en espera sale de la cola sin entregarse en esta ejecucion.
+         *
+         *     - removed: lo quito el usuario.
+         *     - returned: la ejecucion se detuvo o fallo; vuelve al cuadro de texto.
+         *     - moved: pasa a una ejecucion nueva ("Enviar ya" o tras un seguimiento).
+         */
+        MessageUnqueued: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "message.unqueued";
+            /** Run Id */
+            run_id: string;
+            /** Queued Id */
+            queued_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "removed" | "returned" | "moved";
         };
         /**
          * Mode
@@ -2877,6 +3050,12 @@ export interface components {
              * @default
              */
             default_model: string;
+            /**
+             * Context Tokens
+             * @description Ventana de contexto de sus modelos; 0 = automatica
+             * @default 0
+             */
+            context_tokens: number;
         };
         /** PushEndpoint */
         PushEndpoint: {
@@ -3121,6 +3300,13 @@ export interface components {
              * @default false
              */
             research: boolean;
+        };
+        /** SentMessage */
+        SentMessage: {
+            /** Run Id */
+            run_id: string;
+            /** Queued Id */
+            queued_id?: string | null;
         };
         /** ServiceStatus */
         ServiceStatus: {
@@ -4145,6 +4331,41 @@ export interface operations {
             };
         };
     };
+    fork_conversation_api_conversations__conversation_id__fork_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationFork"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     send_message_api_conversations__conversation_id__messages_post: {
         parameters: {
             query?: never;
@@ -4166,7 +4387,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRef"];
+                    "application/json": components["schemas"]["SentMessage"];
                 };
             };
             /** @description Validation Error */
@@ -4327,6 +4548,67 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unqueue_message_api_runs__run_id__queue__queued_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                queued_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_queue_now_api_runs__run_id__queue_now_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRef"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -5897,7 +6179,9 @@ export interface operations {
     };
     upload_attachment_api_attachments_post: {
         parameters: {
-            query?: never;
+            query?: {
+                conversation_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5961,7 +6245,9 @@ export interface operations {
     };
     capture_screen_api_screen_capture_post: {
         parameters: {
-            query?: never;
+            query?: {
+                conversation_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5975,6 +6261,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6577,7 +6872,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunStarted"] | components["schemas"]["TextDelta"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolCallStarted"] | components["schemas"]["ToolCallFinished"] | components["schemas"]["PermissionRequested"] | components["schemas"]["PermissionResolved"] | components["schemas"]["MessageCompleted"] | components["schemas"]["Usage"] | components["schemas"]["SubagentEvent"] | components["schemas"]["ArtifactUpdated"] | components["schemas"]["RunFinished"] | components["schemas"]["RunFailed"] | components["schemas"]["RunCancelled"];
+                    "application/json": components["schemas"]["RunStarted"] | components["schemas"]["TextDelta"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolCallStarted"] | components["schemas"]["ToolCallFinished"] | components["schemas"]["PermissionRequested"] | components["schemas"]["PermissionResolved"] | components["schemas"]["MessageCompleted"] | components["schemas"]["MessageQueued"] | components["schemas"]["MessageDelivered"] | components["schemas"]["MessageUnqueued"] | components["schemas"]["Usage"] | components["schemas"]["SubagentEvent"] | components["schemas"]["ArtifactUpdated"] | components["schemas"]["ContextCompacted"] | components["schemas"]["RunFinished"] | components["schemas"]["RunFailed"] | components["schemas"]["RunCancelled"];
                 };
             };
         };

@@ -40,7 +40,16 @@ export type ChatItem =
     }
   | { kind: "notice"; key: string; tone: "error" | "info"; text: string };
 
+/** Mensaje tuyo que espera a que Yarbis acabe el paso que esta haciendo. */
+export interface QueuedMessageView {
+  id: string;
+  text: string;
+  attachments: UserAttachment[];
+}
+
 export interface ChatState {
+  /** Lo que has escrito con la ejecucion en marcha y aun no ha leido. */
+  queue: QueuedMessageView[];
   items: ChatItem[];
   runId: string | null;
   /** Indice del item de asistente que recibe los deltas, o null. */
@@ -51,10 +60,26 @@ export interface ChatState {
   artifact?: { id: string; version: number };
 }
 
-export const emptyChat: ChatState = { items: [], runId: null, draft: null, permissions: [], usage: { input: 0, output: 0 } };
+export const emptyChat: ChatState = { queue: [], items: [], runId: null, draft: null, permissions: [], usage: { input: 0, output: 0 } };
 
 let keySeq = 0;
 const nextKey = (prefix: string) => `${prefix}-${++keySeq}`;
+
+/** Resultado que se muestra en una herramienta que se quedo a medias. */
+const INTERRUPTED = "Interrumpida: no llegó a terminar.";
+
+/** Texto y adjuntos de un mensaje del usuario. */
+export function userContent(message: Message): { text: string; attachments: UserAttachment[] } {
+  let text = "";
+  const attachments: UserAttachment[] = [];
+  for (const block of message.content) {
+    if (block.type === "text") text += block.text;
+    else if (block.type === "document") attachments.push({ name: block.name, mediaType: block.media_type });
+    else if (block.type === "image")
+      attachments.push({ name: block.name ?? "imagen", mediaType: block.media_type, image: `data:${block.media_type};base64,${block.data}` });
+  }
+  return { text, attachments };
+}
 
 /** Convierte el historial persistido en items de chat. */
 export function fromMessages(messages: Message[], times: string[] = []): ChatItem[] {
@@ -63,10 +88,7 @@ export function fromMessages(messages: Message[], times: string[] = []): ChatIte
   for (const [index, message] of messages.entries()) {
     const at = times[index];
     if (message.role === "user") {
-      const text = message.content
-        .filter((b) => b.type === "text")
-        .map((b) => (b.type === "text" ? b.text : ""))
-        .join("");
+      const { text, attachments } = userContent(message);
       for (const block of message.content) {
         if (block.type === "tool_result") {
           const view = tools.get(block.tool_use_id);
@@ -76,12 +98,6 @@ export function fromMessages(messages: Message[], times: string[] = []): ChatIte
             view.status = view.isError ? "error" : "done";
           }
         }
-      }
-      const attachments: UserAttachment[] = [];
-      for (const block of message.content) {
-        if (block.type === "document") attachments.push({ name: block.name, mediaType: block.media_type });
-        else if (block.type === "image")
-          attachments.push({ name: block.name ?? "imagen", mediaType: block.media_type, image: `data:${block.media_type};base64,${block.data}` });
       }
       if (text) items.push({ kind: "user", key: nextKey("u"), text, ...(attachments.length ? { attachments } : {}), ...(at ? { at } : {}) });
       continue;
@@ -97,6 +113,10 @@ export function fromMessages(messages: Message[], times: string[] = []): ChatIte
       }
     }
     items.push(item);
+  }
+  // Se detuvo o se cerro a medias: sin esto la tarjeta giraria para siempre.
+  for (const view of tools.values()) {
+    if (view.status === "running") Object.assign(view, { status: "error", isError: true, output: INTERRUPTED });
   }
   return items;
 }
@@ -180,6 +200,28 @@ export function applyEvent(state: ChatState, event: RunEvent): ChatState {
       });
       return { ...withTools, draft: null };
     }
+    case "context.compacted": {
+      // Un solo aviso, que pasa de «resumiendo» a «hecho».
+      const text =
+        event.status === "started"
+          ? "Resumiendo lo anterior para que quepa…"
+          : event.status === "done"
+            ? "La conversación es larga: Yarbis trabaja con un resumen de lo anterior. Tú sigues viéndolo todo."
+            : "La conversación es larga y no se pudo resumir: Yarbis solo tiene presente lo más reciente.";
+      const last = state.items.at(-1);
+      const items = event.status !== "started" && last?.kind === "notice" ? state.items.slice(0, -1) : state.items;
+      return { ...state, draft: null, items: [...items, { kind: "notice", key: nextKey("n"), tone: "info", text }] };
+    }
+    case "message.queued":
+      if (state.queue.some((q) => q.id === event.queued_id)) return state;
+      return { ...state, queue: [...state.queue, { id: event.queued_id, ...userContent(event.message as Message) }] };
+    case "message.delivered": {
+      const { text, attachments } = userContent(event.message as Message);
+      const next = addUserMessage(state, text, attachments);
+      return { ...next, draft: null, queue: state.queue.filter((q) => q.id !== event.queued_id) };
+    }
+    case "message.unqueued":
+      return { ...state, queue: state.queue.filter((q) => q.id !== event.queued_id) };
     case "usage":
       return {
         ...state,
@@ -191,12 +233,16 @@ export function applyEvent(state: ChatState, event: RunEvent): ChatState {
     case "run.finished":
     case "run.cancelled":
     case "run.failed": {
-      const items = state.items.map((item) =>
-        item.kind === "assistant" && item.streaming ? { ...item, streaming: false } : item,
-      );
+      const items = state.items.map((item) => {
+        if (item.kind !== "assistant") return item;
+        const halfway = item.tools.some((t) => t.status === "running");
+        if (!item.streaming && !halfway) return item;
+        const tools = item.tools.map((t) => (t.status === "running" ? { ...t, status: "error" as const, isError: true, output: INTERRUPTED } : t));
+        return { ...item, streaming: false, tools };
+      });
       if (event.type === "run.failed") items.push({ kind: "notice", key: nextKey("n"), tone: "error", text: event.error });
       if (event.type === "run.cancelled") items.push({ kind: "notice", key: nextKey("n"), tone: "info", text: "Cancelado." });
-      return { ...state, items, runId: null, draft: null, permissions: [] };
+      return { ...state, items, runId: null, draft: null, permissions: [], queue: [] };
     }
     default:
       return state;

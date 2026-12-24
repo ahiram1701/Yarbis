@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Camera, MonitorUp, Loader2, AudioLines, Mic as MicIcon, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
+import { AlarmClock, Ghost, ArrowDown, ArrowUp, BookOpen, CalendarDays, Code2, FileText, Languages, Lightbulb, ListChecks, Camera, MonitorUp, Loader2, AudioLines, Mic as MicIcon, Paperclip, Pencil, PenLine, Search, Sparkles, Square, X } from "lucide-react";
 import { CameraCapture, canUseCamera } from "./CameraCapture";
 import { isDesktop } from "../lib/desktop";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,11 +11,13 @@ import type { FollowupInfo } from "../api/types";
 import { HudStatus } from "./HudStatus";
 import { isHolo } from "../lib/appearance";
 import { useAppearance } from "../hooks/useAppearance";
-import { useChat } from "../hooks/useChat";
+import { useChat, type ReturnedMessage } from "../hooks/useChat";
 import { ArtifactPanel } from "./ArtifactPanel";
 import { ConversationArtifacts } from "./ConversationArtifacts";
 import { ChangesCard } from "./ChangesCard";
 import { MessageView } from "./MessageView";
+import { QueuedMessages } from "./QueuedMessages";
+import { loadDraft, saveDraft } from "../lib/drafts";
 import { feedback } from "../lib/sounds";
 import { fitImage } from "../lib/images";
 import { Avatar } from "./Avatar";
@@ -36,7 +38,13 @@ export function ChatView({
   initialSearch,
   escapeCancels = true,
   onOpenGallery,
+  onFork,
+  onDiscard,
 }: {
+  /** Seguir en otra conversacion desde el final de un turno. */
+  onFork?: (until: { turn: number; text: string }) => void;
+  /** Chat temporal: borrarlo ya. */
+  onDiscard?: () => void;
   /** Ir a la galeria de artefactos de todas las conversaciones. */
   onOpenGallery?: () => void;
   /** Menu «⋯» de la conversacion (lo pone App, que tiene proyectos y acciones). */
@@ -52,9 +60,24 @@ export function ChatView({
   defaultModel: { provider: string; model: string } | null;
   onActivity: () => void;
 }) {
-  const chat = useChat(api, conversationId, onActivity);
+  /** Se detuvo antes de leerlo: vuelve al cuadro, delante de lo que ya hubiera escrito. */
+  const takeBack = (messages: ReturnedMessage[]) => {
+    const text = messages.map((m) => m.text).join("\n\n");
+    setDraft((d) => {
+      if (!d.trim()) return text;
+      return `${text}\n\n${d}`;
+    });
+    setPending((list) => [...messages.flatMap((m) => m.attachments), ...list]);
+  };
+  const chat = useChat(api, conversationId, onActivity, takeBack);
   const appearance = useAppearance();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => loadDraft(conversationId));
+  const loaded = chat.conversation !== null;
+  const temporary = Boolean((chat.conversation?.settings as { temporary?: boolean } | undefined)?.temporary);
+  // De un chat temporal no se guarda ni el borrador.
+  useEffect(() => {
+    if (loaded && !temporary) saveDraft(conversationId, draft);
+  }, [conversationId, draft, loaded, temporary]);
   const [editingTitle, setEditingTitle] = useState(false);
   const [pending, setPending] = useState<{ id: string; view: UserAttachment }[]>([]);
   const [uploads, setUploads] = useState<{ key: number; name: string; progress: number }[]>([]);
@@ -166,6 +189,26 @@ export function ChatView({
     });
     return out;
   }, [chat.state.items]);
+  // Ultima respuesta de cada turno terminado: desde ahi se puede seguir en otra conversacion.
+  const forkPoints = useMemo(() => {
+    const out: ({ turn: number; text: string } | undefined)[] = [];
+    let turn = 0;
+    let text = "";
+    let last = -1;
+    const close = () => {
+      if (last >= 0 && turn) out[last] = { turn, text };
+      last = -1;
+    };
+    chat.state.items.forEach((item, i) => {
+      if (item.kind === "user") {
+        close();
+        turn += 1;
+        text = item.text;
+      } else if (item.kind === "assistant") last = i;
+    });
+    if (!chat.busy) close();
+    return out;
+  }, [chat.state.items, chat.busy]);
   const lastItem = chat.state.items.at(-1);
   // Escribiendo la respuesta: el avatar vivo «habla».
   const speaking = lastItem?.kind === "assistant" && lastItem.streaming && lastItem.text.length > 0;
@@ -184,7 +227,7 @@ export function ChatView({
       setUploads((list) => [...list, { key, name: file.name, progress: 0 }]);
       const onProgress = (progress: number) => setUploads((list) => list.map((u) => (u.key === key ? { ...u, progress } : u)));
       try {
-        const [info, image]: [AttachmentInfo, string | undefined] = await Promise.all([api.uploadAttachment(file, onProgress), readPreview(file)]);
+        const [info, image]: [AttachmentInfo, string | undefined] = await Promise.all([api.uploadAttachment(file, onProgress, conversationId), readPreview(file)]);
         setPending((list) => [...list, { id: info.id, view: { name: info.name, mediaType: info.media_type, ...(image ? { image } : {}) } }]);
       } catch (e) {
         chat.setError(`${file.name}: ${String(e)}`);
@@ -200,7 +243,7 @@ export function ChatView({
 
   useEffect(() => {
     if (stick.current) bottom.current?.scrollIntoView({ block: "end" });
-  }, [chat.state.items, chat.state.permissions, chat.changes]);
+  }, [chat.state.items, chat.state.permissions, chat.changes, chat.state.queue.length]);
 
   const onScroll = () => {
     const el = scroller.current;
@@ -231,7 +274,7 @@ export function ChatView({
   const submit = async () => {
     const text = draft.trim();
     // `sending` cubre la captura de pantalla previa: sin el, un segundo envio se perderia.
-    if (!text || chat.busy || uploading || sending.current) return;
+    if (!text || (chat.busy && !chat.running) || uploading || sending.current) return;
     sending.current = true;
     setDraft("");
     let attachments = pending;
@@ -242,7 +285,7 @@ export function ChatView({
     // Compartiendo pantalla: cada mensaje lleva una captura nueva.
     if (sharingScreen) {
       try {
-        const info = await api.captureScreen();
+        const info = await api.captureScreen(conversationId);
         attachments = [...attachments, { id: info.id, view: { name: info.name, mediaType: info.media_type } }];
       } catch (e) {
         chat.setError(`No pude capturar la pantalla: ${String(e)}`);
@@ -315,7 +358,7 @@ export function ChatView({
             onOpen={(id) => setArtifact((a) => ({ id, refresh: (a?.refresh ?? 0) + 1 }))}
             onOpenGallery={onOpenGallery}
           />
-          <button
+          {!temporary && <button
             type="button"
             aria-label="Dar seguimiento"
             title="Dar seguimiento: Yarbis vuelve a esta conversación más tarde"
@@ -323,8 +366,8 @@ export function ChatView({
             onClick={() => setFollowupDialog("new")}
           >
             <AlarmClock className="size-4" />
-          </button>
-          {chat.conversation && headerMenu?.(chat.conversation, { rename: () => setEditingTitle(true), copyMarkdown })}
+          </button>}
+          {chat.conversation && !temporary && headerMenu?.(chat.conversation, { rename: () => setEditingTitle(true), copyMarkdown })}
           </div>
         )}
         <div className="-ml-9 flex w-[calc(100%+2.25rem)] min-w-0 items-center gap-2 md:ml-auto md:w-auto">
@@ -358,6 +401,17 @@ export function ChatView({
       </header>
       {isHolo(appearance) && (
         <HudStatus api={api} model={ownModel ?? defaultModel} usage={chat.state.usage} busy={chat.busy} />
+      )}
+      {temporary && (
+        <div role="note" className="flex items-center gap-2 border-b border-border bg-panel px-4 py-1.5 text-xs text-muted md:px-5" data-testid="temporary-notice">
+          <Ghost className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">Chat temporal: no usa la memoria ni aparece en la lista, y se borra al salir de él.</span>
+          {onDiscard && (
+            <button type="button" className="btn shrink-0 px-2 py-1 text-xs" onClick={onDiscard}>
+              Borrar ya
+            </button>
+          )}
+        </div>
       )}
       <FollowupBar api={api} items={followups.items} onEdit={setFollowupDialog} onChanged={followups.reload} />
       {followupDialog && (
@@ -440,6 +494,7 @@ export function ChatView({
                     }
                   : undefined
               }
+              onFork={onFork && !temporary && forkPoints[i] ? () => onFork(forkPoints[i]!) : undefined}
               showIdentity={item.kind === "assistant" && (i === 0 || chat.state.items[i - 1]?.kind === "user")}
               onOpenArtifact={(id) => setArtifact((a) => ({ id, refresh: (a?.refresh ?? 0) + 1 }))} />
             </div>
@@ -487,6 +542,12 @@ export function ChatView({
           if (e.dataTransfer.files.length) void attach(e.dataTransfer.files);
         }}
       >
+        <QueuedMessages
+          items={chat.state.queue}
+          waitingPermission={chat.state.permissions.length > 0}
+          onRemove={(id) => void chat.unqueue(id)}
+          onSendNow={() => void chat.sendNow()}
+        />
         {(pending.length > 0 || uploading > 0) && (
           <div className="chat-column mb-2 flex flex-wrap gap-2" aria-label="Adjuntos pendientes">
             {pending.map((a) => (
@@ -556,7 +617,7 @@ export function ChatView({
             aria-label="Mensaje"
             className="max-h-[40dvh] min-h-[2.5rem] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 outline-none max-md:order-first max-md:basis-full"
             enterKeyHint={touch ? "enter" : "send"}
-            placeholder={`Escribe a ${appearance.assistant_name}…`}
+            placeholder={chat.running ? "Añade algo mientras trabaja…" : `Escribe a ${appearance.assistant_name}…`}
             rows={1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -606,17 +667,23 @@ export function ChatView({
               <AudioLines className="size-4" />
             </button>
           )}
-          <div className="relative shrink-0 rounded-full max-md:ml-auto">
-          {energy > 0 && <span key={energy} className="energy-ring" aria-hidden />}
-          {chat.running ? (
-            <button type="button" aria-label="Detener" title="Detener (Esc)" className="btn-icon pointer-coarse:size-10 border border-border" onClick={() => void chat.cancel()}>
+          {chat.running && (
+            <button type="button" aria-label="Detener" title="Detener (Esc)" className="btn-icon shrink-0 pointer-coarse:size-10 border border-border max-md:ml-auto" onClick={() => void chat.cancel()}>
               <Square className="size-3.5 fill-current" />
             </button>
-          ) : (
-            <button type="button" aria-label="Enviar" title="Enviar (Intro)" className="btn-icon-primary send-btn pointer-coarse:size-10" disabled={!draft.trim() || uploading > 0 || chat.busy} onClick={() => void submit()}>
+          )}
+          <div className={`relative shrink-0 rounded-full ${chat.running ? "" : "max-md:ml-auto"}`}>
+          {energy > 0 && <span key={energy} className="energy-ring" aria-hidden />}
+            <button
+              type="button"
+              aria-label="Enviar"
+              title={chat.running ? "Enviar (Intro): lo lee en cuanto acabe este paso" : "Enviar (Intro)"}
+              className="btn-icon-primary send-btn pointer-coarse:size-10"
+              disabled={!draft.trim() || uploading > 0 || (chat.busy && !chat.running)}
+              onClick={() => void submit()}
+            >
               <ArrowUp className="size-4" />
             </button>
-          )}
           </div>
         </div>
       </div>

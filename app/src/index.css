@@ -50,6 +50,12 @@ body {
 #root {
   height: var(--app-height, 100%);
 }
+/* Lo que se sale un momento (la onda del boton Enviar) no debe sacar barras de desplazamiento. */
+@media screen {
+  #root {
+    overflow: clip;
+  }
+}
 /* Con el teclado abierto sobra el margen inferior de la zona segura. */
 :root[data-keyboard="open"] .pb-safe {
   padding-bottom: 0;

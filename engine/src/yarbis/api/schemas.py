@@ -27,6 +27,15 @@ class ConversationCreate(BaseModel):
     mode: Mode | None = None
     workspace: str | None = None
     project_id: str | None = None
+    # No sale en la lista, no usa la memoria y se borra al cerrarla.
+    temporary: bool | None = None
+
+
+class ConversationFork(BaseModel):
+    """Hasta el final de que turno se copia (tus mensajes, desde 1). Sin nada: entera."""
+
+    turn: int | None = Field(default=None, ge=1)
+    text: str | None = Field(default=None, description="Texto de ese mensaje, para comprobarlo")
 
 
 class ConversationPatch(BaseModel):
@@ -54,6 +63,8 @@ class ConversationDetail(BaseModel):
     conversation: ConversationInfo
     messages: list[Message]
     active_run_id: str | None = None
+    # Con una ejecucion en curso: cuantos mensajes son anteriores a sus eventos.
+    active_run_base: int | None = None
     # Hora de cada mensaje (mismo orden que messages); vacio en motores antiguos.
     message_times: list[datetime] = Field(default_factory=list[datetime])
 
@@ -73,6 +84,11 @@ class SendMessage(BaseModel):
 
 class RunRef(BaseModel):
     run_id: str
+
+
+class SentMessage(RunRef):
+    # Yarbis estaba trabajando: el mensaje espera en la cola de esa ejecucion.
+    queued_id: str | None = None
 
 
 class PermissionDecision(BaseModel):

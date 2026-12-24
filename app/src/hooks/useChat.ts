@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
 import { toast } from "../lib/toast";
 import type { ConversationInfo, FileChange, Message, RunEvent } from "../api/types";
-import { addUserMessage, applyEvent, dropLastTurn, editLastTurn, emptyChat, fromMessages, type ChatState, type UserAttachment } from "../lib/chat-state";
+import { addUserMessage, applyEvent, dropLastTurn, editLastTurn, emptyChat, fromMessages, userContent, type ChatState, type UserAttachment } from "../lib/chat-state";
 
 type Action =
   | { type: "reset"; state: ChatState }
@@ -29,15 +29,56 @@ function reducer(state: ChatState, action: Action): ChatState {
   }
 }
 
-export function untilLastUserText(messages: Message[]): Message[] {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role === "user" && m.content.some((b) => b.type === "text")) return messages.slice(0, i + 1);
-  }
-  return messages;
+/** Un mensaje que vuelve al cuadro de texto porque no llego a leerse. */
+export interface ReturnedMessage {
+  text: string;
+  attachments: { id: string; view: UserAttachment }[];
 }
 
-export function useChat(api: ApiClient, conversationId: string | null, onActivity?: () => void) {
+// Mensajes en espera que mando esta ventana (sobrevive a recargar): si la ejecucion se
+// detiene, vuelven a este cuadro de texto y no al de los demas dispositivos.
+const SENT_KEY = "yarbis.queued";
+interface Sent {
+  id: string;
+  run: string;
+  conversation: string;
+}
+function sentHere(): Sent[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(SENT_KEY) ?? "[]") as Sent[];
+  } catch {
+    return [];
+  }
+}
+function storeSent(list: Sent[]): void {
+  try {
+    sessionStorage.setItem(SENT_KEY, JSON.stringify(list.slice(-50)));
+  } catch {
+    // Sin almacenamiento: solo se pierde el volver al cuadro tras recargar.
+  }
+}
+
+/** Sigue los mensajes en espera de una ejecucion y devuelve los que mando esta ventana y no se leyeron. */
+function watchReturned(giveBack: (message: ReturnedMessage) => void): (event: RunEvent) => void {
+  const waiting = new Map<string, Message>();
+  return (event) => {
+    if (event.type === "message.queued") waiting.set(event.queued_id, event.message as Message);
+    if (event.type !== "message.delivered" && event.type !== "message.unqueued") return;
+    const mine = sentHere();
+    if (!mine.some((s) => s.id === event.queued_id)) return;
+    storeSent(mine.filter((s) => s.id !== event.queued_id));
+    const message = waiting.get(event.queued_id);
+    if (event.type === "message.unqueued" && event.reason === "returned" && message) giveBack(toReturned(message));
+  };
+}
+
+function toReturned(message: Message): ReturnedMessage {
+  const { text, attachments } = userContent(message);
+  const ids = message.content.flatMap((b) => (b.type === "document" || b.type === "image" ? [b.attachment_id ?? null] : []));
+  return { text, attachments: attachments.flatMap((view, i) => (ids[i] ? [{ id: ids[i], view }] : [])) };
+}
+
+export function useChat(api: ApiClient, conversationId: string | null, onActivity?: () => void, onReturned?: (messages: ReturnedMessage[]) => void) {
   const [state, dispatch] = useReducer(reducer, emptyChat);
   const [conversation, setConversation] = useState<ConversationInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +91,8 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
   // se repetiria y reproduciria la ejecucion activa por duplicado.
   const activity = useRef(onActivity);
   activity.current = onActivity;
+  const returned = useRef(onReturned);
+  returned.current = onReturned;
 
   const followRun = useCallback(
     (runId: string) => {
@@ -59,9 +102,14 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       followed.current.add(runId);
       dispatch({ type: "running", runId });
       setChanges(null);
+      const watch = watchReturned((message) => returned.current?.([message]));
+      const receive = (event: RunEvent) => {
+        watch(event);
+        dispatch({ type: "event", event });
+      };
       api
         // Tras abortar (cambio de conversacion) puede llegar aun un trozo ya leido: se descarta.
-        .followRun(runId, (event) => !controller.signal.aborted && dispatch({ type: "event", event }), controller.signal)
+        .followRun(runId, (event) => !controller.signal.aborted && receive(event), controller.signal)
         .then(async () => {
           if (controller.signal.aborted) return;
           const files = await api.getChanges(runId).catch(() => []);
@@ -90,20 +138,30 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       return;
     }
     let cancelled = false;
+    const recover = new AbortController();
     api
       .getConversation(conversationId)
       .then((detail) => {
         if (cancelled) return;
         setConversation(detail.conversation);
-        // Con una ejecucion en curso, lo persistido tras su mensaje de usuario
-        // lo reconstruye la reproduccion SSE (desde el evento 0).
-        const messages = detail.active_run_id ? untilLastUserText(detail.messages) : detail.messages;
+        // Con una ejecucion en curso, lo guardado despues de arrancar lo reconstruye la
+        // reproduccion SSE (desde el evento 0).
+        const messages = detail.active_run_id ? detail.messages.slice(0, detail.active_run_base ?? undefined) : detail.messages;
         dispatch({ type: "reset", state: { ...emptyChat, items: fromMessages(messages, detail.message_times ?? []) } });
         if (detail.active_run_id) followRun(detail.active_run_id);
+        // Lo que dejaste en espera en una ejecucion que se detuvo o fallo sin tener esto abierto.
+        const left = sentHere().filter((s) => s.conversation === conversationId && s.run !== detail.active_run_id);
+        for (const run of new Set(left.map((s) => s.run))) {
+          const watch = watchReturned((message) => returned.current?.([message]));
+          api
+            .followRun(run, (event) => !cancelled && watch(event), recover.signal)
+            .catch(() => storeSent(sentHere().filter((s) => s.run !== run))); // el motor ya no la recuerda
+        }
       })
       .catch((e: unknown) => !cancelled && setError(String(e)));
     return () => {
       cancelled = true;
+      recover.abort();
       follow.current?.abort();
     };
   }, [api, conversationId, followRun, reloadKey]);
@@ -128,17 +186,24 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
 
   const send = useCallback(
     async (text: string, attachments: { id: string; view: UserAttachment }[] = [], opts: { voice?: boolean; research?: boolean } = {}) => {
-      if (!conversationId || sending.current || runIdRef.current) return false;
+      if (!conversationId || sending.current) return false;
       setError(null);
-      dispatch({ type: "user", text, attachments: attachments.map((a) => a.view) });
+      // Trabajando: el mensaje espera en su cola (lo pinta el evento message.queued).
+      const working = runIdRef.current;
+      if (!working) dispatch({ type: "user", text, attachments: attachments.map((a) => a.view) });
       sending.current = true;
       setStarting(true);
       try {
-        const { run_id } = await api.sendMessage(conversationId, text, attachments.map((a) => a.id), opts);
-        followRun(run_id);
+        const { run_id, queued_id } = await api.sendMessage(conversationId, text, attachments.map((a) => a.id), opts);
+        if (queued_id) storeSent([...sentHere(), { id: queued_id, run: run_id, conversation: conversationId }]);
+        if (!working && !queued_id) followRun(run_id);
+        // Justo termino al enviarlo, o ya trabajaba por otro dispositivo: el motor manda.
+        else if (run_id !== working) setReloadKey((k) => k + 1);
         activity.current?.();
       } catch (e) {
         setError(String(e));
+        // No llego a ninguna parte: que no haya que volver a escribirlo.
+        if (working) returned.current?.([{ text, attachments }]);
       } finally {
         sending.current = false;
         setStarting(false);
@@ -147,6 +212,34 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     },
     [api, conversationId, followRun],
   );
+
+  const unqueue = useCallback(
+    async (queuedId: string) => {
+      const runId = runIdRef.current;
+      if (!runId) return;
+      await api.unqueueMessage(runId, queuedId).catch((e: unknown) => {
+        // 404: lo acaba de leer. Aparecera en la conversacion.
+        if (e instanceof ApiError && e.status === 404) toast("Yarbis ya lo ha leído.");
+        else setError(String(e));
+      });
+    },
+    [api],
+  );
+
+  /** Detiene lo que hace y atiende ya lo que espera. */
+  const sendNow = useCallback(async () => {
+    const runId = runIdRef.current;
+    if (!runId || sending.current) return;
+    sending.current = true;
+    try {
+      await api.sendQueueNow(runId);
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) setError(String(e));
+    } finally {
+      sending.current = false;
+    }
+  }, [api]);
 
   const regenerate = useCallback(async () => {
     if (!conversationId || sending.current || runIdRef.current) return;
@@ -237,6 +330,8 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     setError,
     changes,
     send,
+    unqueue,
+    sendNow,
     regenerate,
     edit,
     cancel,
@@ -244,7 +339,7 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
     revert,
     updateConversation,
     running: state.runId !== null,
-    /** Ejecutando o a punto de empezar: no se puede enviar otro mensaje. */
+    /** Ejecutando o a punto de empezar (se puede escribir igual: el mensaje espera su turno). */
     busy: state.runId !== null || starting,
   };
 }

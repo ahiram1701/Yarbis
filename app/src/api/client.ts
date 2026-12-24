@@ -195,9 +195,14 @@ export class ApiClient {
   editMessage = (id: string, text: string) =>
     this.request<{ run_id: string }>("POST", `/api/conversations/${id}/edit`, { text });
   search = (q: string) => this.request<SearchHit[]>("GET", `/api/search?q=${encodeURIComponent(q)}`);
-  deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
+  /** `leaving`: la pagina se cierra (chat temporal); la peticion tiene que sobrevivirla. */
+  deleteConversation = (id: string, leaving = false) =>
+    this.request<void>("DELETE", `/api/conversations/${id}`, undefined, leaving ? { keepalive: true } : {});
+  /** Copia la conversacion (entera, o hasta el final del turno que empieza en tu mensaje n.º `turn`). */
+  forkConversation = (id: string, until: { turn: number; text: string } | null = null) =>
+    this.request<ConversationInfo>("POST", `/api/conversations/${id}/fork`, until ?? {});
   sendMessage = (id: string, text: string, attachmentIds: string[] = [], opts: { voice?: boolean; research?: boolean } = {}) =>
-    this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, {
+    this.request<{ run_id: string; queued_id?: string | null }>("POST", `/api/conversations/${id}/messages`, {
       text,
       attachment_ids: attachmentIds,
       ...(opts.voice ? { voice: true } : {}),
@@ -234,6 +239,10 @@ export class ApiClient {
   attachmentBlob = (id: string) => this.blob("GET", `/api/attachments/${id}/content`);
   regenerate = (id: string) => this.request<{ run_id: string }>("POST", `/api/conversations/${id}/regenerate`);
   cancelRun = (runId: string) => this.request<void>("POST", `/api/runs/${runId}/cancel`);
+  /** Quita un mensaje que aun espera a que Yarbis lo lea. */
+  unqueueMessage = (runId: string, queuedId: string) => this.request<void>("DELETE", `/api/runs/${runId}/queue/${queuedId}`);
+  /** Detiene lo que hace y atiende ya los mensajes en espera. */
+  sendQueueNow = (runId: string) => this.request<{ run_id: string }>("POST", `/api/runs/${runId}/queue/now`);
   decidePermission = (runId: string, requestId: string, allowed: boolean, remember = false) =>
     this.request<void>("POST", `/api/runs/${runId}/permissions/${requestId}`, { allowed, remember });
   getSettings = () => this.request<SettingsView>("GET", "/api/settings");
@@ -264,14 +273,15 @@ export class ApiClient {
     this.request<string[]>("GET", `/api/images/comfyui/checkpoints${url ? `?url=${encodeURIComponent(url)}` : ""}`);
 
   /** "Compartir pantalla": captura del equipo del motor, ya guardada como adjunto. */
-  captureScreen(): Promise<AttachmentInfo> {
-    return this.request<AttachmentInfo>("POST", "/api/screen/capture");
+  captureScreen(conversationId?: string): Promise<AttachmentInfo> {
+    return this.request<AttachmentInfo>("POST", `/api/screen/capture${conversationId ? `?conversation_id=${conversationId}` : ""}`);
   }
 
-  async uploadAttachment(file: File, onProgress?: (fraction: number) => void): Promise<AttachmentInfo> {
+  /** `conversationId`: donde se sube (si es un chat temporal, se borra con el aunque no se envie). */
+  async uploadAttachment(file: File, onProgress?: (fraction: number) => void, conversationId?: string): Promise<AttachmentInfo> {
     const form = new FormData();
     form.append("file", file, file.name);
-    const url = `${this.conn.baseUrl}/api/attachments`;
+    const url = `${this.conn.baseUrl}/api/attachments${conversationId ? `?conversation_id=${conversationId}` : ""}`;
     if (onProgress && typeof XMLHttpRequest !== "undefined") {
       return new Promise<AttachmentInfo>((resolve, reject) => {
         const xhr = new XMLHttpRequest();

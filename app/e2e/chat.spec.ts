@@ -564,6 +564,8 @@ test("editar tu ultimo mensaje, buscar en mensajes y el menu de la cabecera", as
 
   // Buscar en mensajes desde la barra lateral (sin tildes ni mayusculas).
   await page.getByRole("button", { name: "Crear conversación" }).click();
+  await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  await expect(box).toBeFocused(); // el chat nuevo toma el foco: antes, el texto acabaria en el
   await page.getByRole("searchbox", { name: "Buscar conversaciones" }).fill("EQUIDNA");
   const hits = page.getByTestId("message-hits");
   await expect(hits).toContainText("equidna");

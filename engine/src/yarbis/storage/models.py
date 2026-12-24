@@ -63,6 +63,18 @@ class MessageRow(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class SummaryRow(Base):
+    """Resumen de una conversacion larga hasta un mensaje (el historial se conserva entero)."""
+
+    __tablename__ = "conversation_summaries"
+
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    upto_seq: Mapped[int] = mapped_column(Integer)
+    summary: Mapped[str] = mapped_column(Text)
+
+
 class SettingRow(Base):
     __tablename__ = "settings"
 
@@ -185,6 +197,8 @@ class AttachmentRow(Base):
     media_type: Mapped[str] = mapped_column(String(150))
     size: Mapped[int] = mapped_column(Integer)
     text_chars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Chat temporal al que se subio: se borra con el, aunque no llegara a enviarse.
+    temporary_in: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

@@ -15,7 +15,7 @@ from typing import Any, Literal, cast
 
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import CursorResult, delete, func, select, text, update
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from yarbis.core.messages import ContentBlock, Message
 from yarbis.storage.models import (
@@ -33,6 +33,7 @@ from yarbis.storage.models import (
     ProjectFileRow,
     ProjectRow,
     SettingRow,
+    SummaryRow,
     utcnow,
 )
 
@@ -282,6 +283,19 @@ def _artifact_info(row: ArtifactRow, version: int, conversation_title: str | Non
 MAX_ARTIFACT_DATA_BYTES = 5 * 1024 * 1024
 
 
+class ForkError(ValueError):
+    pass
+
+
+def _is_turn(content_json: str) -> bool:
+    """Un mensaje de usuario con texto empieza turno (los resultados de herramientas no)."""
+    return any(b.type == "text" and b.text for b in _BLOCKS.validate_json(content_json))
+
+
+# Los chats temporales no salen en listas, busquedas ni galeria.
+_NOT_TEMPORARY = func.coalesce(func.json_extract(ConversationRow.settings_json, "$.temporary"), 0) == 0
+
+
 class ArtifactDataError(ValueError):
     pass
 
@@ -352,7 +366,12 @@ class Store:
     async def list_conversations(
         self, *, include_archived: bool = False, limit: int = 200
     ) -> list[ConversationInfo]:
-        query = select(ConversationRow).order_by(ConversationRow.updated_at.desc()).limit(limit)
+        query = (
+            select(ConversationRow)
+            .where(_NOT_TEMPORARY)
+            .order_by(ConversationRow.updated_at.desc())
+            .limit(limit)
+        )
         if not include_archived:
             query = query.where(ConversationRow.archived.is_(False))
         async with self._session() as session:
@@ -409,10 +428,105 @@ class Store:
         self._changed("conversation.updated", conversation_id=conversation_id)
         return info
 
+    async def fork_conversation(
+        self, conversation_id: str, *, turn: int | None = None, text: str | None = None
+    ) -> ConversationInfo | None:
+        """Copia la conversacion hasta el final de un turno (None: entera) en una nueva.
+
+        `turn` cuenta tus mensajes desde 1. `text` es el de ese mensaje: si no coincide (la
+        pantalla se quedo atras) manda el texto, para no ramificar por otro sitio."""
+        async with self._session.begin() as session:
+            source = await session.get(ConversationRow, conversation_id)
+            if source is None:
+                return None
+            rows = (
+                await session.scalars(
+                    select(MessageRow)
+                    .where(MessageRow.conversation_id == conversation_id)
+                    .order_by(MessageRow.seq)
+                )
+            ).all()
+            if turn is not None:
+                starts = [i for i, r in enumerate(rows) if r.role == "user" and _is_turn(r.content_json)]
+                index = turn - 1 if 0 < turn <= len(starts) else None
+                if text is not None:
+                    texts = [
+                        "".join(
+                            b.text for b in _BLOCKS.validate_json(rows[i].content_json) if b.type == "text"
+                        )
+                        for i in starts
+                    ]
+                    if index is None or texts[index] != text:
+                        index = next((i for i in reversed(range(len(texts))) if texts[i] == text), None)
+                if index is None:
+                    raise ForkError("Ese mensaje ya no esta en la conversacion")
+                if index + 1 < len(starts):
+                    rows = rows[: starts[index + 1]]
+            settings = json.loads(source.settings_json or "{}")
+            for key in ("pinned", "origin"):
+                settings.pop(key, None)
+            title = source.title if source.title.startswith("Rama de ") else f"Rama de {source.title}"
+            row = ConversationRow(id=uuid.uuid4().hex, title=title[:200], settings_json=json.dumps(settings))
+            session.add(row)
+            await session.flush()
+            for m in rows:
+                session.add(
+                    MessageRow(
+                        conversation_id=row.id,
+                        seq=m.seq,
+                        role=m.role,
+                        content_json=m.content_json,
+                        created_at=m.created_at,
+                    )
+                )
+            summary = await session.get(SummaryRow, conversation_id)
+            if summary is not None and rows and summary.upto_seq <= rows[-1].seq:
+                session.add(
+                    SummaryRow(conversation_id=row.id, upto_seq=summary.upto_seq, summary=summary.summary)
+                )
+        self._changed("conversation.created", conversation_id=row.id)
+        return _info(row)
+
+    async def temporary_conversations(self) -> list[str]:
+        async with self._session() as session:
+            return list((await session.scalars(select(ConversationRow.id).where(~_NOT_TEMPORARY))).all())
+
+    async def forget_attachments_of(self, conversation_id: str) -> list[str]:
+        """Borra los adjuntos que solo usa esta conversacion. Devuelve los hashes de los
+        ficheros que ya no necesita nadie."""
+        only_here = text(
+            "SELECT a.id, a.sha256 FROM attachments a WHERE (a.temporary_in = :c OR EXISTS (SELECT 1 "
+            "FROM messages m WHERE m.conversation_id = :c AND instr(m.content_json, a.id) > 0)) "
+            "AND NOT EXISTS (SELECT 1 FROM messages m "
+            "WHERE m.conversation_id != :c AND instr(m.content_json, a.id) > 0) "
+            "AND NOT EXISTS (SELECT 1 FROM project_files p WHERE p.attachment_id = a.id)"
+        )
+        async with self._session.begin() as session:
+            found = (await session.execute(only_here, {"c": conversation_id})).all()
+            for attachment_id, _ in found:
+                await session.execute(
+                    text("DELETE FROM attachment_fts WHERE attachment_id = :a"), {"a": attachment_id}
+                )
+                await session.execute(delete(AttachmentRow).where(AttachmentRow.id == attachment_id))
+            hashes = {sha for _, sha in found}
+            used = set(
+                (
+                    await session.scalars(
+                        select(AttachmentRow.sha256).where(AttachmentRow.sha256.in_(hashes))
+                    )
+                ).all()
+            )
+        return sorted(hashes - used)
+
+    async def delete_setting(self, key: str) -> None:
+        async with self._session.begin() as session:
+            await session.execute(delete(SettingRow).where(SettingRow.key == key))
+
     async def delete_conversation(self, conversation_id: str) -> bool:
         async with self._session.begin() as session:
             await session.execute(delete(MessageRow).where(MessageRow.conversation_id == conversation_id))
             await session.execute(delete(FollowupRow).where(FollowupRow.conversation_id == conversation_id))
+            await session.execute(delete(SummaryRow).where(SummaryRow.conversation_id == conversation_id))
             result = await session.execute(
                 delete(ConversationRow).where(ConversationRow.id == conversation_id)
             )
@@ -458,9 +572,9 @@ class Store:
         async with self._session() as session:
             conversations = (
                 await session.execute(
-                    select(ConversationRow.id, ConversationRow.title, ConversationRow.archived).order_by(
-                        ConversationRow.updated_at.desc()
-                    )
+                    select(ConversationRow.id, ConversationRow.title, ConversationRow.archived)
+                    .where(_NOT_TEMPORARY)
+                    .order_by(ConversationRow.updated_at.desc())
                 )
             ).all()
             for cid, title, archived in conversations:
@@ -475,6 +589,7 @@ class Store:
                 await session.execute(
                     select(MessageRow.conversation_id, MessageRow.role, MessageRow.content_json)
                     .join(ConversationRow, ConversationRow.id == MessageRow.conversation_id)
+                    .where(_NOT_TEMPORARY)
                     .where(MessageRow.role.in_(["user", "assistant"]))
                     .where(MessageRow.content_json.like('%"type":"text"%'))
                     .where(MessageRow.content_json.like(pattern))
@@ -546,6 +661,7 @@ class Store:
                             MessageRow.conversation_id == conversation_id, MessageRow.seq >= row.seq
                         )
                     )
+                    await self._forget_summary(session, conversation_id, row.seq)
                     message = Message(role="user", content=blocks)
                     break
             else:
@@ -556,6 +672,13 @@ class Store:
     async def delete_run_messages(self, conversation_id: str, run_id: str) -> int:
         """Borra los mensajes de una ejecucion concreta (p. ej. un seguimiento sin novedades)."""
         async with self._session.begin() as session:
+            first = await session.scalar(
+                select(func.min(MessageRow.seq)).where(
+                    MessageRow.conversation_id == conversation_id, MessageRow.run_id == run_id
+                )
+            )
+            if first is not None:
+                await self._forget_summary(session, conversation_id, first)
             result = cast(
                 "CursorResult[Any]",
                 await session.execute(
@@ -568,6 +691,44 @@ class Store:
         if removed:
             self._changed("conversation.updated", conversation_id=conversation_id)
         return removed
+
+    @staticmethod
+    async def _forget_summary(session: AsyncSession, conversation_id: str, seq: int) -> None:
+        """El resumen deja de valer si se borra algo de lo que resume."""
+        await session.execute(
+            delete(SummaryRow).where(
+                SummaryRow.conversation_id == conversation_id, SummaryRow.upto_seq >= seq
+            )
+        )
+
+    async def get_summary(self, conversation_id: str) -> tuple[int, str] | None:
+        """(cuantos mensajes resume, texto), o None si la conversacion no tiene resumen."""
+        async with self._session() as session:
+            row = await session.get(SummaryRow, conversation_id)
+            if row is None:
+                return None
+            count = await session.scalar(
+                select(func.count())
+                .select_from(MessageRow)
+                .where(MessageRow.conversation_id == conversation_id, MessageRow.seq <= row.upto_seq)
+            )
+            return int(count or 0), row.summary
+
+    async def save_summary(self, conversation_id: str, count: int, summary: str) -> None:
+        """Guarda el resumen de los primeros `count` mensajes (sustituye al anterior)."""
+        query = (
+            select(MessageRow.seq)
+            .where(MessageRow.conversation_id == conversation_id)
+            .order_by(MessageRow.seq)
+            .offset(count - 1)
+            .limit(1)
+        )
+        async with self._session.begin() as session:
+            seq = await session.scalar(query) if count > 0 else None
+            if seq is not None:
+                await session.merge(
+                    SummaryRow(conversation_id=conversation_id, upto_seq=seq, summary=summary)
+                )
 
     # ----------------------------------------------------------------- ajustes
 
@@ -816,6 +977,7 @@ class Store:
                 select(ArtifactRow, func.max(ArtifactVersionRow.version), ConversationRow.title)
                 .join(ArtifactVersionRow, ArtifactVersionRow.artifact_id == ArtifactRow.id)
                 .join(ConversationRow, ConversationRow.id == ArtifactRow.conversation_id)
+                .where(_NOT_TEMPORARY)
                 .group_by(ArtifactRow.id)
                 .order_by(ArtifactRow.pinned.desc(), ArtifactRow.updated_at.desc())
                 .limit(limit)
@@ -935,6 +1097,13 @@ class Store:
         async with self._session.begin() as session:
             session.add(row)
         return _attachment(row)
+
+    async def attachment_belongs_to(self, attachment_id: str, conversation_id: str) -> None:
+        """Lo subieron en ese chat temporal: se ira con el."""
+        async with self._session.begin() as session:
+            row = await session.get(AttachmentRow, attachment_id)
+            if row is not None:
+                row.temporary_in = conversation_id
 
     async def get_attachment(self, attachment_id: str) -> AttachmentInfo | None:
         async with self._session() as session:
