@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.25.0](https://github.com/ahiram1701/Yarbis/compare/v2.24.2...v2.25.0) (2026-12-24)
+
+
+### Novedades
+
+* **chat:** escribe a Yarbis mientras trabaja, chats sin límite, ramas y conectores ([#147](https://github.com/ahiram1701/Yarbis/issues/147)) ([ea6eeb4](https://github.com/ahiram1701/Yarbis/commit/ea6eeb43e35a9883c5719d7d73f07b7858de5f72))
+
 ## [2.24.2](https://github.com/ahiram1701/Yarbis/compare/v2.24.1...v2.24.2) (2026-12-24)
 
 
