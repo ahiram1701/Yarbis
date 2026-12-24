@@ -60,6 +60,9 @@ class CatalogEntry(BaseModel):
     inputs: list[CatalogInput] = []
     secrets: list[str] = []
     requires: str = ""
+    # Lo que hay que hacer antes en la web del servicio, paso a paso.
+    steps: list[str] = []
+    help_url: str = ""
 
 
 def load_catalog() -> list[CatalogEntry]:
@@ -122,9 +125,10 @@ def render_result(result: Any) -> str:
 class KeyringTokenStorage:
     """TokenStorage del SDK guardado como JSON en el keyring."""
 
-    def __init__(self, secrets: SecretStore, server: str) -> None:
+    def __init__(self, secrets: SecretStore, server: str, own_client: Any = None) -> None:
         self.secrets = secrets
         self.prefix = f"mcp-oauth-{server}"
+        self.own_client = own_client  # cliente OAuth del usuario: gana al registrado solo
 
     def _get(self, kind: str) -> dict[str, Any] | None:
         raw = self.secrets.get(f"{self.prefix}-{kind}")
@@ -145,6 +149,8 @@ class KeyringTokenStorage:
     async def get_client_info(self):  # type: ignore[no-untyped-def]
         from mcp.shared.auth import OAuthClientInformationFull
 
+        if self.own_client is not None:
+            return self.own_client
         data = self._get("client")
         return OAuthClientInformationFull.model_validate(data) if data else None
 
@@ -155,6 +161,17 @@ class KeyringTokenStorage:
         for kind in ("tokens", "client"):
             with contextlib.suppress(SecretStoreError):
                 self.secrets.delete(f"{self.prefix}-{kind}")
+
+
+# El redirect es un unico puerto fijo: los inicios de sesion van de uno en uno.
+_LOGIN = asyncio.Lock()
+
+
+def offline_access(url: str) -> str:
+    """Google solo da token de renovacion si se pide asi; sin el habria que entrar cada hora."""
+    if urlparse(url).hostname != "accounts.google.com":
+        return url
+    return f"{url}&access_type=offline&prompt=consent"
 
 
 class LoopbackCallback:
@@ -261,16 +278,25 @@ class McpConnection:
         from mcp.client.auth import OAuthClientProvider
         from mcp.shared.auth import AuthorizationCodeResult, OAuthClientMetadata
 
-        callback = LoopbackCallback()
+        callback = LoopbackCallback(OAUTH_PORT)
 
         async def redirect(url: str) -> None:
-            await callback.start()
+            await _LOGIN.acquire()
+            try:
+                await callback.start()
+            except BaseException:
+                _LOGIN.release()
+                raise
+            url = offline_access(url)
             self.state, self.auth_url = "auth_required", url
             with contextlib.suppress(Exception):
                 webbrowser.open(url)
 
         async def wait_code() -> AuthorizationCodeResult:
-            code, state, iss = await callback.wait()
+            try:
+                code, state, iss = await callback.wait()
+            finally:
+                _LOGIN.release()
             self.state, self.auth_url = "connecting", None
             return AuthorizationCodeResult(code=code, state=state, iss=iss)
 
@@ -286,9 +312,29 @@ class McpConnection:
         return OAuthClientProvider(
             server_url=self.config.url,
             client_metadata=metadata,
-            storage=KeyringTokenStorage(self.secrets, self.config.name),
+            storage=KeyringTokenStorage(
+                self.secrets, self.config.name, self._own_client(callback.redirect_uri)
+            ),
             redirect_handler=redirect,
             callback_handler=wait_code,
+        )
+
+    def _own_client(self, redirect_uri: str) -> Any:
+        from mcp.shared.auth import OAuthClientInformationFull
+
+        cfg = self.config
+        if not cfg.oauth_client_id:
+            return None
+        secret = self.secrets.get(cfg.oauth_client_secret) if cfg.oauth_client_secret else None
+        if cfg.oauth_client_secret and not secret:
+            raise ToolError(f"Falta la clave '{cfg.oauth_client_secret}' (Ajustes → Claves)")
+        return OAuthClientInformationFull.model_validate(
+            {
+                "client_id": cfg.oauth_client_id,
+                "client_secret": secret,
+                "redirect_uris": [redirect_uri],
+                "token_endpoint_auth_method": "client_secret_post" if secret else "none",
+            }
         )
 
     async def _main(self) -> None:
@@ -404,6 +450,11 @@ class McpManager:
             raise KeyError(name)
         await conn.stop()
         conn.start()
+
+    async def secret_changed(self, secret: str) -> None:
+        """Reintenta los servidores que usan esa clave (p. ej. fallaron porque faltaba)."""
+        names = [n for n, c in self.connections.items() if secret in c.config.secret_names()]
+        await asyncio.gather(*(self.reconnect(n) for n in names))
 
     async def logout(self, name: str) -> None:
         KeyringTokenStorage(self.secrets, name).clear()

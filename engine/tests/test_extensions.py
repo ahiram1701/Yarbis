@@ -296,3 +296,149 @@ async def test_oauth_loopback_and_token_storage(tmp_path: Path):
     assert (await storage.get_tokens()).access_token == "tok"
     storage.clear()
     assert await storage.get_tokens() is None
+
+
+async def _fake_login(monkeypatch, config, secrets):
+    """Conexion con OAuth contra un servidor simulado; el «navegador» acepta al momento."""
+    import asyncio
+    import json
+    import socket
+    from urllib.parse import parse_qs, urlparse
+
+    import httpx2
+
+    from yarbis import mcp as mcp_module
+    from yarbis.mcp import McpConnection
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    monkeypatch.setattr(mcp_module, "OAUTH_PORT", port)
+    seen: dict[str, object] = {"registered": 0, "active": 0, "peak": 0}
+    base, issuer = "https://mcp.test", "https://accounts.google.com"
+    tasks = []
+
+    def handler(request):
+        path = request.url.path
+        if "oauth-protected-resource" in path:
+            meta = {
+                "resource": f"{base}/mcp",
+                "authorization_servers": [issuer],
+                "scopes_supported": ["mail"],
+            }
+            return httpx2.Response(200, json=meta)
+        if "well-known" in path:
+            meta = {
+                "issuer": issuer,
+                "authorization_endpoint": f"{issuer}/auth",
+                "token_endpoint": f"{issuer}/token",
+                "response_types_supported": ["code"],
+                "code_challenge_methods_supported": ["S256"],
+            }
+            return httpx2.Response(200, json=meta)
+        if path == "/token":
+            seen["token"] = parse_qs(request.content.decode())
+            body = {"access_token": "tok", "token_type": "Bearer", "refresh_token": "r", "expires_in": 3600}
+            return httpx2.Response(200, json=body)
+        if path == "/register":
+            seen["registered"] = 1
+            return httpx2.Response(201, json={**json.loads(request.content), "client_id": "auto"})
+        if request.headers.get("authorization") == "Bearer tok":
+            return httpx2.Response(200, text="dentro")
+        return httpx2.Response(401)
+
+    def browser(url):
+        async def accept():
+            seen["active"] = int(str(seen["active"])) + 1
+            seen["peak"] = max(int(str(seen["peak"])), int(str(seen["active"])))
+            await asyncio.sleep(0.05)
+            seen["active"] = int(str(seen["active"])) - 1
+            query = parse_qs(urlparse(url).query)
+            async with httpx.AsyncClient() as http:
+                await http.get(f"http://127.0.0.1:{port}/callback?code=c&state={query['state'][0]}")
+
+        seen["url"] = parse_qs(urlparse(url).query)
+        tasks.append(asyncio.ensure_future(accept()))
+
+    monkeypatch.setattr(mcp_module.webbrowser, "open", browser)
+
+    async def login(cfg):
+        conn = McpConnection(cfg, secrets, Path())
+        transport = httpx2.MockTransport(handler)
+        async with httpx2.AsyncClient(transport=transport, auth=conn._oauth_provider()) as http:
+            return await http.get(f"{base}/mcp")
+
+    pages = await asyncio.gather(*(login(c) for c in config))
+    return pages, seen
+
+
+def _oauth_server(name: str, **extra):
+    return McpServerConfig(name=name, transport="http", url="https://mcp.test/mcp", oauth=True, **extra)
+
+
+async def test_own_oauth_client_is_used_and_can_renew(monkeypatch):
+    secrets = MemorySecretStore()
+    secrets.set("google-oauth-secret", "s3cr3t")
+    config = _oauth_server("gmail", oauth_client_id="yo", oauth_client_secret="google-oauth-secret")
+    assert config.secret_names() == {"google-oauth-secret"}
+    pages, seen = await _fake_login(monkeypatch, [config], secrets)
+    assert pages[0].text == "dentro"
+    assert seen["registered"] == 0
+    assert seen["url"]["client_id"] == ["yo"]
+    assert seen["url"]["access_type"] == ["offline"]
+    assert seen["token"]["client_secret"] == ["s3cr3t"]
+    assert secrets.get("mcp-oauth-gmail-client") is None  # el secreto no se copia a otra clave
+
+
+async def test_logins_go_one_at_a_time(monkeypatch):
+    configs = [_oauth_server("uno"), _oauth_server("dos")]
+    pages, seen = await _fake_login(monkeypatch, configs, MemorySecretStore())
+    assert [p.text for p in pages] == ["dentro", "dentro"]
+    assert seen["registered"] == 1
+    assert seen["peak"] == 1
+
+
+def test_missing_oauth_secret_is_explained():
+    from yarbis.mcp import McpConnection
+
+    config = _oauth_server("gmail", oauth_client_id="yo", oauth_client_secret="google-oauth-secret")
+    with pytest.raises(ToolError, match="google-oauth-secret"):
+        McpConnection(config, MemorySecretStore(), Path())._oauth_provider()
+
+
+def test_new_connectors_ask_before_acting():
+    from yarbis.mcp import load_catalog
+
+    catalog = {e.id: e for e in load_catalog()}
+    for name in ("notion", "linear", "todoist", "gmail", "google-calendar"):
+        server = catalog[name].server
+        assert server.oauth
+        assert server.risk == "external"
+        assert server.url.startswith("https://")
+    assert "http://127.0.0.1:33418/callback" in " ".join(catalog["gmail"].steps)
+
+
+async def test_saving_a_secret_retries_only_its_servers(make_runtime):
+    runtime = await make_runtime()
+    config = McpServerConfig(name="eco", command="x", env={"K": "${secret:mi-clave}"})
+    other = McpServerConfig(name="otro", command="x")
+    runtime.settings.mcp_servers = [config, other]
+    retried: list[str] = []
+
+    async def reconnect(name):
+        retried.append(name)
+
+    from yarbis.mcp import McpConnection
+
+    for item in (config, other):
+        runtime.mcp.connections[item.name] = McpConnection(item, runtime.secrets, Path())
+    runtime.mcp.reconnect = reconnect
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(runtime, token="t")), base_url="http://127.0.0.1"
+    ) as http:
+        saved = await http.put(
+            "/api/secrets/mi-clave", json={"value": "v"}, headers={"Authorization": "Bearer t"}
+        )
+    assert saved.status_code == 204
+    assert retried == ["eco"]
+    runtime.mcp.connections.clear()

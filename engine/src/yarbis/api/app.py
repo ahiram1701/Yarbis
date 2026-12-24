@@ -277,6 +277,7 @@ def create_app(
         except SecretStoreError as exc:
             raise HTTPException(500, str(exc)) from exc
         runtime.forget_models()
+        await runtime.mcp.secret_changed(name)
         return Response(status_code=204)
 
     @app.delete("/api/secrets/{name}", status_code=204)

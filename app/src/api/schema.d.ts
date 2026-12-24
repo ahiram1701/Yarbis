@@ -2001,6 +2001,16 @@ export interface components {
              * @default
              */
             requires: string;
+            /**
+             * Steps
+             * @default []
+             */
+            steps: string[];
+            /**
+             * Help Url
+             * @default
+             */
+            help_url: string;
         };
         /** CatalogInput */
         CatalogInput: {
@@ -2507,6 +2517,18 @@ export interface components {
              * @default false
              */
             oauth: boolean;
+            /**
+             * Oauth Client Id
+             * @description ID de cliente OAuth propio
+             * @default
+             */
+            oauth_client_id: string;
+            /**
+             * Oauth Client Secret
+             * @description Nombre de la clave guardada con su secreto
+             * @default
+             */
+            oauth_client_secret: string;
             /**
              * Risk
              * @default external

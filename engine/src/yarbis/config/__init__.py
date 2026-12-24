@@ -85,13 +85,19 @@ class McpServerConfig(BaseModel):
     url: str = ""
     headers: dict[str, str] = Field(default_factory=dict[str, str])
     oauth: bool = Field(default=False, description="Autenticacion OAuth (servidores HTTP remotos)")
+    # Para quien no admite registrarse solo (Google): tu propio cliente OAuth.
+    oauth_client_id: str = Field(default="", description="ID de cliente OAuth propio")
+    oauth_client_secret: str = Field(
+        default="", pattern=r"^[A-Za-z0-9_.-]*$", description="Nombre de la clave guardada con su secreto"
+    )
     risk: Literal["read", "write", "execute", "external", "critical"] = "external"
     enabled: bool = True
     plugin: str | None = Field(default=None, description="Plugin que lo aporta (no editable)")
 
     def secret_names(self) -> set[str]:
         values = [*self.env.values(), *self.headers.values()]
-        return {m for v in values for m in SECRET_REF.findall(v)}
+        names = {m for v in values for m in SECRET_REF.findall(v)}
+        return names | ({self.oauth_client_secret} if self.oauth_client_secret else set())
 
 
 class MemorySettings(BaseModel):

@@ -4671,6 +4671,19 @@
             "type": "string",
             "title": "Requires",
             "default": ""
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Steps",
+            "default": []
+          },
+          "help_url": {
+            "type": "string",
+            "title": "Help Url",
+            "default": ""
           }
         },
         "type": "object",
@@ -5791,6 +5804,19 @@
             "title": "Oauth",
             "description": "Autenticacion OAuth (servidores HTTP remotos)",
             "default": false
+          },
+          "oauth_client_id": {
+            "type": "string",
+            "title": "Oauth Client Id",
+            "description": "ID de cliente OAuth propio",
+            "default": ""
+          },
+          "oauth_client_secret": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]*$",
+            "title": "Oauth Client Secret",
+            "description": "Nombre de la clave guardada con su secreto",
+            "default": ""
           },
           "risk": {
             "type": "string",
