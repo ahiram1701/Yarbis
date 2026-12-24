@@ -8,7 +8,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from yarbis.forge import FORGED_PREFIX, ForgedVersion
-from yarbis.forge.sandbox import SandboxError, SandboxPolicy, run_sandboxed
+from yarbis.forge.sandbox import DEFAULT_TIMEOUT, SandboxError, SandboxPolicy, run_sandboxed
 from yarbis.permissions import Risk
 from yarbis.tools.base import ToolContext, ToolDefinition, ToolError
 
@@ -71,6 +71,7 @@ def forged_definition(entry: ForgedVersion, folder: Path) -> ToolDefinition:
         args_model=model,
         category="forged",
         concurrency_safe=False,
-        timeout=90.0,
+        # El limite real es el del sandbox, que mata el proceso; este margen evita cortar antes.
+        timeout=DEFAULT_TIMEOUT + 30,
         wants_context=True,
     )

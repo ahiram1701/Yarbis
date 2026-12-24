@@ -51,6 +51,9 @@ class SandboxPolicy:
             "read": self.read,
             "write": self.write,
             "subprocess": self.subprocess,
+            # Dentro del AppContainer realpath no resuelve un prefijo que sea un junction (los
+            # Python de uv), pero si los archivos que cuelgan de el: se resuelve aqui, fuera.
+            "runtime": sorted({os.path.realpath(p) for p in (sys.prefix, sys.base_prefix)}),
         }
 
 
@@ -283,7 +286,8 @@ async def run_sandboxed(
             if sys.platform == "win32" and native is None:
                 # El runner espera a leer stdin: se mete en el job antes de ejecutar nada.
                 job = _windows_job(int(process._transport.get_extra_info("subprocess")._handle), policy)  # type: ignore[attr-defined]
-            payload = json.dumps({**request, "policy": policy.for_runner()}).encode() + b"\n"
+            runner_policy = {**policy.for_runner(), "temp": str(home)}
+            payload = json.dumps({**request, "policy": runner_policy}).encode() + b"\n"
             out, err = await asyncio.wait_for(process.communicate(payload), policy.timeout)
         except TimeoutError as exc:
             process.kill()

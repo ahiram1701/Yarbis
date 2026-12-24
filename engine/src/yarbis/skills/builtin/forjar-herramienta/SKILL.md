@@ -15,6 +15,9 @@ servidor MCP) la resuelve. Para algo puntual, usa `shell` o `write_file`.
    - `subprocess`: casi nunca.
 4. Escribe `tests` con funciones `test_*` que hagan `from tool import run` y cubran el caso
    normal y uno limite. Sin red en los tests.
+   Los archivos temporales (`tempfile`) no necesitan permiso; se borran al terminar.
+   Los named pipes de Windows (`\\.\pipe\...`) estan bloqueados: para hablar con otra
+   aplicacion usa un servidor MCP. Cada llamada dura como mucho 60 s.
 5. Prohibido: `eval`, `exec`, `__import__`, `ctypes`, atributos dunder.
 6. Si `forge_propose_tool` falla, lee el error, corrige y vuelve a proponer.
 7. Al terminar, di al usuario que la herramienta esta en cuarentena y que debe aprobarla en
