@@ -29,6 +29,7 @@ from yarbis.api.schemas import (
     ArtifactShare,
     ConversationCreate,
     ConversationDetail,
+    ConversationFork,
     ConversationPatch,
     DevicePairRequest,
     DevicePairResult,
@@ -95,6 +96,7 @@ from yarbis.storage import (
     AttachmentInfo,
     ConversationInfo,
     FollowupInfo,
+    ForkError,
     MemoryEntry,
     NotificationInfo,
     ProjectInfo,
@@ -354,11 +356,26 @@ def create_app(
 
     @app.delete("/api/conversations/{conversation_id}", status_code=204)
     async def delete_conversation(conversation_id: str) -> Response:
-        if runtime.runs.active_run(conversation_id):
+        info = await require_conversation(conversation_id)
+        if runtime.runs.active_run(conversation_id) and not info.settings.get("temporary"):
             raise HTTPException(409, "La conversacion tiene una ejecucion en curso")
-        if not await runtime.store.delete_conversation(conversation_id):
+        if not await runtime.delete_conversation(conversation_id):
             raise HTTPException(404, "Conversacion no encontrada")
         return Response(status_code=204)
+
+    @app.post("/api/conversations/{conversation_id}/fork", status_code=201)
+    async def fork_conversation(conversation_id: str, body: ConversationFork) -> ConversationInfo:
+        """Continua en otra conversacion desde un punto de esta (que no cambia)."""
+        info = await require_conversation(conversation_id)
+        if info.settings.get("temporary"):
+            raise HTTPException(409, "Un chat temporal no se puede ramificar")
+        try:
+            fork = await runtime.store.fork_conversation(conversation_id, turn=body.turn, text=body.text)
+        except ForkError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if fork is None:
+            raise HTTPException(404, "Conversacion no encontrada")
+        return fork
 
     @app.post("/api/conversations/{conversation_id}/messages", status_code=202)
     async def send_message(conversation_id: str, body: SendMessage) -> SentMessage:
@@ -599,8 +616,9 @@ def create_app(
 
     @app.post("/api/conversations/{conversation_id}/followups", status_code=201)
     async def create_followup(conversation_id: str, body: FollowupCreate) -> FollowupInfo:
-        if await runtime.store.get_conversation(conversation_id) is None:
-            raise HTTPException(404, "Conversacion no encontrada")
+        info = await require_conversation(conversation_id)
+        if info.settings.get("temporary"):
+            raise HTTPException(409, "Un chat temporal no admite seguimientos")
         try:
             due_at = parse_when(body.due_at)
             until_at = parse_when(body.until_at) if body.until_at else None

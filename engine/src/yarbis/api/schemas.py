@@ -27,6 +27,15 @@ class ConversationCreate(BaseModel):
     mode: Mode | None = None
     workspace: str | None = None
     project_id: str | None = None
+    # No sale en la lista, no usa la memoria y se borra al cerrarla.
+    temporary: bool | None = None
+
+
+class ConversationFork(BaseModel):
+    """Hasta el final de que turno se copia (tus mensajes, desde 1). Sin nada: entera."""
+
+    turn: int | None = Field(default=None, ge=1)
+    text: str | None = Field(default=None, description="Texto de ese mensaje, para comprobarlo")
 
 
 class ConversationPatch(BaseModel):

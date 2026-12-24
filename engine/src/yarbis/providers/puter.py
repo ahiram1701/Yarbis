@@ -9,6 +9,7 @@ import httpx
 
 from yarbis.core.messages import TextBlock, ThinkingBlock
 from yarbis.providers.base import (
+    ContextOverflowError,
     ModelRequest,
     ProviderError,
     ProviderEvent,
@@ -16,6 +17,7 @@ from yarbis.providers.base import (
     PTextDelta,
     PThinkingDelta,
     PToolCall,
+    is_context_overflow,
 )
 from yarbis.providers.openai_format import message_from_openai, to_openai_messages, to_openai_tools
 
@@ -60,6 +62,9 @@ class PuterProvider:
 
         if response.status_code == 401:
             raise ProviderError("El Worker de Puter rechazo el secreto (401).")
+        overflow = f"La conversacion no cabe en la ventana de contexto de {request.model}."
+        if response.status_code >= 400 and is_context_overflow(response.text[:2000]):
+            raise ContextOverflowError(overflow)
         if response.status_code >= 400:
             raise ProviderError(f"El Worker de Puter respondio {response.status_code}: {response.text[:300]}")
         try:
@@ -67,6 +72,8 @@ class PuterProvider:
         except ValueError as exc:
             raise ProviderError("Respuesta no JSON del Worker de Puter.") from exc
         if "error" in payload:
+            if is_context_overflow(str(payload["error"])):
+                raise ContextOverflowError(overflow)
             raise ProviderError(f"Puter: {payload['error']}")
 
         message = message_from_openai(payload.get("message") or {})

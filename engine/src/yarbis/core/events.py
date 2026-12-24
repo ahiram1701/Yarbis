@@ -133,6 +133,14 @@ class ArtifactUpdated(BaseModel):
     kind: str
 
 
+class ContextCompacted(BaseModel):
+    """La conversacion no cabia en la ventana del modelo: se resume lo antiguo al enviarla."""
+
+    type: Literal["context.compacted"] = "context.compacted"
+    run_id: str
+    status: Literal["started", "done", "failed"]
+
+
 class RunFinished(BaseModel):
     type: Literal["run.finished"] = "run.finished"
     run_id: str
@@ -165,6 +173,7 @@ Event = Annotated[
     | Usage
     | SubagentEvent
     | ArtifactUpdated
+    | ContextCompacted
     | RunFinished
     | RunFailed
     | RunCancelled,

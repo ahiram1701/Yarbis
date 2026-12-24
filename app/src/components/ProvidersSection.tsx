@@ -52,7 +52,7 @@ export function ProvidersSection({
     const secretName = draft.key.trim() ? `${id}-api-key` : null;
     onChange([
       ...providers,
-      { id, kind: "openai_compat", label: draft.label.trim() || id, base_url: draft.url.trim().replace(/\/$/, ""), secret_name: secretName, default_model: "" },
+      { id, kind: "openai_compat", label: draft.label.trim() || id, base_url: draft.url.trim().replace(/\/$/, ""), secret_name: secretName, default_model: "", context_tokens: 0 },
     ]);
     if (secretName) setSecretDraft(secretName, draft.key.trim());
     setDraft({ id: "", label: "", url: "", key: "" });
@@ -104,6 +104,24 @@ export function ProvidersSection({
               />
             </label>
           )}
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted">Conversaciones largas</summary>
+            <label className="field mt-2">
+              <span>Ventana de contexto (tokens)</span>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                step={1024}
+                inputMode="numeric"
+                aria-label={`Ventana de contexto de ${p.id}`}
+                placeholder="Automática"
+                value={p.context_tokens || ""}
+                onChange={(e) => patch(p.id, { context_tokens: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+              />
+            </label>
+            <p className="mt-1 text-xs text-muted">Cuando la conversación no cabe, Yarbis resume lo antiguo para el modelo. Déjalo vacío salvo que sepas el tamaño exacto.</p>
+          </details>
           <div className="flex items-center gap-3 text-sm">
             <button type="button" className="btn" onClick={() => void test(p.id)}>
               Probar conexión

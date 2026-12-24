@@ -83,6 +83,39 @@ async def _ollama_details(root: str, secret: str | None, ids: list[str]) -> dict
     return found
 
 
+DEFAULT_WINDOW = 100_000  # proveedores que no dicen la ventana de sus modelos
+LOCAL_WINDOW = 32_768  # Ollama local sin cargar aun: suele reservar menos que el maximo del modelo
+
+
+async def context_window(settings: ProviderSettings, secrets: SecretStore, model: str) -> int:
+    """Tokens que caben en una peticion a `model` (aproximado si el proveedor no lo dice)."""
+    if settings.context_tokens:
+        return settings.context_tokens
+    root = ollama_root(settings.base_url) if settings.kind == "openai_compat" else None
+    if not root:
+        return DEFAULT_WINDOW
+    local = httpx.URL(root).host in ("localhost", "127.0.0.1", "::1")
+    secret = secrets.get(settings.secret_name) if settings.secret_name else None
+    headers = {"Authorization": f"Bearer {secret}"} if secret else {}
+    async with httpx.AsyncClient(base_url=root, headers=headers, timeout=5) as client:
+        if local:
+            # Con el modelo cargado, Ollama dice la ventana que ha reservado de verdad.
+            with contextlib.suppress(httpx.HTTPError, ValueError):
+                response = await client.get("/api/ps")
+                response.raise_for_status()
+                for item in response.json().get("models") or []:
+                    if model in (item.get("name"), item.get("model")) and item.get("context_length"):
+                        return int(item["context_length"])
+        with contextlib.suppress(httpx.HTTPError, ValueError):
+            response = await client.post("/api/show", json={"model": model})
+            response.raise_for_status()
+            info: dict[str, Any] = response.json().get("model_info") or {}
+            maximum = next((int(v) for k, v in info.items() if k.endswith(".context_length") and v), 0)
+            if maximum:
+                return min(maximum, LOCAL_WINDOW) if local else maximum
+    return LOCAL_WINDOW if local else DEFAULT_WINDOW
+
+
 def friendly_error(settings: ProviderSettings, exc: BaseException) -> str:
     """Mensaje para la UI: que paso y que hacer."""
     name = settings.label or settings.id

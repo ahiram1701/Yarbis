@@ -96,6 +96,10 @@ class BlobStore:
             src.replace(target)
         return sha
 
+    def remove(self, sha256: str) -> None:
+        self.path(sha256).unlink(missing_ok=True)
+        self.text_path(sha256).unlink(missing_ok=True)
+
     def text_path(self, sha256: str) -> Path:
         return self.path(sha256).with_suffix(".txt")
 

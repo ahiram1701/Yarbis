@@ -248,6 +248,26 @@ export interface paths {
         patch: operations["patch_conversation_api_conversations__conversation_id__patch"];
         trace?: never;
     };
+    "/api/conversations/{conversation_id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fork Conversation
+         * @description Continua en otra conversacion desde un punto de esta (que no cambia).
+         */
+        post: operations["fork_conversation_api_conversations__conversation_id__fork_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{conversation_id}/messages": {
         parameters: {
             query?: never;
@@ -1989,6 +2009,24 @@ export interface components {
             /** Label */
             label: string;
         };
+        /**
+         * ContextCompacted
+         * @description La conversacion no cabia en la ventana del modelo: se resume lo antiguo al enviarla.
+         */
+        ContextCompacted: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "context.compacted";
+            /** Run Id */
+            run_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "started" | "done" | "failed";
+        };
         /** ConversationCreate */
         ConversationCreate: {
             /**
@@ -2005,6 +2043,8 @@ export interface components {
             workspace?: string | null;
             /** Project Id */
             project_id?: string | null;
+            /** Temporary */
+            temporary?: boolean | null;
         };
         /** ConversationDetail */
         ConversationDetail: {
@@ -2017,6 +2057,19 @@ export interface components {
             active_run_base?: number | null;
             /** Message Times */
             message_times?: string[];
+        };
+        /**
+         * ConversationFork
+         * @description Hasta el final de que turno se copia (tus mensajes, desde 1). Sin nada: entera.
+         */
+        ConversationFork: {
+            /** Turn */
+            turn?: number | null;
+            /**
+             * Text
+             * @description Texto de ese mensaje, para comprobarlo
+             */
+            text?: string | null;
         };
         /** ConversationInfo */
         ConversationInfo: {
@@ -2975,6 +3028,12 @@ export interface components {
              * @default
              */
             default_model: string;
+            /**
+             * Context Tokens
+             * @description Ventana de contexto de sus modelos; 0 = automatica
+             * @default 0
+             */
+            context_tokens: number;
         };
         /** PushEndpoint */
         PushEndpoint: {
@@ -4232,6 +4291,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fork_conversation_api_conversations__conversation_id__fork_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationFork"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6743,7 +6837,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunStarted"] | components["schemas"]["TextDelta"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolCallStarted"] | components["schemas"]["ToolCallFinished"] | components["schemas"]["PermissionRequested"] | components["schemas"]["PermissionResolved"] | components["schemas"]["MessageCompleted"] | components["schemas"]["MessageQueued"] | components["schemas"]["MessageDelivered"] | components["schemas"]["MessageUnqueued"] | components["schemas"]["Usage"] | components["schemas"]["SubagentEvent"] | components["schemas"]["ArtifactUpdated"] | components["schemas"]["RunFinished"] | components["schemas"]["RunFailed"] | components["schemas"]["RunCancelled"];
+                    "application/json": components["schemas"]["RunStarted"] | components["schemas"]["TextDelta"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolCallStarted"] | components["schemas"]["ToolCallFinished"] | components["schemas"]["PermissionRequested"] | components["schemas"]["PermissionResolved"] | components["schemas"]["MessageCompleted"] | components["schemas"]["MessageQueued"] | components["schemas"]["MessageDelivered"] | components["schemas"]["MessageUnqueued"] | components["schemas"]["Usage"] | components["schemas"]["SubagentEvent"] | components["schemas"]["ArtifactUpdated"] | components["schemas"]["ContextCompacted"] | components["schemas"]["RunFinished"] | components["schemas"]["RunFailed"] | components["schemas"]["RunCancelled"];
                 };
             };
         };

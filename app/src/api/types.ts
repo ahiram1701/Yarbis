@@ -91,6 +91,7 @@ export type MessageDelivered = S["MessageDelivered"];
 export type MessageUnqueued = S["MessageUnqueued"];
 export type Usage = S["Usage"];
 export type SubagentEvent = S["SubagentEvent"];
+export type ContextCompacted = S["ContextCompacted"];
 export type RunFinished = S["RunFinished"];
 export type RunFailed = S["RunFailed"];
 export type RunCancelled = S["RunCancelled"];
@@ -111,6 +112,7 @@ export type RunEvent =
   | Usage
   | SubagentEvent
   | ArtifactUpdated
+  | ContextCompacted
   | RunFinished
   | RunFailed
   | RunCancelled;

@@ -195,7 +195,12 @@ export class ApiClient {
   editMessage = (id: string, text: string) =>
     this.request<{ run_id: string }>("POST", `/api/conversations/${id}/edit`, { text });
   search = (q: string) => this.request<SearchHit[]>("GET", `/api/search?q=${encodeURIComponent(q)}`);
-  deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
+  /** `leaving`: la pagina se cierra (chat temporal); la peticion tiene que sobrevivirla. */
+  deleteConversation = (id: string, leaving = false) =>
+    this.request<void>("DELETE", `/api/conversations/${id}`, undefined, leaving ? { keepalive: true } : {});
+  /** Copia la conversacion (entera, o hasta el final del turno que empieza en tu mensaje n.º `turn`). */
+  forkConversation = (id: string, until: { turn: number; text: string } | null = null) =>
+    this.request<ConversationInfo>("POST", `/api/conversations/${id}/fork`, until ?? {});
   sendMessage = (id: string, text: string, attachmentIds: string[] = [], opts: { voice?: boolean; research?: boolean } = {}) =>
     this.request<{ run_id: string; queued_id?: string | null }>("POST", `/api/conversations/${id}/messages`, {
       text,

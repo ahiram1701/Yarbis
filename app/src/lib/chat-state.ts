@@ -200,6 +200,18 @@ export function applyEvent(state: ChatState, event: RunEvent): ChatState {
       });
       return { ...withTools, draft: null };
     }
+    case "context.compacted": {
+      // Un solo aviso, que pasa de «resumiendo» a «hecho».
+      const text =
+        event.status === "started"
+          ? "Resumiendo lo anterior para que quepa…"
+          : event.status === "done"
+            ? "La conversación es larga: Yarbis trabaja con un resumen de lo anterior. Tú sigues viéndolo todo."
+            : "La conversación es larga y no se pudo resumir: Yarbis solo tiene presente lo más reciente.";
+      const last = state.items.at(-1);
+      const items = event.status !== "started" && last?.kind === "notice" ? state.items.slice(0, -1) : state.items;
+      return { ...state, draft: null, items: [...items, { kind: "notice", key: nextKey("n"), tone: "info", text }] };
+    }
     case "message.queued":
       if (state.queue.some((q) => q.id === event.queued_id)) return state;
       return { ...state, queue: [...state.queue, { id: event.queued_id, ...userContent(event.message as Message) }] };

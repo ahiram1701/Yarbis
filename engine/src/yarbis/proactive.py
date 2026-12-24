@@ -328,7 +328,10 @@ class Notifier:
             # (a media respuesta no siempre se dice) y un permiso tambien.
             return
         conv = await self.runtime.store.get_conversation(state.conversation_id)
-        origin = (conv.settings if conv else {}).get("origin")
+        settings = conv.settings if conv else {}
+        if settings.get("temporary"):
+            return  # un chat temporal no deja avisos (llevarian su texto)
+        origin = settings.get("origin")
         if origin not in ("schedule", "telegram"):
             # Conversacion de la app: avisar solo si nadie la tiene delante.
             if not self.runtime.settings.proactive.notify_app_runs:

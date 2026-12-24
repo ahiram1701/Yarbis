@@ -24,7 +24,7 @@ from yarbis.core.events import (
     RunStarted,
 )
 from yarbis.core.loop import AgentRunner
-from yarbis.core.messages import Message, repair_history
+from yarbis.core.messages import Message
 from yarbis.providers.base import ProviderError
 from yarbis.tools.base import ToolContext
 from yarbis.tools.executor import PermissionAnswer
@@ -165,7 +165,7 @@ class RunManager:
             state.status, state.accepting = "failed", False
             raise
         state.base_count = len(saved) + len(messages)
-        history = repair_history([*saved, *messages])
+        history = [*saved, *messages]
         state.task = asyncio.create_task(self._drive(state, history), name=f"run-{run_id}")
         self._prune()
         return run_id

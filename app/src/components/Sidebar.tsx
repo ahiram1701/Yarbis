@@ -1,4 +1,4 @@
-import { AlarmClock, Archive, Check, Folder, FolderPlus, LayoutGrid, MessageSquarePlus, MessageSquareText, Pencil, Pin, Search, Settings, X } from "lucide-react";
+import { AlarmClock, Archive, Check, Folder, FolderPlus, Ghost, LayoutGrid, MessageSquarePlus, MessageSquareText, Pencil, Pin, Search, Settings, X } from "lucide-react";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ConversationInfo, ProjectInfo, SearchHit } from "../api/types";
@@ -27,6 +27,8 @@ export const Sidebar = forwardRef<
     selected: string | null;
     onSelect: (id: string) => void;
     onNew: () => void;
+    /** Chat que no se guarda: se borra al salir de el. */
+    onTemporary: () => void;
     onDelete: (id: string) => void;
     onRename: (id: string, title: string) => void;
     onMove: (id: string, projectId: string | null) => void;
@@ -57,6 +59,7 @@ export const Sidebar = forwardRef<
     selected,
     onSelect,
     onNew,
+    onTemporary,
     onDelete,
     onRename,
     onMove,
@@ -131,6 +134,9 @@ export const Sidebar = forwardRef<
         <div className="flex items-center gap-1">
           <WakeIndicator />
           <NotificationsButton api={api} onOpen={onSelect} />
+          <button type="button" aria-label="Chat temporal" title="Chat temporal: no se guarda y se borra al salir" className="btn-icon" onClick={onTemporary}>
+            <Ghost className="size-5" />
+          </button>
           <button
             type="button"
             aria-label="Crear conversación"

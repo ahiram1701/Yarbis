@@ -594,6 +594,56 @@
         }
       }
     },
+    "/api/conversations/{conversation_id}/fork": {
+      "post": {
+        "summary": "Fork Conversation",
+        "description": "Continua en otra conversacion desde un punto de esta (que no cambia).",
+        "operationId": "fork_conversation_api_conversations__conversation_id__fork_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationFork"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/conversations/{conversation_id}/messages": {
       "post": {
         "summary": "Send Message",
@@ -3679,6 +3729,9 @@
                       "$ref": "#/components/schemas/ArtifactUpdated"
                     },
                     {
+                      "$ref": "#/components/schemas/ContextCompacted"
+                    },
+                    {
                       "$ref": "#/components/schemas/RunFinished"
                     },
                     {
@@ -3706,6 +3759,7 @@
                       "usage": "#/components/schemas/Usage",
                       "subagent.event": "#/components/schemas/SubagentEvent",
                       "artifact.updated": "#/components/schemas/ArtifactUpdated",
+                      "context.compacted": "#/components/schemas/ContextCompacted",
                       "run.finished": "#/components/schemas/RunFinished",
                       "run.failed": "#/components/schemas/RunFailed",
                       "run.cancelled": "#/components/schemas/RunCancelled"
@@ -4646,6 +4700,36 @@
         ],
         "title": "CatalogInput"
       },
+      "ContextCompacted": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "context.compacted",
+            "title": "Type",
+            "default": "context.compacted"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "started",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status"
+        ],
+        "title": "ContextCompacted",
+        "description": "La conversacion no cabia en la ventana del modelo: se resume lo antiguo al enviarla."
+      },
       "ConversationCreate": {
         "properties": {
           "title": {
@@ -4706,6 +4790,17 @@
               }
             ],
             "title": "Project Id"
+          },
+          "temporary": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary"
           }
         },
         "type": "object",
@@ -4760,6 +4855,37 @@
           "messages"
         ],
         "title": "ConversationDetail"
+      },
+      "ConversationFork": {
+        "properties": {
+          "turn": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Texto de ese mensaje, para comprobarlo"
+          }
+        },
+        "type": "object",
+        "title": "ConversationFork",
+        "description": "Hasta el final de que turno se copia (tus mensajes, desde 1). Sin nada: entera."
       },
       "ConversationInfo": {
         "properties": {
@@ -6815,6 +6941,14 @@
             "type": "string",
             "title": "Default Model",
             "default": ""
+          },
+          "context_tokens": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Context Tokens",
+            "description": "Ventana de contexto de sus modelos; 0 = automatica",
+            "default": 0
           }
         },
         "type": "object",

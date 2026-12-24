@@ -23,6 +23,9 @@ class ProviderSettings(BaseModel):
     base_url: str = ""
     secret_name: str | None = Field(default=None, description="Nombre del secreto en keyring")
     default_model: str = ""
+    context_tokens: int = Field(
+        default=0, ge=0, le=10_000_000, description="Ventana de contexto de sus modelos; 0 = automatica"
+    )
 
 
 def default_providers() -> list[ProviderSettings]:

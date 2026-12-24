@@ -6,7 +6,9 @@ import asyncio
 from dataclasses import dataclass
 from typing import Protocol
 
+from yarbis.core.compaction import Compactor
 from yarbis.core.events import (
+    ContextCompacted,
     Event,
     MessageCompleted,
     MessageDelivered,
@@ -23,8 +25,10 @@ from yarbis.core.messages import (
     ThinkingBlock,
     ToolResultBlock,
     ToolUseBlock,
+    repair_history,
 )
 from yarbis.providers.base import (
+    ContextOverflowError,
     ModelProvider,
     ModelRequest,
     PStop,
@@ -56,10 +60,17 @@ class Inbox(Protocol):
 
 
 class AgentRunner:
-    def __init__(self, provider: ModelProvider, executor: ToolExecutor, config: AgentConfig) -> None:
+    def __init__(
+        self,
+        provider: ModelProvider,
+        executor: ToolExecutor,
+        config: AgentConfig,
+        compactor: Compactor | None = None,
+    ) -> None:
         self.provider = provider
         self.executor = executor
         self.config = config
+        self.compactor = compactor
 
     async def run(
         self,
@@ -109,13 +120,38 @@ class AgentRunner:
             if await deliver():
                 turn = 0  # el usuario ha cambiado el rumbo: vuelve a tener todos los turnos
 
+    async def _context(self, history: list[Message], ctx: ToolContext, emit: Emit) -> list[Message]:
+        """Lo que se envia: el historial, o un resumen y lo reciente si no cabe."""
+        compactor = self.compactor
+        if compactor is None:
+            return repair_history(history)
+        system, tools = self.config.system_prompt, self.executor.registry.specs()
+        count = await compactor.plan(history, system, tools)
+        if count > 0:
+            await emit(ContextCompacted(run_id=ctx.run_id, status="started"))
+            done = await compactor.compact(history, count, system, tools)
+            await emit(ContextCompacted(run_id=ctx.run_id, status="done" if done else "failed"))
+        return repair_history(await compactor.fit(history, system, tools))
+
     async def _ask_model(
+        self, history: list[Message], ctx: ToolContext, emit: Emit, *, keep_partial: bool
+    ) -> tuple[Message, str]:
+        try:
+            return await self._stream(history, ctx, emit, keep_partial=keep_partial)
+        except ContextOverflowError:
+            if self.compactor is None:
+                raise
+            # La ventana real es menor de lo que decia el modelo: se resume mas y se reintenta.
+            self.compactor.overflowed()
+            return await self._stream(history, ctx, emit, keep_partial=keep_partial)
+
+    async def _stream(
         self, history: list[Message], ctx: ToolContext, emit: Emit, *, keep_partial: bool
     ) -> tuple[Message, str]:
         request = ModelRequest(
             model=self.config.model,
             system=self.config.system_prompt,
-            messages=history,
+            messages=await self._context(history, ctx, emit),
             tools=self.executor.registry.specs(),
             max_tokens=self.config.max_tokens,
             temperature=self.config.temperature,
@@ -136,6 +172,8 @@ class AgentRunner:
                     case PToolCall():
                         calls.append(ToolUseBlock(id=event.id, name=event.name, input=event.input))
                     case PUsage():
+                        if self.compactor is not None:
+                            self.compactor.observe(event.input_tokens)
                         await emit(
                             Usage(
                                 run_id=ctx.run_id,
