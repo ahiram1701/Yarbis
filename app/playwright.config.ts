@@ -4,7 +4,9 @@ import { E2E_TMP as tmp, ENGINE_PORT, ENGINE_TOKEN, ENGINE_URL } from "./e2e/env
 
 export default defineConfig({
   testDir: "e2e",
-  timeout: 30_000,
+  // En local la primera carga compila la interfaz: con el equipo ocupado tarda.
+  timeout: process.env.CI ? 30_000 : 90_000,
+  expect: { timeout: process.env.CI ? 5_000 : 15_000 },
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
@@ -19,7 +21,7 @@ export default defineConfig({
       use: { channel: process.env.CI ? undefined : "msedge" },
     },
     // Safari en iPhone (la PWA movil): WebKit dibuja distinto que Chromium.
-    { name: "mobile-webkit", testMatch: /mobile\.spec/, use: { ...devices["iPhone 15"] } },
+    { name: "mobile-webkit", testMatch: /(mobile|queue)\.spec/, use: { ...devices["iPhone 15"] } },
   ],
   webServer: [
     {

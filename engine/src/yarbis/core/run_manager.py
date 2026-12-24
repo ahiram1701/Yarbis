@@ -8,12 +8,15 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Literal, Protocol
 
 from yarbis.core.events import (
     TERMINAL_EVENT_TYPES,
     Event,
     MessageCompleted,
+    MessageDelivered,
+    MessageQueued,
+    MessageUnqueued,
     PermissionRequested,
     RunCancelled,
     RunFailed,
@@ -21,7 +24,7 @@ from yarbis.core.events import (
     RunStarted,
 )
 from yarbis.core.loop import AgentRunner
-from yarbis.core.messages import Message
+from yarbis.core.messages import Message, repair_history
 from yarbis.providers.base import ProviderError
 from yarbis.tools.base import ToolContext
 from yarbis.tools.executor import PermissionAnswer
@@ -50,6 +53,16 @@ class UnknownRunError(KeyError):
 
 
 @dataclass
+class QueuedMessage:
+    """Mensaje del usuario que espera a que la ejecucion en marcha pueda leerlo."""
+
+    id: str
+    message: Message
+    options: dict[str, Any] = field(default_factory=dict[str, Any])  # las de start()
+    on_moved: Callable[[str], None] | None = None  # si acaba en otra ejecucion: su run_id
+
+
+@dataclass
 class RunState:
     run_id: str
     conversation_id: str
@@ -66,6 +79,25 @@ class RunState:
     mode: str | None = None  # modo de permisos forzado (p. ej. "proactive" en seguimientos)
     voice: bool = False  # el usuario habla por voz: respuestas para escuchar
     research: bool = False  # investigacion a fondo con subagentes y fuentes
+    queue: list[QueuedMessage] = field(default_factory=list[QueuedMessage])
+    accepting: bool = True  # admite mensajes nuevos en la cola
+    cancelling: bool = False
+    base_count: int | None = None  # mensajes guardados al arrancar (el resto lo cuentan los eventos)
+
+    @property
+    def unattended(self) -> bool:
+        """Seguimiento o tarea programada: lo que escriba el usuario no entra aqui (heredaria su
+        modo de permisos y se borraria con el si no hay novedades); va en una ejecucion propia."""
+        return self.mode is not None
+
+    def take(self, *, final: bool) -> tuple[str, Message] | None:
+        """Inbox del AgentRunner. Sin `await`: mirar la cola y cerrarla no se puede partir."""
+        if self.queue:
+            item = self.queue.pop(0)
+            return item.id, item.message
+        if final:
+            self.accepting = False
+        return None
 
     @property
     def finished(self) -> bool:
@@ -80,6 +112,7 @@ class RunManager:
         self._active: dict[str, str] = {}  # conversation_id -> run_id
         self._keep_finished = keep_finished
         self.listeners: list[RunListener] = []
+        self._moving: set[asyncio.Task[None]] = set()
 
     # ------------------------------------------------------------------ consulta
 
@@ -102,7 +135,7 @@ class RunManager:
     async def start(
         self,
         conversation_id: str,
-        message: Message,
+        message: Message | list[Message],
         *,
         approval_timeout: float | None = None,
         mode: str | None = None,
@@ -122,17 +155,108 @@ class RunManager:
         )
         self._runs[run_id] = state
         self._active[conversation_id] = run_id
-        history = await self._store.load_messages(conversation_id)
-        history.append(message)
-        await self._store.append_message(conversation_id, message, run_id)
+        try:
+            messages = message if isinstance(message, list) else [message]
+            saved = await self._store.load_messages(conversation_id)
+            for item in messages:
+                await self._store.append_message(conversation_id, item, run_id)
+        except BaseException:
+            del self._active[conversation_id]
+            state.status, state.accepting = "failed", False
+            raise
+        state.base_count = len(saved) + len(messages)
+        history = repair_history([*saved, *messages])
         state.task = asyncio.create_task(self._drive(state, history), name=f"run-{run_id}")
         self._prune()
         return run_id
+
+    async def submit(
+        self,
+        conversation_id: str,
+        message: Message,
+        *,
+        on_moved: Callable[[str], None] | None = None,
+        **options: Any,
+    ) -> tuple[str, str | None]:
+        """Manda un mensaje del usuario: arranca una ejecucion o, si ya hay una, lo pone en su
+        cola. Devuelve la ejecucion y el id en la cola (None si no tuvo que esperar)."""
+        while True:
+            run_id = self._active.get(conversation_id)
+            if run_id is None:
+                return await self.start(conversation_id, message, **options), None
+            state = self._runs[run_id]
+            if state.accepting and not state.cancelling:
+                item = QueuedMessage(uuid.uuid4().hex, message, options, on_moved)
+                state.queue.append(item)
+                await self._emit(state, MessageQueued(run_id=run_id, queued_id=item.id, message=message))
+                return run_id, item.id
+            await self._settled(state)
+
+    async def unqueue(self, run_id: str, queued_id: str) -> bool:
+        """Quita un mensaje en espera. False si ya se entrego (o nunca estuvo)."""
+        state = self.get(run_id)
+        item = next((q for q in state.queue if q.id == queued_id), None)
+        if item is None:
+            return False
+        state.queue.remove(item)
+        await self._emit(state, MessageUnqueued(run_id=run_id, queued_id=queued_id, reason="removed"))
+        return True
+
+    async def send_queue_now(self, run_id: str) -> str | None:
+        """Detiene la ejecucion y arranca otra con lo que esperaba, en orden.
+        None si no habia nada esperando (ya se entrego): entonces no detiene nada."""
+        state = self.get(run_id)
+        waiting = await self._drop_queue(state, "moved")
+        if not waiting:
+            return None
+        await self.cancel(run_id)
+        return await self._start_moved(state.conversation_id, waiting)
+
+    async def _drop_queue(self, state: RunState, reason: Literal["returned", "moved"]) -> list[QueuedMessage]:
+        waiting, state.queue = state.queue, []
+        if waiting or state.finished:
+            state.accepting = False
+        for item in waiting:
+            await self._emit(state, MessageUnqueued(run_id=state.run_id, queued_id=item.id, reason=reason))
+        return waiting
+
+    async def _start_moved(self, conversation_id: str, waiting: list[QueuedMessage]) -> str:
+        options: dict[str, Any] = {
+            "voice": any(q.options.get("voice") for q in waiting),
+            "research": any(q.options.get("research") for q in waiting),
+            "approval_timeout": next(
+                (q.options["approval_timeout"] for q in waiting if q.options.get("approval_timeout")), None
+            ),
+        }
+        while (busy := self._active.get(conversation_id)) is not None:
+            state = self._runs[busy]
+            if state.accepting and not state.cancelling:
+                # Otro dispositivo se adelanto: se suman a esa ejecucion.
+                for item in waiting:
+                    await self.submit(conversation_id, item.message, on_moved=item.on_moved, **item.options)
+                return busy
+            await self._settled(state)
+        run_id = await self.start(conversation_id, [q.message for q in waiting], **options)
+        for item in waiting:
+            if item.on_moved is not None:
+                item.on_moved(run_id)
+        return run_id
+
+    async def _settled(self, state: RunState) -> None:
+        if state.task is None:
+            await asyncio.sleep(0)
+            return
+        await asyncio.wait({state.task})
 
     async def cancel(self, run_id: str) -> bool:
         state = self.get(run_id)
         if state.finished or state.task is None:
             return False
+        if state.cancelling:
+            # Segunda pulsacion: cancelar otra vez cortaria el guardado de lo ya hecho.
+            await self._settled(state)
+            return True
+        state.cancelling = True
         state.task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await state.task
@@ -199,13 +323,24 @@ class RunManager:
         state.events.append((seq, event))
         for queue in list(state.subscribers):
             queue.put_nowait((seq, event))
-        if isinstance(event, MessageCompleted):
-            await self._store.append_message(state.conversation_id, event.message, state.run_id)
+        if isinstance(event, MessageCompleted | MessageDelivered):
+            await self._save(state, event.message)
         for listener in list(self.listeners):
             try:
                 await listener(state, event)
             except Exception:
                 log.exception("Fallo un oyente de eventos")
+
+    async def _save(self, state: RunState, message: Message) -> None:
+        """Guarda un mensaje ya anunciado, aunque cancelen la ejecucion justo entonces."""
+        saving = asyncio.ensure_future(
+            self._store.append_message(state.conversation_id, message, state.run_id)
+        )
+        try:
+            await asyncio.shield(saving)
+        except asyncio.CancelledError:
+            await asyncio.wait({saving})
+            raise
 
     async def _drive(self, state: RunState, history: list[Message]) -> None:
         async def emit(event: Event) -> None:
@@ -239,13 +374,20 @@ class RunManager:
                     model=runner.config.model,
                 )
             )
-            stop = await runner.run(history, ctx, emit)
+            inbox = None if state.unattended else state
+            stop = await runner.run(history, ctx, emit, inbox=inbox, keep_partial=True)
             state.status = "finished"
+            waiting = await self._drop_queue(state, "moved")
             await emit(RunFinished(run_id=state.run_id, stop_reason=stop))
+            if waiting:
+                task = asyncio.create_task(self._continue(state.conversation_id, waiting))
+                self._moving.add(task)
+                task.add_done_callback(self._moving.discard)
         except asyncio.CancelledError:
             state.status = "cancelled"
             for future in state.pending.values():
                 future.cancel()
+            await self._drop_queue(state, "returned")
             await emit(RunCancelled(run_id=state.run_id))
             raise
         except Exception as exc:
@@ -253,6 +395,7 @@ class RunManager:
             state.status = "failed"
             # Los errores del proveedor ya vienen explicados para el usuario.
             message = str(exc) if isinstance(exc, ProviderError) else f"{type(exc).__name__}: {exc}"
+            await self._drop_queue(state, "returned")
             await emit(RunFailed(run_id=state.run_id, error=message))
         finally:
             if ctx is not None:
@@ -263,6 +406,12 @@ class RunManager:
                         log.exception("Fallo al cerrar recursos de %s", state.run_id)
             if self._active.get(state.conversation_id) == state.run_id:
                 del self._active[state.conversation_id]
+
+    async def _continue(self, conversation_id: str, waiting: list[QueuedMessage]) -> None:
+        try:
+            await self._start_moved(conversation_id, waiting)
+        except Exception:
+            log.exception("No se pudo seguir con los mensajes en espera de %s", conversation_id)
 
     def _prune(self) -> None:
         finished = [rid for rid, s in self._runs.items() if s.finished]

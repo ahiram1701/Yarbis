@@ -359,6 +359,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/queue/{queued_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unqueue Message
+         * @description Quita un mensaje que aun espera a que Yarbis lo lea.
+         */
+        delete: operations["unqueue_message_api_runs__run_id__queue__queued_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/queue/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Queue Now
+         * @description Detiene lo que hace y atiende ya los mensajes en espera.
+         */
+        post: operations["send_queue_now_api_runs__run_id__queue_now_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/permissions/{request_id}": {
         parameters: {
             query?: never;
@@ -1973,6 +2013,8 @@ export interface components {
             messages: components["schemas"]["Message"][];
             /** Active Run Id */
             active_run_id?: string | null;
+            /** Active Run Base */
+            active_run_base?: number | null;
             /** Message Times */
             message_times?: string[];
         };
@@ -2532,6 +2574,62 @@ export interface components {
             /** Run Id */
             run_id: string;
             message: components["schemas"]["Message"];
+        };
+        /**
+         * MessageDelivered
+         * @description Un mensaje en espera entra en la conversacion (aqui es cuando se guarda).
+         */
+        MessageDelivered: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "message.delivered";
+            /** Run Id */
+            run_id: string;
+            /** Queued Id */
+            queued_id: string;
+            message: components["schemas"]["Message"];
+        };
+        /**
+         * MessageQueued
+         * @description El usuario escribio con la ejecucion en marcha: su mensaje espera al siguiente paso.
+         */
+        MessageQueued: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "message.queued";
+            /** Run Id */
+            run_id: string;
+            /** Queued Id */
+            queued_id: string;
+            message: components["schemas"]["Message"];
+        };
+        /**
+         * MessageUnqueued
+         * @description Un mensaje en espera sale de la cola sin entregarse en esta ejecucion.
+         *
+         *     - removed: lo quito el usuario.
+         *     - returned: la ejecucion se detuvo o fallo; vuelve al cuadro de texto.
+         *     - moved: pasa a una ejecucion nueva ("Enviar ya" o tras un seguimiento).
+         */
+        MessageUnqueued: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "message.unqueued";
+            /** Run Id */
+            run_id: string;
+            /** Queued Id */
+            queued_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "removed" | "returned" | "moved";
         };
         /**
          * Mode
@@ -3121,6 +3219,13 @@ export interface components {
              * @default false
              */
             research: boolean;
+        };
+        /** SentMessage */
+        SentMessage: {
+            /** Run Id */
+            run_id: string;
+            /** Queued Id */
+            queued_id?: string | null;
         };
         /** ServiceStatus */
         ServiceStatus: {
@@ -4166,7 +4271,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRef"];
+                    "application/json": components["schemas"]["SentMessage"];
                 };
             };
             /** @description Validation Error */
@@ -4327,6 +4432,67 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unqueue_message_api_runs__run_id__queue__queued_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                queued_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_queue_now_api_runs__run_id__queue_now_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRef"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -6577,7 +6743,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunStarted"] | components["schemas"]["TextDelta"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolCallStarted"] | components["schemas"]["ToolCallFinished"] | components["schemas"]["PermissionRequested"] | components["schemas"]["PermissionResolved"] | components["schemas"]["MessageCompleted"] | components["schemas"]["Usage"] | components["schemas"]["SubagentEvent"] | components["schemas"]["ArtifactUpdated"] | components["schemas"]["RunFinished"] | components["schemas"]["RunFailed"] | components["schemas"]["RunCancelled"];
+                    "application/json": components["schemas"]["RunStarted"] | components["schemas"]["TextDelta"] | components["schemas"]["ThinkingDelta"] | components["schemas"]["ToolCallStarted"] | components["schemas"]["ToolCallFinished"] | components["schemas"]["PermissionRequested"] | components["schemas"]["PermissionResolved"] | components["schemas"]["MessageCompleted"] | components["schemas"]["MessageQueued"] | components["schemas"]["MessageDelivered"] | components["schemas"]["MessageUnqueued"] | components["schemas"]["Usage"] | components["schemas"]["SubagentEvent"] | components["schemas"]["ArtifactUpdated"] | components["schemas"]["RunFinished"] | components["schemas"]["RunFailed"] | components["schemas"]["RunCancelled"];
                 };
             };
         };

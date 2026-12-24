@@ -625,7 +625,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RunRef"
+                  "$ref": "#/components/schemas/SentMessage"
                 }
               }
             }
@@ -856,6 +856,88 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/queue/{queued_id}": {
+      "delete": {
+        "summary": "Unqueue Message",
+        "description": "Quita un mensaje que aun espera a que Yarbis lo lea.",
+        "operationId": "unqueue_message_api_runs__run_id__queue__queued_id__delete",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "queued_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Queued Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/queue/now": {
+      "post": {
+        "summary": "Send Queue Now",
+        "description": "Detiene lo que hace y atiende ya los mensajes en espera.",
+        "operationId": "send_queue_now_api_runs__run_id__queue_now_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRef"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -3579,6 +3661,15 @@
                       "$ref": "#/components/schemas/MessageCompleted"
                     },
                     {
+                      "$ref": "#/components/schemas/MessageQueued"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MessageDelivered"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MessageUnqueued"
+                    },
+                    {
                       "$ref": "#/components/schemas/Usage"
                     },
                     {
@@ -3609,6 +3700,9 @@
                       "permission.requested": "#/components/schemas/PermissionRequested",
                       "permission.resolved": "#/components/schemas/PermissionResolved",
                       "message.completed": "#/components/schemas/MessageCompleted",
+                      "message.queued": "#/components/schemas/MessageQueued",
+                      "message.delivered": "#/components/schemas/MessageDelivered",
+                      "message.unqueued": "#/components/schemas/MessageUnqueued",
                       "usage": "#/components/schemas/Usage",
                       "subagent.event": "#/components/schemas/SubagentEvent",
                       "artifact.updated": "#/components/schemas/ArtifactUpdated",
@@ -4639,6 +4733,17 @@
               }
             ],
             "title": "Active Run Id"
+          },
+          "active_run_base": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Run Base"
           },
           "message_times": {
             "items": {
@@ -5840,6 +5945,99 @@
           "message"
         ],
         "title": "MessageCompleted"
+      },
+      "MessageDelivered": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "message.delivered",
+            "title": "Type",
+            "default": "message.delivered"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "queued_id": {
+            "type": "string",
+            "title": "Queued Id"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "queued_id",
+          "message"
+        ],
+        "title": "MessageDelivered",
+        "description": "Un mensaje en espera entra en la conversacion (aqui es cuando se guarda)."
+      },
+      "MessageQueued": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "message.queued",
+            "title": "Type",
+            "default": "message.queued"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "queued_id": {
+            "type": "string",
+            "title": "Queued Id"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "queued_id",
+          "message"
+        ],
+        "title": "MessageQueued",
+        "description": "El usuario escribio con la ejecucion en marcha: su mensaje espera al siguiente paso."
+      },
+      "MessageUnqueued": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "message.unqueued",
+            "title": "Type",
+            "default": "message.unqueued"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "queued_id": {
+            "type": "string",
+            "title": "Queued Id"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "removed",
+              "returned",
+              "moved"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "queued_id",
+          "reason"
+        ],
+        "title": "MessageUnqueued",
+        "description": "Un mensaje en espera sale de la cola sin entregarse en esta ejecucion.\n\n- removed: lo quito el usuario.\n- returned: la ejecucion se detuvo o fallo; vuelve al cuadro de texto.\n- moved: pasa a una ejecucion nueva (\"Enviar ya\" o tras un seguimiento)."
       },
       "Mode": {
         "type": "string",
@@ -7148,6 +7346,30 @@
           "text"
         ],
         "title": "SendMessage"
+      },
+      "SentMessage": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "queued_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id"
+        ],
+        "title": "SentMessage"
       },
       "ServiceStatus": {
         "properties": {

@@ -197,7 +197,7 @@ export class ApiClient {
   search = (q: string) => this.request<SearchHit[]>("GET", `/api/search?q=${encodeURIComponent(q)}`);
   deleteConversation = (id: string) => this.request<void>("DELETE", `/api/conversations/${id}`);
   sendMessage = (id: string, text: string, attachmentIds: string[] = [], opts: { voice?: boolean; research?: boolean } = {}) =>
-    this.request<{ run_id: string }>("POST", `/api/conversations/${id}/messages`, {
+    this.request<{ run_id: string; queued_id?: string | null }>("POST", `/api/conversations/${id}/messages`, {
       text,
       attachment_ids: attachmentIds,
       ...(opts.voice ? { voice: true } : {}),
@@ -234,6 +234,10 @@ export class ApiClient {
   attachmentBlob = (id: string) => this.blob("GET", `/api/attachments/${id}/content`);
   regenerate = (id: string) => this.request<{ run_id: string }>("POST", `/api/conversations/${id}/regenerate`);
   cancelRun = (runId: string) => this.request<void>("POST", `/api/runs/${runId}/cancel`);
+  /** Quita un mensaje que aun espera a que Yarbis lo lea. */
+  unqueueMessage = (runId: string, queuedId: string) => this.request<void>("DELETE", `/api/runs/${runId}/queue/${queuedId}`);
+  /** Detiene lo que hace y atiende ya los mensajes en espera. */
+  sendQueueNow = (runId: string) => this.request<{ run_id: string }>("POST", `/api/runs/${runId}/queue/now`);
   decidePermission = (runId: string, requestId: string, allowed: boolean, remember = false) =>
     this.request<void>("POST", `/api/runs/${runId}/permissions/${requestId}`, { allowed, remember });
   getSettings = () => this.request<SettingsView>("GET", "/api/settings");

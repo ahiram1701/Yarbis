@@ -18,7 +18,7 @@ import httpx
 
 from yarbis.core.events import RunFailed, RunFinished
 from yarbis.core.messages import Message
-from yarbis.core.run_manager import ConversationBusyError, RunState
+from yarbis.core.run_manager import RunState
 from yarbis.search import wants_research
 from yarbis.storage import NotificationInfo
 
@@ -154,17 +154,17 @@ class TelegramChannel:
     async def _chat(self, text: str) -> None:
         conversation_id = await self._conversation()
         hours = self.runtime.settings.proactive.approval_hours
-        try:
-            run_id = await self.runtime.runs.start(
-                conversation_id,
-                Message.user(text),
-                approval_timeout=hours * 3600,
-                research=wants_research(text),
-            )
-        except ConversationBusyError:
-            await self.send("Sigo con lo anterior; espera a que termine.")
-            return
+        run_id, queued_id = await self.runtime.runs.submit(
+            conversation_id,
+            Message.user(text),
+            on_moved=self._watching.add,
+            approval_timeout=hours * 3600,
+            research=wants_research(text),
+        )
         self._watching.add(run_id)
+        if queued_id is not None:
+            await self.send("Anotado: lo leo en cuanto acabe este paso.")
+            return
         with contextlib.suppress(Exception):
             await self.call("sendChatAction", chat_id=self.runtime.settings.telegram.chat_id, action="typing")
 

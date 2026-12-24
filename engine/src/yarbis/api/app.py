@@ -57,6 +57,7 @@ from yarbis.api.schemas import (
     SecretStatus,
     SecretValue,
     SendMessage,
+    SentMessage,
     ServiceStatus,
     SettingsView,
     SkillInfo,
@@ -323,10 +324,15 @@ def create_app(
     @app.get("/api/conversations/{conversation_id}")
     async def get_conversation(conversation_id: str) -> ConversationDetail:
         info = await require_conversation(conversation_id)
+        # Antes que los mensajes: si termina mientras se cargan, los eventos cuentan el final.
+        active = runtime.runs.active_run(conversation_id)
+        messages = await runtime.store.load_messages(conversation_id)
+        base = runtime.runs.get(active).base_count if active else None
         return ConversationDetail(
             conversation=info,
-            messages=await runtime.store.load_messages(conversation_id),
-            active_run_id=runtime.runs.active_run(conversation_id),
+            messages=messages,
+            active_run_id=active,
+            active_run_base=(len(messages) if base is None else base) if active else None,
             message_times=await runtime.store.message_times(conversation_id),
         )
 
@@ -355,7 +361,7 @@ def create_app(
         return Response(status_code=204)
 
     @app.post("/api/conversations/{conversation_id}/messages", status_code=202)
-    async def send_message(conversation_id: str, body: SendMessage) -> RunRef:
+    async def send_message(conversation_id: str, body: SendMessage) -> SentMessage:
         info = await require_conversation(conversation_id)
         if info.title in ("Nueva conversación", "Nueva conversacion"):
             await runtime.store.update_conversation(
@@ -365,12 +371,11 @@ def create_app(
             message = await runtime.user_message(body.text, body.attachment_ids)
         except AttachmentError as exc:
             raise HTTPException(422, str(exc)) from exc
-        try:
-            research = body.research or wants_research(body.text)
-            run_id = await runtime.runs.start(conversation_id, message, voice=body.voice, research=research)
-        except ConversationBusyError as exc:
-            raise HTTPException(409, str(exc)) from exc
-        return RunRef(run_id=run_id)
+        research = body.research or wants_research(body.text)
+        run_id, queued_id = await runtime.runs.submit(
+            conversation_id, message, voice=body.voice, research=research
+        )
+        return SentMessage(run_id=run_id, queued_id=queued_id)
 
     @app.post("/api/conversations/{conversation_id}/regenerate", status_code=202)
     async def regenerate(conversation_id: str) -> RunRef:
@@ -468,6 +473,23 @@ def create_app(
         get_run(run_id)
         await runtime.runs.cancel(run_id)
         return Response(status_code=204)
+
+    @app.delete("/api/runs/{run_id}/queue/{queued_id}", status_code=204)
+    async def unqueue_message(run_id: str, queued_id: str) -> Response:
+        """Quita un mensaje que aun espera a que Yarbis lo lea."""
+        get_run(run_id)
+        if not await runtime.runs.unqueue(run_id, queued_id):
+            raise HTTPException(404, "Ese mensaje ya no esta en espera")
+        return Response(status_code=204)
+
+    @app.post("/api/runs/{run_id}/queue/now", status_code=202)
+    async def send_queue_now(run_id: str) -> RunRef:
+        """Detiene lo que hace y atiende ya los mensajes en espera."""
+        get_run(run_id)
+        started = await runtime.runs.send_queue_now(run_id)
+        if started is None:
+            raise HTTPException(404, "Ya no hay mensajes en espera")
+        return RunRef(run_id=started)
 
     @app.post("/api/runs/{run_id}/permissions/{request_id}", status_code=204)
     async def decide_permission(run_id: str, request_id: str, body: PermissionDecision) -> Response:

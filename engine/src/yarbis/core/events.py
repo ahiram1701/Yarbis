@@ -75,6 +75,37 @@ class MessageCompleted(BaseModel):
     message: Message
 
 
+class MessageQueued(BaseModel):
+    """El usuario escribio con la ejecucion en marcha: su mensaje espera al siguiente paso."""
+
+    type: Literal["message.queued"] = "message.queued"
+    run_id: str
+    queued_id: str
+    message: Message
+
+
+class MessageDelivered(BaseModel):
+    """Un mensaje en espera entra en la conversacion (aqui es cuando se guarda)."""
+
+    type: Literal["message.delivered"] = "message.delivered"
+    run_id: str
+    queued_id: str
+    message: Message
+
+
+class MessageUnqueued(BaseModel):
+    """Un mensaje en espera sale de la cola sin entregarse en esta ejecucion.
+
+    - removed: lo quito el usuario.
+    - returned: la ejecucion se detuvo o fallo; vuelve al cuadro de texto.
+    - moved: pasa a una ejecucion nueva ("Enviar ya" o tras un seguimiento)."""
+
+    type: Literal["message.unqueued"] = "message.unqueued"
+    run_id: str
+    queued_id: str
+    reason: Literal["removed", "returned", "moved"]
+
+
 class Usage(BaseModel):
     type: Literal["usage"] = "usage"
     run_id: str
@@ -128,6 +159,9 @@ Event = Annotated[
     | PermissionRequested
     | PermissionResolved
     | MessageCompleted
+    | MessageQueued
+    | MessageDelivered
+    | MessageUnqueued
     | Usage
     | SubagentEvent
     | ArtifactUpdated
