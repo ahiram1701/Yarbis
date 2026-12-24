@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.24.2](https://github.com/ahiram1701/Yarbis/compare/v2.24.1...v2.24.2) (2026-12-24)
+
+
+### Correcciones
+
+* **forja:** tempfile y subprocess funcionan en Windows ([#145](https://github.com/ahiram1701/Yarbis/issues/145)) ([c837e9d](https://github.com/ahiram1701/Yarbis/commit/c837e9dd786ed7db8575b4401b539528afc269cf))
+
 ## [2.24.1](https://github.com/ahiram1701/Yarbis/compare/v2.24.0...v2.24.1) (2026-12-23)
 
 
