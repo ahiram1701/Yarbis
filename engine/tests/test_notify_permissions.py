@@ -95,7 +95,7 @@ class TestAppNotifications:
         """Saliste de la app (iOS la congela sin avisar): el permiso pendiente si avisa."""
         runtime = await make_runtime(FakeProvider(writer))
         runtime.notifier.poll = 0.01
-        runtime.notifier.presence.ttl = 0.2
+        runtime.notifier.presence.ttl = 1.0  # holgura para un equipo cargado
         conv = await runtime.store.create_conversation("Informe")
         runtime.notifier.presence.update("iphone", conv.id, visible=True)
         run_id = await runtime.runs.start(conv.id, Message.user("escribe"))

@@ -6,6 +6,14 @@ const open = `/?engine=${encodeURIComponent(ENGINE_URL)}&token=${ENGINE_TOKEN}`;
 // En el movil Intro es salto de linea: siempre con el boton.
 const send = (page: Page) => page.getByRole("button", { name: "Enviar", exact: true }).click();
 
+// El WebKit de Windows a veces pierde el texto insertado con el equipo cargado: comprobarlo.
+const write = (page: Page, text: string) =>
+  expect(async () => {
+    const box = page.getByRole("textbox", { name: "Mensaje" });
+    await box.fill(text);
+    await expect(box).toHaveValue(text, { timeout: 1_000 });
+  }).toPass();
+
 async function start(page: Page, first: string) {
   await page.goto(open);
   const menu = page.getByRole("button", { name: "Abrir menú" });
@@ -13,7 +21,7 @@ async function start(page: Page, first: string) {
   await page.getByRole("button", { name: "Crear conversación" }).click();
   await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Mensaje" });
-  await box.fill(first);
+  await write(page, first);
   await send(page);
   return box;
 }
@@ -22,7 +30,7 @@ test("escribir mientras trabaja: espera y lo atiende sin cortar lo que hacia", a
   const box = await start(page, "tarea larga");
   await expect(page.getByTestId("assistant-message").last()).toContainText("Paso 3.");
   await expect(page.getByRole("button", { name: "Detener" })).toBeVisible();
-  await box.fill("y en rojo");
+  await write(page, "y en rojo");
   await send(page);
   await expect(box).toHaveValue("");
   await expect(page.getByTestId("queued-messages")).toContainText("y en rojo");
@@ -35,10 +43,10 @@ test("escribir mientras trabaja: espera y lo atiende sin cortar lo que hacia", a
 });
 
 test("recargar con mensajes en espera, quitar uno y enviar ya el otro", async ({ page }) => {
-  const box = await start(page, "escribe algo de la cola");
+  await start(page, "escribe algo de la cola");
   await expect(page.getByTestId("permission-card")).toBeVisible();
   for (const text of ["quitame", "hola ya"]) {
-    await box.fill(text);
+    await write(page, text);
     await send(page);
     await expect(page.getByTestId("queued-messages")).toContainText(text);
   }
@@ -57,7 +65,7 @@ test("recargar con mensajes en espera, quitar uno y enviar ya el otro", async ({
 test("al detener, lo que no leyo vuelve al cuadro; y el borrador sigue al cambiar de conversacion", async ({ page }) => {
   const box = await start(page, "tarea larga");
   await expect(page.getByTestId("assistant-message").last()).toContainText("Paso 3.");
-  await box.fill("no llego");
+  await write(page, "no llego");
   await send(page);
   await expect(page.getByTestId("queued-messages")).toBeVisible();
   await page.getByRole("button", { name: "Detener" }).click();

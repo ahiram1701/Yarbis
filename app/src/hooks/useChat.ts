@@ -38,19 +38,38 @@ export interface ReturnedMessage {
 // Mensajes en espera que mando esta ventana (sobrevive a recargar): si la ejecucion se
 // detiene, vuelven a este cuadro de texto y no al de los demas dispositivos.
 const SENT_KEY = "yarbis.queued";
-function sentHere(): string[] {
+interface Sent {
+  id: string;
+  run: string;
+  conversation: string;
+}
+function sentHere(): Sent[] {
   try {
-    return JSON.parse(sessionStorage.getItem(SENT_KEY) ?? "[]") as string[];
+    return JSON.parse(sessionStorage.getItem(SENT_KEY) ?? "[]") as Sent[];
   } catch {
     return [];
   }
 }
-function rememberSent(id: string): void {
+function storeSent(list: Sent[]): void {
   try {
-    sessionStorage.setItem(SENT_KEY, JSON.stringify([...sentHere(), id].slice(-50)));
+    sessionStorage.setItem(SENT_KEY, JSON.stringify(list.slice(-50)));
   } catch {
     // Sin almacenamiento: solo se pierde el volver al cuadro tras recargar.
   }
+}
+
+/** Sigue los mensajes en espera de una ejecucion y devuelve los que mando esta ventana y no se leyeron. */
+function watchReturned(giveBack: (message: ReturnedMessage) => void): (event: RunEvent) => void {
+  const waiting = new Map<string, Message>();
+  return (event) => {
+    if (event.type === "message.queued") waiting.set(event.queued_id, event.message as Message);
+    if (event.type !== "message.delivered" && event.type !== "message.unqueued") return;
+    const mine = sentHere();
+    if (!mine.some((s) => s.id === event.queued_id)) return;
+    storeSent(mine.filter((s) => s.id !== event.queued_id));
+    const message = waiting.get(event.queued_id);
+    if (event.type === "message.unqueued" && event.reason === "returned" && message) giveBack(toReturned(message));
+  };
 }
 
 function toReturned(message: Message): ReturnedMessage {
@@ -83,13 +102,9 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       followed.current.add(runId);
       dispatch({ type: "running", runId });
       setChanges(null);
-      const waiting = new Map<string, Message>();
+      const watch = watchReturned((message) => returned.current?.([message]));
       const receive = (event: RunEvent) => {
-        if (event.type === "message.queued") waiting.set(event.queued_id, event.message as Message);
-        else if (event.type === "message.unqueued" && event.reason === "returned" && sentHere().includes(event.queued_id)) {
-          const message = waiting.get(event.queued_id);
-          if (message) returned.current?.([toReturned(message)]);
-        }
+        watch(event);
         dispatch({ type: "event", event });
       };
       api
@@ -123,6 +138,7 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       return;
     }
     let cancelled = false;
+    const recover = new AbortController();
     api
       .getConversation(conversationId)
       .then((detail) => {
@@ -133,10 +149,19 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
         const messages = detail.active_run_id ? detail.messages.slice(0, detail.active_run_base ?? undefined) : detail.messages;
         dispatch({ type: "reset", state: { ...emptyChat, items: fromMessages(messages, detail.message_times ?? []) } });
         if (detail.active_run_id) followRun(detail.active_run_id);
+        // Lo que dejaste en espera en una ejecucion que se detuvo o fallo sin tener esto abierto.
+        const left = sentHere().filter((s) => s.conversation === conversationId && s.run !== detail.active_run_id);
+        for (const run of new Set(left.map((s) => s.run))) {
+          const watch = watchReturned((message) => returned.current?.([message]));
+          api
+            .followRun(run, (event) => !cancelled && watch(event), recover.signal)
+            .catch(() => storeSent(sentHere().filter((s) => s.run !== run))); // el motor ya no la recuerda
+        }
       })
       .catch((e: unknown) => !cancelled && setError(String(e)));
     return () => {
       cancelled = true;
+      recover.abort();
       follow.current?.abort();
     };
   }, [api, conversationId, followRun, reloadKey]);
@@ -170,7 +195,7 @@ export function useChat(api: ApiClient, conversationId: string | null, onActivit
       setStarting(true);
       try {
         const { run_id, queued_id } = await api.sendMessage(conversationId, text, attachments.map((a) => a.id), opts);
-        if (queued_id) rememberSent(queued_id);
+        if (queued_id) storeSent([...sentHere(), { id: queued_id, run: run_id, conversation: conversationId }]);
         if (!working && !queued_id) followRun(run_id);
         // Justo termino al enviarlo, o ya trabajaba por otro dispositivo: el motor manda.
         else if (run_id !== working) setReloadKey((k) => k + 1);

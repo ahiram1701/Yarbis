@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from yarbis.core.events import RunFailed, RunFinished
+from yarbis.core.events import MessageDelivered, MessageUnqueued, RunFailed, RunFinished
 from yarbis.core.messages import Message
 from yarbis.core.run_manager import RunState
 from yarbis.search import wants_research
@@ -53,6 +53,7 @@ class TelegramChannel:
         self._task: asyncio.Task[None] | None = None
         self._pairing: tuple[str, float] | None = None
         self._watching: set[str] = set()
+        self._queued: dict[str, str] = {}  # mensajes «Anotado» que aun no ha leido
 
     # ------------------------------------------------------------------ API
 
@@ -161,8 +162,11 @@ class TelegramChannel:
             approval_timeout=hours * 3600,
             research=wants_research(text),
         )
-        self._watching.add(run_id)
+        if not self.runtime.runs.get(run_id).unattended:
+            # Un seguimiento no contesta a esto: la respuesta va en otra ejecucion (on_moved).
+            self._watching.add(run_id)
         if queued_id is not None:
+            self._queued[queued_id] = text
             await self.send("Anotado: lo leo en cuanto acabe este paso.")
             return
         with contextlib.suppress(Exception):
@@ -208,6 +212,11 @@ class TelegramChannel:
 
     async def on_event(self, state: RunState, event: Any) -> None:
         """Responde en Telegram cuando termina una ejecucion que empezo alli."""
+        if isinstance(event, MessageDelivered | MessageUnqueued):
+            text = self._queued.pop(event.queued_id, None)
+            if text is not None and isinstance(event, MessageUnqueued) and event.reason == "returned":
+                await self.send(f"Me detuve antes de leer esto; vuelve a enviármelo si aún quieres:\n{text}")
+            return
         # Los permisos los envia el Notifier (con botones); aqui solo el final.
         if state.run_id not in self._watching or not isinstance(event, RunFinished | RunFailed):
             return

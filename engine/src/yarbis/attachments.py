@@ -11,6 +11,7 @@ from __future__ import annotations
 import codecs
 import hashlib
 import io
+import logging
 import mimetypes
 import re
 import uuid
@@ -18,6 +19,8 @@ import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+log = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 MAX_TEXT_CHARS = 120_000  # por documento, en el mensaje; lo demas se busca con attachment_search
@@ -97,8 +100,11 @@ class BlobStore:
         return sha
 
     def remove(self, sha256: str) -> None:
-        self.path(sha256).unlink(missing_ok=True)
-        self.text_path(sha256).unlink(missing_ok=True)
+        for path in (self.path(sha256), self.text_path(sha256)):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as exc:  # en Windows, abierto por otro programa
+                log.warning("No se pudo borrar un adjunto: %s", exc)
 
     def text_path(self, sha256: str) -> Path:
         return self.path(sha256).with_suffix(".txt")

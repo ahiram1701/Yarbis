@@ -338,7 +338,10 @@ class Runtime:
         self.background = True
         # Chats temporales que se quedaron abiertos al cerrar de golpe.
         for conversation_id in await self.store.temporary_conversations():
-            await self.delete_conversation(conversation_id)
+            try:
+                await self.delete_conversation(conversation_id)
+            except Exception:  # se reintenta en el proximo arranque; lo demas tiene que arrancar
+                log.exception("No se pudo borrar el chat temporal %s", conversation_id)
         self.scheduler.start()
         await self.apply_telegram()
         site = bundled_site_packages()

@@ -8,6 +8,8 @@ export default defineConfig({
   timeout: process.env.CI ? 30_000 : 90_000,
   expect: { timeout: process.env.CI ? 5_000 : 15_000 },
   retries: process.env.CI ? 1 : 0,
+  // Todas comparten un motor (ajustes y lista de conversaciones): de una en una.
+  workers: 1,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
     baseURL: "http://localhost:1420",
@@ -21,7 +23,7 @@ export default defineConfig({
       use: { channel: process.env.CI ? undefined : "msedge" },
     },
     // Safari en iPhone (la PWA movil): WebKit dibuja distinto que Chromium.
-    { name: "mobile-webkit", testMatch: /(mobile|queue)\.spec/, use: { ...devices["iPhone 15"] } },
+    { name: "mobile-webkit", testMatch: /(mobile|queue|branch)\.spec/, use: { ...devices["iPhone 15"] } },
   ],
   webServer: [
     {

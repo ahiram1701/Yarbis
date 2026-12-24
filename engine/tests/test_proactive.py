@@ -12,6 +12,8 @@ import httpx
 from yarbis.channels.telegram import TelegramChannel, split_message
 from yarbis.config import ScheduledTask
 from yarbis.core.events import PermissionRequested
+from yarbis.core.messages import Message
+from yarbis.followups import SILENT
 from yarbis.permissions import Mode
 from yarbis.proactive import in_quiet_hours, next_run
 from yarbis.providers.base import ModelRequest, PTextDelta, PToolCall
@@ -181,3 +183,42 @@ async def test_proactive_api(make_runtime):
         telegram = (await http.get("/api/telegram", headers=headers)).json()
         assert telegram == {"enabled": False, "token_set": False, "running": False, "paired": False}
         assert (await http.post("/api/telegram/pairing", headers=headers)).status_code == 409
+
+
+async def _paired_channel(runtime):
+    bot = FakeBot()
+    client = httpx.AsyncClient(transport=httpx.MockTransport(bot.handler))
+    channel = TelegramChannel(runtime, "123:abc", client=client)
+    runtime.settings.telegram.chat_id = 42
+    runtime.runs.listeners.append(channel.on_event)
+    return bot, channel
+
+
+async def test_telegram_says_so_when_a_noted_message_was_not_read(make_runtime):
+    runtime = await make_runtime(FakeProvider(lambda _r: [PTextDelta(text="x")] * 200, delay=0.02))
+    bot, channel = await _paired_channel(runtime)
+    await channel._chat("primero")
+    await channel._chat("segundo")
+    assert "Anotado" in bot.texts()[-1]
+    await runtime.runs.cancel(runtime.runs.active_run(await channel._conversation()))
+    assert "segundo" in bot.texts()[-1] and "antes de leer" in bot.texts()[-1]
+    assert channel._queued == {}
+    await channel.stop()
+
+
+async def test_telegram_does_not_repeat_a_silent_followup(make_runtime):
+    def script(request: ModelRequest):
+        return [PTextDelta(text="eco" if request.messages[-1].text == "hola" else SILENT)]
+
+    runtime = await make_runtime(FakeProvider(script, delay=0.05))
+    bot, channel = await _paired_channel(runtime)
+    conv = await channel._conversation()
+    await runtime.runs.start(conv, Message.user("seguimiento"), mode="proactive")
+    await channel._chat("hola")
+    for _ in range(200):
+        if "eco" in bot.texts():
+            break
+        await asyncio.sleep(0.02)
+    assert "eco" in bot.texts()
+    assert not any(SILENT in t for t in bot.texts())
+    await channel.stop()

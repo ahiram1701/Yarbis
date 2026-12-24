@@ -82,6 +82,8 @@ class RunState:
     queue: list[QueuedMessage] = field(default_factory=list[QueuedMessage])
     accepting: bool = True  # admite mensajes nuevos en la cola
     cancelling: bool = False
+    # Al terminar bien, antes de soltar la conversacion (p. ej. borrar un seguimiento sin novedades).
+    on_done: Callable[[RunState], Awaitable[None]] | None = None
     base_count: int | None = None  # mensajes guardados al arrancar (el resto lo cuentan los eventos)
 
     @property
@@ -141,6 +143,7 @@ class RunManager:
         mode: str | None = None,
         voice: bool = False,
         research: bool = False,
+        on_done: Callable[[RunState], Awaitable[None]] | None = None,
     ) -> str:
         if conversation_id in self._active:
             raise ConversationBusyError(f"La conversacion {conversation_id} ya tiene una ejecucion en curso.")
@@ -152,6 +155,7 @@ class RunManager:
             mode=mode,
             voice=voice,
             research=research,
+            on_done=on_done,
         )
         self._runs[run_id] = state
         self._active[conversation_id] = run_id
@@ -376,6 +380,8 @@ class RunManager:
             )
             inbox = None if state.unattended else state
             stop = await runner.run(history, ctx, emit, inbox=inbox, keep_partial=True)
+            if state.on_done is not None:
+                await state.on_done(state)
             state.status = "finished"
             waiting = await self._drop_queue(state, "moved")
             await emit(RunFinished(run_id=state.run_id, stop_reason=stop))

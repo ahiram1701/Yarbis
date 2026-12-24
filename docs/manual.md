@@ -8,6 +8,27 @@
    - Elige un modelo con *tool calling*. Sin él, Yarbis solo puede conversar.
 3. Escribe en el chat. Las herramientas que use aparecen como tarjetas plegables con sus argumentos y su resultado.
 
+### Escribir mientras trabaja
+No hace falta esperar a que termine. Escribe y envía: el mensaje queda encima del cuadro y Yarbis lo lee en cuanto acaba el paso en curso, sin perder lo que llevaba hecho.
+- **Enviar ya** detiene lo que está haciendo y atiende tu mensaje al momento. **Quitar** lo retira antes de que lo lea.
+- Si espera tu permiso para algo, primero hay que responder a esa petición (o pulsar «Enviar ya»).
+- Si pulsas **Detener**, lo que aún no había leído vuelve al cuadro de texto.
+- Lo que escribes y no envías se conserva al cambiar de conversación, hasta que cierres la ventana.
+- En Telegram funciona igual: responde «Anotado» y lo lee al acabar el paso.
+
+### Conversaciones largas
+Cuando una conversación ya no cabe en el modelo, Yarbis resume lo antiguo y sigue con ese resumen y los mensajes recientes. Un aviso en el chat te lo dice. Tú sigues viendo y buscando la conversación entera.
+- Para resumir usa el mismo modelo de la conversación. Un resumen puede perder detalles: si algo es importante, recuérdaselo.
+- **Ajustes → Modelo → Ventana de contexto**: cuántos tokens admite el modelo. Vacío o 0 lo calcula solo; ponlo a mano si tu servidor usa menos de lo que anuncia el modelo.
+
+### Continuar en otra conversación
+El botón de la rama, bajo cada respuesta terminada, copia la conversación hasta ese punto en una nueva («Rama de …») para probar otro camino. La original no cambia. En el menú «⋯», **Continuar en otra** copia la conversación entera. Los artefactos siguen siendo de la original: si la borras, se borran con ella.
+
+### Chat temporal
+El icono del fantasma, junto a «Crear conversación», abre un chat que no usa la memoria, no crea seguimientos ni avisos, y no aparece en la lista, la búsqueda ni la galería. Se borra al salir de él (con sus mensajes, artefactos y adjuntos), al cerrar la ventana o, si se cerró de golpe, la próxima vez que arranca Yarbis.
+
+**Lo que no cubre:** los archivos que Yarbis cree o cambie en tu carpeta (y las copias para «Deshacer»), los adjuntos que subas y no llegues a enviar, lo que guarde por su cuenta el proveedor del modelo y lo que haga en otros servicios. El registro de auditoría anota qué herramienta usó, pero no con qué datos.
+
 ## 2. Permisos
 Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, externa o crítica. El **modo** de la conversación decide qué se pregunta:
 
@@ -85,6 +106,11 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 - **Ajustes → Conectores (MCP), Skills y Plugins**:
   - añade servidores MCP (stdio o HTTP, con OAuth si lo piden), activa skills (`SKILL.md`) e instala plugins (`yarbis-plugin.json`);
   - también por CLI: `yarbis plugin install <ruta|url>`.
+- **Conectores listos** (Añadir desde el catálogo):
+  - **Notion, Linear y Todoist**: añádelo, guarda e inicia sesión en la página que se abre en el navegador de la computadora. Si añades varios, los inicios de sesión van de uno en uno.
+  - **Gmail y Google Calendar**: Google exige crear antes un cliente OAuth propio (gratis). Los pasos aparecen al elegir el conector; el ID va ahí y el secreto en **Ajustes → Claves → `google-oauth-secret`**. Los dos conectores pueden compartirlos.
+  - Google pide una confirmación suya para enviar o borrar correos y para algunos cambios de eventos, y Yarbis aún no la admite: esas acciones pueden fallar aunque las permitas. Leer, buscar y preparar borradores no la necesitan.
+  - Todos preguntan antes de actuar, según tu modo de permisos. El icono de salir cierra la sesión.
 - **Yarbis como servidor MCP**: `yarbis mcp-serve` expone sus herramientas a otros agentes por stdio.
 
 ## 8. Modo proactivo, avisos y Telegram

@@ -69,6 +69,13 @@ def summarize(value: Any, limit: int = 300) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _last_answer(state: RunState) -> str:
+    for _, event in reversed(state.events):
+        if isinstance(event, MessageCompleted) and event.message.role == "assistant" and event.message.text:
+            return event.message.text
+    return ""
+
+
 class Scheduler:
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
@@ -142,6 +149,7 @@ class Scheduler:
                 Message.user(trigger_text(followup)),
                 approval_timeout=hours * 3600,
                 mode="proactive",
+                on_done=self._forget_if_silent,
             )
         except ConversationBusyError:
             # Estas hablando en ese chat (o ya corre algo): se reintenta en un rato.
@@ -160,26 +168,24 @@ class Scheduler:
         task.add_done_callback(self._watching.discard)
         return run_id
 
+    async def _forget_if_silent(self, state: RunState) -> None:
+        """Sin novedades: no deja rastro en el chat. Antes de soltar la conversacion, para que lo
+        que escribas mientras tanto no arranque con esos mensajes a medio borrar."""
+        if not is_silent(_last_answer(state)):
+            return
+        try:
+            await self.runtime.store.delete_run_messages(state.conversation_id, state.run_id)
+        except Exception:  # quedan a la vista, pero el seguimiento no ha fallado
+            log.exception("No se pudo limpiar el seguimiento de %s", state.conversation_id)
+
     async def _settle_followup(self, followup_id: int, run_id: str) -> None:
-        """Al terminar: anota el resultado y, si no hubo novedades, no deja rastro en el chat."""
-        store = self.runtime.store
+        """Al terminar: anota el resultado."""
         try:
             status = await self.runtime.runs.wait(run_id)
-            conversation_id = self.runtime.runs.get(run_id).conversation_id
             result = "failed" if status == "failed" else "reported"
-            if status == "finished":
-                events = self.runtime.runs.get(run_id).events
-                said = [
-                    e.message.text
-                    for _, e in events
-                    if isinstance(e, MessageCompleted) and e.message.role == "assistant" and e.message.text
-                ]
-                answer = said[-1] if said else ""
-                if is_silent(answer):
-                    # Solo lo de esta ejecucion: si ya escribiste algo despues, no se toca.
-                    await store.delete_run_messages(conversation_id, run_id)
-                    result = "silent"
-            await store.update_followup(followup_id, last_result=result)
+            if status == "finished" and is_silent(_last_answer(self.runtime.runs.get(run_id))):
+                result = "silent"
+            await self.runtime.store.update_followup(followup_id, last_result=result)
         except Exception:
             log.exception("No se pudo cerrar el seguimiento %s", followup_id)
 
@@ -398,8 +404,8 @@ class Notifier:
             return
         if isinstance(event, RunFinished) and event.stop_reason == "cancelled":
             return
-        messages = await self.runtime.store.load_messages(state.conversation_id)
-        answer = next((m.text for m in reversed(messages) if m.role == "assistant" and m.text), "")
+        # La de esta ejecucion: un seguimiento sin novedades ya no esta en la base.
+        answer = _last_answer(state)
         if is_silent(answer):
             return  # seguimiento sin novedades: no hay nada que contar
         kind = "task" if origin == "schedule" else "reply"

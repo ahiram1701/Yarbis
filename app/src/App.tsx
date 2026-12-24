@@ -124,6 +124,7 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
   const [selected, setSelected] = useState<string | null>(null);
   // Chat temporal abierto: no esta en la lista y se borra al salir de el.
   const temporary = useRef<string | null>(null);
+  const creatingTemporary = useRef(false); // una doble pulsacion crearia dos
   const runningRef = useRef<ReadonlySet<string>>(new Set());
   /** Unica forma de cambiar de conversacion. False: te quedas en el chat temporal. */
   const select = useCallback(
@@ -288,13 +289,16 @@ function Workspace({ api: initialApi }: { api: ApiClient }) {
     setEditingProject(null);
     setShowGallery(false);
     setMenu(false);
-    if (!select(null)) return;
+    if (creatingTemporary.current || !select(null)) return;
+    creatingTemporary.current = true;
     try {
       const created = await api.createConversation({ title: "Chat temporal", temporary: true });
       temporary.current = created.id;
       select(created.id);
     } catch (e) {
       setError(e);
+    } finally {
+      creatingTemporary.current = false;
     }
   };
 

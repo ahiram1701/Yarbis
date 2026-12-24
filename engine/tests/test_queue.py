@@ -233,3 +233,33 @@ async def test_queue_over_http(make_runtime):
         detail = (await http.get(url)).json()
         assert detail["active_run_base"] == len(detail["messages"]) == 3  # a, lo parcial y c
         await http.post(f"/api/runs/{now.json()['run_id']}/cancel")
+
+
+async def test_writing_during_a_silent_followup_starts_clean(make_runtime):
+    """Lo que escribes no arranca con los mensajes del seguimiento a medio borrar."""
+    from datetime import UTC, datetime, timedelta
+
+    from yarbis.followups import SILENT
+
+    def script(request):
+        last = next(m.text for m in reversed(request.messages) if m.role == "user" and m.text)
+        return [PTextDelta(text="eco" if last == "hola" else SILENT)]
+
+    runtime = await make_runtime(FakeProvider(script, delay=0.05))
+    conv = await runtime.store.create_conversation()
+    await runtime.store.append_message(conv.id, Message.user("vigila"))
+    await runtime.store.append_message(conv.id, Message.assistant("Vale."))
+    due = datetime.now(UTC) - timedelta(minutes=1)
+    info = await runtime.store.add_followup(conv.id, "mira", "check", due)
+    [run_id] = await runtime.scheduler.tick()
+    moved: list[str] = []
+    await runtime.runs.submit(conv.id, Message.user("hola"), on_moved=moved.append)
+    await until(lambda: moved)
+    assert runtime.runs.get(moved[0]).base_count == 3
+    await runtime.runs.wait(moved[0])
+    await runtime.scheduler.settle()
+    assert runtime.runs.get(run_id).status == "finished"
+    saved = await runtime.store.load_messages(conv.id)
+    assert [m.text for m in saved] == ["vigila", "Vale.", "hola", "eco"]
+    done = await runtime.store.get_followup(info.id)
+    assert done is not None and done.last_result == "silent"

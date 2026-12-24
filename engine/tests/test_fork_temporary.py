@@ -172,3 +172,35 @@ async def test_leftover_temporary_chats_go_at_startup(make_runtime):
     assert await runtime.start_background()
     assert await runtime.store.get_conversation(left.id) is None
     assert await runtime.store.get_conversation(kept.id) is not None
+
+
+async def test_a_failed_purge_does_not_stop_the_background(make_runtime, monkeypatch):
+    runtime = await make_runtime()
+    await runtime.store.create_conversation("T", temporary=True)
+
+    async def broken(_id):
+        raise OSError("ocupado")
+
+    monkeypatch.setattr(runtime, "delete_conversation", broken)
+    assert await runtime.start_background()
+    assert runtime.scheduler._task is not None
+
+
+async def test_a_locked_attachment_does_not_keep_the_chat(make_runtime, monkeypatch):
+    runtime = await make_runtime()
+    conv = await runtime.store.create_conversation("T", temporary=True)
+    async with web(runtime) as client:
+        attached = (
+            await client.post("/api/attachments", files={"file": ("n.txt", b"x", "text/plain")})
+        ).json()
+        body = {"text": "hola", "attachment_ids": [attached["id"]]}
+        sent = await client.post(f"/api/conversations/{conv.id}/messages", json=body)
+        await drain(runtime, sent.json()["run_id"])
+
+    def locked(*_args, **_kwargs):
+        raise PermissionError("en uso")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("pathlib.Path.unlink", locked)
+        assert await runtime.delete_conversation(conv.id)
+    assert await runtime.store.get_conversation(conv.id) is None
