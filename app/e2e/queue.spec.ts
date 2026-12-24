@@ -20,6 +20,7 @@ async function start(page: Page, first: string) {
   if (test.info().project.name.startsWith("mobile")) await menu.click();
   await page.getByRole("button", { name: "Crear conversación" }).click();
   await expect(page.getByRole("heading", { name: "Nueva conversación" })).toBeVisible();
+  await page.getByLabel("Modo de permisos").selectOption("ask"); // otras pruebas cambian el modo por defecto
   const box = page.getByRole("textbox", { name: "Mensaje" });
   await write(page, first);
   await send(page);
