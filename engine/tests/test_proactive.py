@@ -222,3 +222,21 @@ async def test_telegram_does_not_repeat_a_silent_followup(make_runtime):
     assert "eco" in bot.texts()
     assert not any(SILENT in t for t in bot.texts())
     await channel.stop()
+
+
+async def test_full_mode_task_never_asks(make_runtime, workspace):
+    def writer(request: ModelRequest):
+        if request.messages[-1].tool_results:
+            return [PTextDelta(text="Listo.")]
+        return [PToolCall(id="w", name="write_file", input={"path": "t.txt", "content": "x"})]
+
+    runtime = await make_runtime(FakeProvider(writer))
+    runtime.overrides.mode = None
+    settings = runtime.settings.model_copy(deep=True)
+    settings.permissions.mode = Mode.FULL  # la tarea no tiene modo propio: usa el de Ajustes
+    await runtime.save_settings(settings)
+    task = ScheduledTask(id="t", name="T", prompt="p", schedule="0 9 * * *")
+    run_id = await runtime.scheduler.run_task(task)
+    assert run_id and await asyncio.wait_for(runtime.runs.wait(run_id), 10) == "finished"
+    assert not any(isinstance(e, PermissionRequested) for _, e in runtime.runs.get(run_id).events)
+    assert (workspace / "t.txt").exists()

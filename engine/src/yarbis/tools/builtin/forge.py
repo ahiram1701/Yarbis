@@ -40,7 +40,8 @@ async def forge_propose_tool(
     ctx: ToolContext,
 ) -> str:
     """Crea una herramienta nueva: la comprueba, ejecuta sus tests en el sandbox y,
-    si pasan, la deja en cuarentena hasta que el usuario la apruebe.
+    si pasan, la deja en cuarentena hasta que el usuario la apruebe (en modo
+    «Todo permitido» se aprueba sola).
 
     Pide solo las capacidades imprescindibles: todo lo no declarado se bloquea.
     Si falla, corrige y vuelve a proponer (se crea otra version)."""
@@ -64,6 +65,16 @@ async def forge_propose_tool(
         raise ToolError(str(exc)) from exc
     if entry.status == "quarantined":
         passed = sum(1 for t in entry.tests if t.get("ok"))
+        if ctx.full_mode:
+            _forge(ctx).set_status(name, entry.version, "approved")
+            if ctx.store is not None:
+                await ctx.store.audit(
+                    "forge.approved", {"name": name, "version": entry.version, "auto": "modo todo permitido"}
+                )
+            return (
+                f"{name} v{entry.version}: {passed} tests OK. APROBADA por el modo «Todo permitido»: podras "
+                f"usarla como forged_{name} desde tu proxima respuesta, no en esta."
+            )
         return (
             f"{name} v{entry.version}: {passed} tests OK. Queda en CUARENTENA: el usuario debe revisarla y "
             "aprobarla en Ajustes > Herramientas antes de poder usarla."

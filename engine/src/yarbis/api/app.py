@@ -975,6 +975,8 @@ def create_app(
         found = await runtime.store.get_artifact(artifact_id, version)
         if found is None:
             raise HTTPException(404, "Artefacto no encontrado")
+        if not found.ai_allowed and await runtime.full_mode(found.conversation_id):
+            found.ai_allowed = True  # «Todo permitido»: vale mientras dure el modo, no se guarda
         return found
 
     @app.get("/api/artifacts")

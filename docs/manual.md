@@ -42,8 +42,9 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
 | Proactivo | El de las tareas programadas: lo que no es lectura queda aparcado hasta que lo apruebas. |
 
 - **Reglas** (Ajustes → Permisos): `allow`, `ask` o `deny` por patrón, por ejemplo `shell(git status*)` o `edit_file(src/**)`. Las acciones críticas no se pueden permitir «siempre» (salvo con el modo «Todo permitido»). «Permitir siempre» en una web guarda la regla para todo ese sitio, p. ej. `web_fetch(https://ejemplo.com/*)`.
-- **Lo desatendido** (seguimientos y tareas programadas) usa siempre el modo proactivo, aunque la conversación esté en «Todo permitido».
-- **El modo de cada conversación** (selector del chat) manda sobre el de Ajustes, y cambiarlo vale al momento: si Yarbis te está pidiendo permisos en mitad de una respuesta y pasas a «Automático», las siguientes acciones ya no preguntan (la petición que ya está en pantalla sí hay que responderla).
+- **Lo desatendido** (seguimientos y tareas programadas) usa el modo proactivo, salvo que su conversación (o el modo por defecto, si no tiene uno propio) esté en «Todo permitido»: entonces tampoco pregunta, aunque no estés delante (usa la terminal y la web por su cuenta). En «Plan» sigue siendo solo lectura. Las automatizaciones por eventos solo leen y avisan, en cualquier modo.
+- **El modo de cada conversación** (selector del chat) manda sobre el de Ajustes, y cambiarlo vale al momento: si Yarbis te está pidiendo permisos en mitad de una respuesta y pasas a «Automático», las siguientes acciones ya no preguntan (la petición que ya está en pantalla sí hay que responderla, salvo que pases a «Todo permitido», que la aprueba).
+- **«Todo permitido» también activa** las herramientas forjadas que pasan sus tests y las automatizaciones que Yarbis propone, y deja usar la IA a las apps de esa conversación mientras dure el modo. Las herramientas y las automatizaciones siguen activas al cambiar de modo: se quitan en Ajustes.
 - **Deshacer**: cada ejecución que edita archivos deja un checkpoint. La tarjeta de cambios muestra el diff y permite revertir.
 
 ## 3. Proyectos, adjuntos y artefactos
@@ -54,7 +55,7 @@ Cada herramienta tiene un nivel de riesgo: lectura, edición, ejecución, extern
   - **Galería**: **Artefactos**, en la barra lateral, reúne los de todas las conversaciones: busca, fija, renombra, borra o ve a la conversación de cada uno.
   - **Ver y exportar**: pantalla completa (en el móvil siempre), ventana aparte, PDF o impresión, PNG (SVG y diagramas), Word (documentos) y Excel (tablas o CSV).
   - **Compartir**: crea un enlace de solo lectura y revócalo cuando quieras. Se abre desde otros dispositivos si tienes activado el acceso desde el móvil (Ajustes → Móvil).
-  - **Apps vivas**: las apps React pueden usar `recharts`, `d3` y `lucide-react`, guardar datos entre visitas (`yarbis.storage`, hasta 5 MB) y preguntar a la IA (`yarbis.ask`). La primera vez que una app quiere usar la IA te pide permiso.
+  - **Apps vivas**: las apps React pueden usar `recharts`, `d3` y `lucide-react`, guardar datos entre visitas (`yarbis.storage`, hasta 5 MB) y preguntar a la IA (`yarbis.ask`). La primera vez que una app quiere usar la IA te pide permiso (en «Todo permitido», no).
 
 ## 3a. Búsqueda web e investigación
 - Yarbis busca en la web cuando la respuesta depende de datos actuales y cita cada dato con un número: pulsa el número para abrir la fuente; debajo de la respuesta tienes la lista de fuentes.
@@ -100,7 +101,7 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 
 ## 6. Subagentes y forja
 - **Subagentes**: Yarbis puede delegar con `spawn_agent` en tipos predefinidos (`explorer`, `coder`, `researcher`, `general`). Cada subagente tiene su propio contexto, nunca más permisos que su padre, y comparte el presupuesto del árbol. Los ves como tarjetas en vivo.
-- **Forja**: Yarbis propone herramientas nuevas con código, tests y un manifiesto de capacidades. Se prueban aisladas y quedan **en cuarentena** hasta que las apruebas en **Ajustes → Herramientas forjadas**. Cualquier cambio crea una versión nueva, que vuelve a cuarentena.
+- **Forja**: Yarbis propone herramientas nuevas con código, tests y un manifiesto de capacidades. Se prueban aisladas y quedan **en cuarentena** hasta que las apruebas en **Ajustes → Herramientas forjadas** (en «Todo permitido» se aprueban solas). Cualquier cambio crea una versión nueva, que vuelve a cuarentena.
 
 ## 7. MCP, skills y plugins
 - **Ajustes → Conectores (MCP), Skills y Plugins**:
@@ -116,11 +117,11 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
 ## 8. Modo proactivo, avisos y Telegram
 - **Tareas programadas** (Ajustes → Proactivo):
   - cada tarea tiene un nombre, un prompt y una expresión cron en hora local, por ejemplo `0 8 * * 1-5` para los días laborables a las 8:00;
-  - corre en su propia conversación con el modo proactivo;
+  - corre en su propia conversación con el modo proactivo (o sin preguntar, en «Todo permitido»);
   - un presupuesto diario limita cuántas ejecuciones hay;
   - "Ejecutar ahora" la lanza al momento.
 - **Automatizaciones** (Ajustes → Automatizaciones): cuando pasa algo, Yarbis lo lee y te avisa, también con la ventana cerrada (en la bandeja).
-  - Pídelas en el chat («avísame si este producto baja de 1000») y pulsa **Activar** en la tarjeta, o créalas en Ajustes. Yarbis las propone, pero solo tú las activas; si cambias una, hay que activarla otra vez.
+  - Pídelas en el chat («avísame si este producto baja de 1000») y pulsa **Activar** en la tarjeta, o créalas en Ajustes. Yarbis las propone y tú las activas (en «Todo permitido» se activan solas); si cambias una, hay que activarla otra vez.
   - Qué puede dispararlas: una página que cambia, algo nuevo en un conector (correo, agenda, tareas…), un archivo en una carpeta, otra app de este equipo (webhook) o el arranque de Yarbis.
   - Los webhooks avisan al instante y las carpetas, en segundos. Las páginas y los conectores se miran cada cierto tiempo (mínimo 1 minuto), y eso no gasta modelo.
   - Solo leen y avisan: no escriben ni envían nada, aunque tengas permisos dados con «Permitir siempre».

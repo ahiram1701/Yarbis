@@ -237,7 +237,7 @@ class Scheduler:
         hours = self.runtime.settings.proactive.approval_hours
         message = Message.user(f"[Tarea programada «{task.name}», {now:%Y-%m-%d %H:%M}]\n{task.prompt}")
         try:
-            # Desatendida: modo proactivo siempre, sea cual sea el de la conversacion.
+            # Desatendida: modo proactivo, salvo «Todo permitido» o «Plan» (Runtime._run_mode).
             run_id = await self.runtime.runs.start(
                 conversation_id, message, approval_timeout=hours * 3600, mode="proactive"
             )

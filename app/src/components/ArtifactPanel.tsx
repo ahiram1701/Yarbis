@@ -211,8 +211,6 @@ export function ArtifactPanel({
   const [svg, setSvg] = useState<string | null>(null);
   const [askConsent, setAskConsent] = useState<{ resolve: (ok: boolean) => void } | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
-  const current = useRef<ArtifactDetail | null>(null);
-  current.current = artifact;
 
   useEffect(() => setVersion(null), [artifactId, refresh]);
 
@@ -235,13 +233,13 @@ export function ArtifactPanel({
       delete: (key) => api.deleteArtifactData(artifactId, key),
       keys: () => api.artifactDataKeys(artifactId),
       ask: async (prompt, system) => {
-        if (!current.current?.ai_allowed) {
+        // Siempre el estado actual: el permiso de «Todo permitido» aparece y desaparece con el modo.
+        if (!(await api.getArtifact(artifactId)).ai_allowed) {
           const ok = await new Promise<boolean>((resolve) => setAskConsent({ resolve }));
           setAskConsent(null);
           if (!ok) throw new Error("El usuario no permitió que esta app use la IA");
           const updated = await api.patchArtifact(artifactId, { ai_allowed: true });
           setArtifact((a) => (a ? { ...a, ai_allowed: updated.ai_allowed } : a));
-          current.current = updated;
         }
         return api.askFromArtifact(artifactId, prompt, system);
       },

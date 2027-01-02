@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from yarbis import __version__
 from yarbis.agents import MAX_DEPTH, SPAWN_TOOLS, AgentType, SubagentHub, load_agent_types
 from yarbis.app_updates import AppUpdates
@@ -154,7 +156,7 @@ class Runtime:
     _lock: BackgroundLock | None = field(init=False, default=None)
     # Politicas de las ejecuciones en curso: cambiar el modo (en el chat o en Ajustes) vale
     # ya para la respuesta que esta en marcha, no solo para la siguiente.
-    _live_policies: list[tuple[str, weakref.ReferenceType[PermissionPolicy]]] = field(
+    _live_policies: list[tuple[str, str | None, weakref.ReferenceType[PermissionPolicy]]] = field(
         init=False, default_factory=list
     )
     _embedder_cache: tuple[tuple[str, str], Embedder] | None = field(init=False, default=None)
@@ -295,20 +297,51 @@ class Runtime:
         """El modo de la conversacion; sin uno propio, el de Ajustes."""
         return Mode(conv.get("mode") or self.settings.permissions.mode)
 
-    def _track_policy(self, conversation_id: str, policy: PermissionPolicy) -> None:
-        self._live_policies = [(c, r) for c, r in self._live_policies if r() is not None]
-        self._live_policies.append((conversation_id, weakref.ref(policy)))
+    @staticmethod
+    def _run_mode(mode: Mode, forced: str | None) -> Mode:
+        """El modo de una ejecucion. Lo desatendido (`forced`) usa el modo forzado, salvo que
+        hayas elegido «Todo permitido» (no pregunta nunca) o «Plan» (aun mas estricto)."""
+        return mode if forced is None or mode in (Mode.PLAN, Mode.FULL) else Mode(forced)
+
+    def _track_policy(self, conversation_id: str, policy: PermissionPolicy, forced: str | None) -> None:
+        self._live_policies = [entry for entry in self._live_policies if entry[2]() is not None]
+        self._live_policies.append((conversation_id, forced, weakref.ref(policy)))
 
     async def refresh_live_policies(self, conversation_id: str | None = None) -> None:
-        """Aplica el modo y las reglas actuales a lo que esta en marcha (lo desatendido no
-        se registra: sigue en su modo forzado)."""
-        for conv_id, ref in list(self._live_policies):
+        """Aplica el modo y las reglas actuales a lo que esta en marcha (las automatizaciones no
+        se registran: siguen con lo aprobado en su regla)."""
+        for conv_id, forced, ref in list(self._live_policies):
             policy = ref()
             if policy is None or (conversation_id is not None and conv_id != conversation_id):
                 continue
             info = await self.store.get_conversation(conv_id)
-            policy.mode = self.conversation_mode(info.settings if info else {})
+            policy.mode = self._run_mode(self.conversation_mode(info.settings if info else {}), forced)
             policy.rules = self.settings.permissions.rules()
+            if policy.mode is Mode.FULL:
+                self._release_pending(conv_id, policy)
+
+    def _release_pending(self, conversation_id: str, policy: PermissionPolicy) -> None:
+        """Al pasar a «Todo permitido», lo que ya esperaba permiso sigue solo. Lo que frene una
+        regla «Bloquear» o «Preguntar siempre» se queda en pantalla."""
+        run_id = self.runs.active_run(conversation_id)
+        if run_id is None or self.runs.get(run_id).tools is not None:
+            return
+        registry = self.tool_registry()
+        for request in self.runs.pending_permissions(run_id):
+            definition = registry.get(request.tool)
+            if definition is None:
+                continue
+            try:
+                subject = definition.subject(definition.args_model.model_validate(request.input))
+            except ValidationError:
+                continue
+            if policy.decide(definition.name, definition.risk, subject).action == "allow":
+                self.runs.resolve_permission(run_id, request.request_id, allowed=True)
+
+    async def full_mode(self, conversation_id: str) -> bool:
+        """¿Esta esa conversacion en «Todo permitido»?"""
+        info = await self.store.get_conversation(conversation_id)
+        return info is not None and self.conversation_mode(info.settings) is Mode.FULL
 
     async def remember_permission(self, rule: Rule) -> None:
         """ "Permitir siempre": la regla queda en Ajustes y vale para las proximas ejecuciones."""
@@ -731,9 +764,10 @@ class Runtime:
         )
         model = self.overrides.model or conv.get("model") or self.settings.model_for(provider_id)
         mode = self.overrides.mode or self.conversation_mode(conv)
-        if forced_mode is not None and mode is not Mode.PLAN:
-            # Ejecucion desatendida (seguimiento): nunca mas permisiva que el modo forzado.
-            mode = Mode(forced_mode)
+        if tools is None:
+            mode = self._run_mode(mode, forced_mode)
+        elif forced_mode is not None and mode is not Mode.PLAN:
+            mode = Mode(forced_mode)  # automatizacion: nunca mas permisiva que el modo forzado
         workspace = WorkspaceGuard(self.workspace_path(conv))
         rules = self.settings.permissions.rules()
         if tools is not None:
@@ -746,11 +780,11 @@ class Runtime:
             # El permiso de controlar el equipo vale un rato en toda la conversacion (en el
             # modo voz cada frase es una ejecucion). Lo desatendido no lo hereda.
             policy.grants = self.grants.for_conversation(conversation_id)
-            if self.overrides.mode is None:
-                self._track_policy(conversation_id, policy)
-                # Registrar y despues releer: un cambio de modo mientras se cargaba la
-                # conversacion (o su proyecto) no se pierde.
-                await self.refresh_live_policies(conversation_id)
+        if tools is None and self.overrides.mode is None:
+            self._track_policy(conversation_id, policy, forced_mode)
+            # Registrar y despues releer: un cambio de modo mientras se cargaba la
+            # conversacion (o su proyecto) no se pierde.
+            await self.refresh_live_policies(conversation_id)
 
         temporary = bool(conv.get("temporary"))
 
@@ -841,6 +875,7 @@ class Runtime:
                     "attachments": self,
                     "interpreter": self.interpreter,
                     "automations": self.automations,
+                    "full_mode": lambda: policy.mode is Mode.FULL,
                     "images": lambda: (self.settings, self.secrets),
                     "web": lambda: (self.settings.web, self.secrets),
                 },
@@ -869,6 +904,7 @@ class Runtime:
                 "attachments": self,
                 "interpreter": self.interpreter,
                 "automations": self.automations,
+                "full_mode": lambda: policy.mode is Mode.FULL,
                 "images": lambda: (self.settings, self.secrets),
                 "web": lambda: (self.settings.web, self.secrets),
             },

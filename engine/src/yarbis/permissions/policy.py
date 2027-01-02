@@ -28,7 +28,7 @@ class Mode(StrEnum):
     AUTO = "auto"
     PROACTIVE = "proactive"
     # Todo permitido: no pregunta nada (ni web ni control del equipo). Solo las reglas
-    # "deny" y "ask" del usuario lo frenan, y lo desatendido nunca lo usa.
+    # "deny" y "ask" del usuario lo frenan. Vale tambien para seguimientos y tareas.
     FULL = "full"
 
 

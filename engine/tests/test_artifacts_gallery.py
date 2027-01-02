@@ -156,3 +156,18 @@ async def test_app_data_and_ai(make_runtime, monkeypatch):
         answer = await http.post(f"{base}/ask", json={"prompt": "resume", "system": "breve"}, headers=H)
         assert answer.json() == {"text": "respuesta de la IA"}
         assert seen[-1].system == "breve" and seen[-1].tools == []
+
+
+async def test_full_mode_lets_apps_use_ai_only_while_it_lasts(make_runtime):
+    runtime = await make_runtime(FakeProvider(lambda _: [PTextDelta(text="hola")]))
+    conv = await runtime.store.create_conversation(mode="full")
+    art = await runtime.store.save_artifact(conversation_id=conv.id, content="x", title="App", kind="react")
+    base = f"/api/artifacts/{art.id}"
+    async with client(runtime) as http:
+        assert (await http.get(base, headers=H)).json()["ai_allowed"] is True
+        assert (await http.post(f"{base}/ask", json={"prompt": "x"}, headers=H)).status_code == 200
+        token = (await http.post(f"{base}/share", headers=H)).json()["token"]
+        shared = await http.get(f"/share/{token}.json", headers=H)
+        assert shared.status_code == 200 and shared.json()["ai_allowed"] is False
+        await http.patch(f"/api/conversations/{conv.id}", json={"mode": "ask"}, headers=H)
+        assert (await http.post(f"{base}/ask", json={"prompt": "x"}, headers=H)).status_code == 403

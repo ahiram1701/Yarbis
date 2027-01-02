@@ -1,4 +1,5 @@
-"""Automatizaciones desde el chat: Yarbis las propone y el usuario las activa."""
+"""Automatizaciones desde el chat: Yarbis las propone y el usuario las activa (en modo «Todo
+permitido» se activan solas)."""
 
 from __future__ import annotations
 
@@ -53,7 +54,8 @@ async def automation_propose(
     *,
     ctx: ToolContext,
 ) -> str:
-    """Prepara una automatizacion («si pasa esto, avisame»). Queda propuesta: la activa el usuario.
+    """Prepara una automatizacion («si pasa esto, avisame»). Queda propuesta: la activa el usuario,
+    salvo en modo «Todo permitido», que se activa sola.
 
     Usala cuando pida reaccionar a algo que ocurre. Para una hora concreta usa followup_create.
     Al dispararse solo puede leer y avisar, no escribir ni enviar nada.
@@ -83,11 +85,20 @@ async def automation_propose(
                 },
             }
         )
-        info = await _engine(ctx).create(spec, created_by="yarbis")
+        engine = _engine(ctx)
+        info = await engine.create(spec, created_by="yarbis")
+        active = ctx.full_mode and await engine.activate(info.id, info.version) is not None
     except ValidationError as exc:
         raise ToolError("; ".join(e["msg"] for e in exc.errors(include_url=False))) from exc
     except AutomationError as exc:
         raise ToolError(str(exc)) from exc
+    if active:
+        extra = (
+            " Falta el secreto del webhook: dile que pulse «Crear secreto» en la tarjeta."
+            if trigger == "hook"
+            else ""
+        )
+        return f"Automatizacion activada (id={info.id}): «{info.name}». Ya esta en marcha.{extra}"
     return (
         f"Automatizacion propuesta (id={info.id}): «{info.name}». Aun NO esta activa: dile al usuario que "
         "la revise y la active con el boton de la tarjeta o en Ajustes → Automatizaciones."

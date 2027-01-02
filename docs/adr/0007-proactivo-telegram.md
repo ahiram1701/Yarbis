@@ -11,6 +11,7 @@
   - Cada tarea usa siempre la misma conversación (`origin=schedule`, `mode=proactive`).
   - Si la ejecución anterior sigue en curso, se salta esa vez.
 - **Presupuesto diario** de ejecuciones, contado por fecha local en la tabla de ajustes.
+- **Excepción (2027-01-02):** si el modo de la conversación (o el de Ajustes) es «Todo permitido», seguimientos y tareas no preguntan.
 - **Modo proactivo = aparcar, no denegar.** Lo que no es lectura pide permiso y la ejecución queda esperando a que el usuario lo apruebe desde la app o desde Telegram.
   - Si nadie responde en `approval_hours`, se deniega (`approval_timeout` en `RunManager.start`).
   - Así una tarea no bloquea su conversación para siempre.
