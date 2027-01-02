@@ -1,7 +1,9 @@
 import { ChevronRight, Download, FileCode, Loader2, Wrench, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ApiClient } from "../api/client";
+import { proposedId } from "../lib/automations";
 import type { ToolCallView } from "../lib/chat-state";
+import { AutomationCard } from "./AutomationCard";
 
 export interface ProducedFile {
   id: string;
@@ -108,6 +110,8 @@ export function ToolCard({ tool, onOpenArtifact, api }: { tool: ToolCallView; on
       </button>
     );
   }
+  const automation = tool.name === "automation_propose" && !tool.isError ? proposedId(tool.output) : null;
+  if (api && automation) return <AutomationCard api={api} id={automation} />;
   const files = tool.name === "python_exec" || tool.name === "image_generate" ? producedFiles(tool.output) : [];
   return (
     <>

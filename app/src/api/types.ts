@@ -21,10 +21,11 @@ export type ToolUseBlock = S["ToolUseBlock"];
 export type ToolResultBlock = S["ToolResultBlock"];
 export type ProviderSettings = Out<S["ProviderSettings"]>;
 export type PermissionSettings = Out<S["PermissionSettings"]>;
-export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "proactive" | "telegram" | "memory" | "remote" | "appearance" | "voice" | "web" | "images"> & {
+export type Settings = Omit<Out<S["Settings"]>, "providers" | "permissions" | "proactive" | "automations" | "telegram" | "memory" | "remote" | "appearance" | "voice" | "web" | "images"> & {
   providers: ProviderSettings[];
   permissions: PermissionSettings;
   proactive: Omit<Out<S["ProactiveSettings"]>, "tasks"> & { tasks: Out<S["ScheduledTask"]>[] };
+  automations: Out<S["AutomationSettings"]>;
   telegram: Out<S["TelegramSettings"]>;
   memory: Out<S["MemorySettings"]>;
   remote: Out<S["RemoteSettings"]>;
@@ -53,6 +54,12 @@ export type FollowupInfo = Out<S["FollowupInfo"]>;
 export type FollowupKind = FollowupInfo["kind"];
 export type FollowupCreate = S["FollowupCreate"];
 export type FollowupPatch = Partial<S["FollowupPatch"]>;
+export type AutomationTrigger = S["HookTrigger"] | Out<S["FolderTrigger"]> | S["StartupTrigger"] | Out<S["WatchTrigger"]>;
+export type AutomationSpec = { name: string; trigger: AutomationTrigger; condition?: Out<S["Condition"]>; action: Out<S["Action"]> };
+export type AutomationInfo = Omit<Out<S["AutomationInfo"]>, keyof AutomationSpec> & AutomationSpec;
+export type AutomationEventInfo = Out<S["AutomationEventInfo"]>;
+export type AutomationsStatus = Out<S["AutomationsStatus"]>;
+export type AutomationSecret = S["AutomationSecret"];
 export type ScheduledTaskStatus = Out<S["ScheduledTaskStatus"]>;
 export type TelegramStatus = Out<S["TelegramStatus"]>;
 export type RemoteStatus = Out<S["RemoteStatus"]>;
@@ -63,7 +70,7 @@ export type ProviderModels = Omit<Out<S["ProviderModels"]>, "models"> & { models
 export interface EngineEvent {
   /** conversation.created|updated|deleted, message.created, run.started|finished,
    * permission.requested|resolved, notification.created|read, settings.updated,
-   * followup.changed, app.update.changed|install;
+   * followup.changed, automation.changed, app.update.changed|install;
    * y locales: resync (se reconecto: recarga) y unauthorized (token revocado). */
   type: string;
   conversation_id?: string;

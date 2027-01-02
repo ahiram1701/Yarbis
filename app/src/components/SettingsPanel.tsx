@@ -18,6 +18,7 @@ import {
   Smartphone,
   Wrench,
   X,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,6 +29,7 @@ import { applyAppearance, type Appearance } from "../lib/appearance";
 import { normalize as fold } from "../lib/dates";
 import { isDesktop } from "../lib/desktop";
 import { AppearanceSection } from "./AppearanceSection";
+import { AutomationsSection } from "./AutomationsSection";
 import { DesktopSection, ensureStartsWithSystem } from "./DesktopSection";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { ForgeSection } from "./ForgeSection";
@@ -57,6 +59,7 @@ const SECTIONS = [
   { id: "memory", label: "Memoria", group: "Asistente", icon: BrainCircuit, keywords: "recuerdos embeddings olvidar" },
   { id: "permissions", label: "Permisos", group: "Asistente", icon: ShieldCheck, keywords: "reglas permitir denegar preguntar modo seguridad" },
   { id: "proactive", label: "Proactivo y Telegram", group: "Asistente", icon: Send, keywords: "tareas programadas telegram bot" },
+  { id: "automations", label: "Automatizaciones", group: "Asistente", icon: Zap, keywords: "eventos reglas webhook carpeta vigilar precio avisar cuando disparador" },
   { id: "extensions", label: "Extensiones", group: "Sistema", icon: Puzzle, keywords: "mcp plugins skills servidores" },
   { id: "forge", label: "Forja", group: "Sistema", icon: Hammer, keywords: "herramientas crear aprobar" },
   { id: "mobile", label: "Móvil", group: "Sistema", icon: Smartphone, keywords: "emparejar qr telefono remoto" },
@@ -389,6 +392,7 @@ export function SettingsPanel({
             {section === "web" && <WebSection api={api} settings={settings} secrets={view.secrets} update={update} />}
             {section === "forge" && <ForgeSection api={api} />}
             {section === "proactive" && <ProactiveSection api={api} settings={settings} update={update} onOpenConversation={onOpenConversation} />}
+            {section === "automations" && <AutomationsSection api={api} settings={settings} update={update} onOpenConversation={onOpenConversation} />}
             {section === "mobile" && <RemoteSection api={api} settings={settings} update={update} />}
             {section === "advanced" && <LegacyImportSection api={api} />}
           </div>

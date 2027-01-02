@@ -10,6 +10,7 @@ import { CopyButton } from "./CopyButton";
 import { SubagentCard } from "./SubagentCard";
 import { ToolCard } from "./ToolCard";
 import { FollowupMarker } from "./Followups";
+import { parseAutomation } from "../lib/automations";
 import { isSilentAnswer, parseTrigger } from "../lib/followups";
 import { citedNumbers, hostOf, linkCitations, parseSources } from "../lib/citations";
 
@@ -44,6 +45,8 @@ export function MessageView({
   }
   const trigger = item.kind === "user" ? parseTrigger(item.text) : null;
   if (trigger) return <FollowupMarker label={trigger.label} instruction={trigger.instruction} />;
+  const automation = item.kind === "user" ? parseAutomation(item.text) : null;
+  if (automation) return <FollowupMarker label={automation.name} instruction={automation.instruction} />;
   if (item.kind === "assistant" && item.text && isSilentAnswer(item.text) && !item.thinking) return null;
   if (item.kind === "user") {
     // Estilo documento: sin burbuja, a todo el ancho y con una linea del acento.

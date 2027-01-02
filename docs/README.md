@@ -12,3 +12,5 @@
   - [0006 · Memoria, navegador y equipo](adr/0006-memoria-navegador-equipo.md)
   - [0007 · Proactivo, Telegram, servicio y móvil](adr/0007-proactivo-telegram.md)
   - [0008 · Fin del legacy y release 2.0](adr/0008-fin-del-legacy.md)
+  - [0009 · Mensajes en marcha y compactación](adr/0009-mensajes-en-marcha-y-compactacion.md)
+  - [0010 · Automatizaciones por eventos](adr/0010-automatizaciones.md)

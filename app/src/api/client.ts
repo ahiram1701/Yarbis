@@ -12,6 +12,11 @@ import {
   type ProviderModels,
   type SearchHit,
   type FileChange,
+  type AutomationEventInfo,
+  type AutomationInfo,
+  type AutomationSecret,
+  type AutomationSpec,
+  type AutomationsStatus,
   type FollowupCreate,
   type FollowupInfo,
   type FollowupPatch,
@@ -328,6 +333,16 @@ export class ApiClient {
     );
   proactiveStatus = () => this.request<ScheduledTaskStatus[]>("GET", "/api/proactive");
   runTask = (id: string) => this.request<{ run_id: string }>("POST", `/api/proactive/${id}/run`);
+  listAutomations = () => this.request<AutomationInfo[]>("GET", "/api/automations");
+  automationsStatus = () => this.request<AutomationsStatus>("GET", "/api/automations/status");
+  createAutomation = (spec: AutomationSpec) => this.request<AutomationInfo>("POST", "/api/automations", spec);
+  replaceAutomation = (id: string, spec: AutomationSpec) => this.request<AutomationInfo>("PUT", `/api/automations/${id}`, spec);
+  deleteAutomation = (id: string) => this.request<void>("DELETE", `/api/automations/${id}`);
+  activateAutomation = (id: string, version: number) => this.request<AutomationInfo>("POST", `/api/automations/${id}/activate`, { version });
+  pauseAutomation = (id: string) => this.request<AutomationInfo>("POST", `/api/automations/${id}/pause`);
+  testAutomation = (id: string) => this.request<void>("POST", `/api/automations/${id}/test`);
+  automationSecret = (id: string) => this.request<AutomationSecret>("POST", `/api/automations/${id}/secret`);
+  automationEvents = (id: string) => this.request<AutomationEventInfo[]>("GET", `/api/automations/${id}/events`);
   telegramStatus = () => this.request<TelegramStatus>("GET", "/api/telegram");
   telegramPairing = () => this.request<{ code: string; expires_in: number }>("POST", "/api/telegram/pairing");
   telegramUnpair = () => this.request<void>("DELETE", "/api/telegram/pairing");
