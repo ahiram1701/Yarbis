@@ -130,6 +130,14 @@ class ProactiveSettings(BaseModel):
     )
 
 
+class AutomationSettings(BaseModel):
+    """Reglas por eventos (las reglas viven en su propia tabla)."""
+
+    enabled: bool = Field(default=True, description="Pausa general de todas las automatizaciones")
+    max_per_hour: int = Field(default=6, ge=1, le=60, description="Ejecuciones con modelo por hora y regla")
+    hook_port: int = Field(default=8767, ge=1024, le=65535, description="Puerto local de los webhooks")
+
+
 class TelegramSettings(BaseModel):
     enabled: bool = False
     chat_id: int | None = Field(
@@ -373,6 +381,7 @@ class Settings(BaseModel):
     disabled_skills: list[str] = Field(default_factory=list[str])
     memory: MemorySettings = Field(default_factory=MemorySettings)
     proactive: ProactiveSettings = Field(default_factory=ProactiveSettings)
+    automations: AutomationSettings = Field(default_factory=AutomationSettings)
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)
     remote: RemoteSettings = Field(default_factory=RemoteSettings)
     appearance: AppearanceSettings = Field(default_factory=AppearanceSettings)

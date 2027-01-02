@@ -78,6 +78,7 @@ class RunState:
     approval_timeout: float | None = None  # segundos; al vencer, el permiso se deniega
     mode: str | None = None  # modo de permisos forzado (p. ej. "proactive" en seguimientos)
     voice: bool = False  # el usuario habla por voz: respuestas para escuchar
+    tools: frozenset[str] | None = None  # automatizaciones: las unicas que existen para ella
     research: bool = False  # investigacion a fondo con subagentes y fuentes
     queue: list[QueuedMessage] = field(default_factory=list[QueuedMessage])
     accepting: bool = True  # admite mensajes nuevos en la cola
@@ -143,6 +144,7 @@ class RunManager:
         mode: str | None = None,
         voice: bool = False,
         research: bool = False,
+        tools: frozenset[str] | None = None,
         on_done: Callable[[RunState], Awaitable[None]] | None = None,
     ) -> str:
         if conversation_id in self._active:
@@ -155,6 +157,7 @@ class RunManager:
             mode=mode,
             voice=voice,
             research=research,
+            tools=tools,
             on_done=on_done,
         )
         self._runs[run_id] = state
@@ -367,7 +370,9 @@ class RunManager:
 
         ctx = None
         try:
-            extra = {k: True for k in ("voice", "research") if getattr(state, k)}
+            extra: dict[str, Any] = {k: True for k in ("voice", "research") if getattr(state, k)}
+            if state.tools is not None:
+                extra["tools"] = state.tools
             runner, ctx = await self._factory(state.conversation_id, approver, state.mode, **extra)
             ctx.run_id = state.run_id
             ctx.conversation_id = state.conversation_id

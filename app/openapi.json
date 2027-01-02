@@ -1534,6 +1534,369 @@
         }
       }
     },
+    "/api/automations": {
+      "get": {
+        "summary": "List Automations",
+        "operationId": "list_automations_api_automations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationInfo"
+                  },
+                  "type": "array",
+                  "title": "Response List Automations Api Automations Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Automation",
+        "operationId": "create_automation_api_automations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automations/status": {
+      "get": {
+        "summary": "Automations Status",
+        "operationId": "automations_status_api_automations_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationsStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automations/{automation_id}": {
+      "put": {
+        "summary": "Replace Automation",
+        "description": "Cambiarla la deja propuesta: hay que volver a activarla.",
+        "operationId": "replace_automation_api_automations__automation_id__put",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationSpec"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Automation",
+        "operationId": "delete_automation_api_automations__automation_id__delete",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automations/{automation_id}/activate": {
+      "post": {
+        "summary": "Activate Automation",
+        "operationId": "activate_automation_api_automations__automation_id__activate_post",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationActivate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automations/{automation_id}/pause": {
+      "post": {
+        "summary": "Pause Automation",
+        "operationId": "pause_automation_api_automations__automation_id__pause_post",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automations/{automation_id}/test": {
+      "post": {
+        "summary": "Test Automation",
+        "operationId": "test_automation_api_automations__automation_id__test_post",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automations/{automation_id}/secret": {
+      "post": {
+        "summary": "Renew Automation Secret",
+        "operationId": "renew_automation_secret_api_automations__automation_id__secret_post",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationSecret"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automations/{automation_id}/events": {
+      "get": {
+        "summary": "Automation Events",
+        "operationId": "automation_events_api_automations__automation_id__events_get",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationEventInfo"
+                  },
+                  "title": "Response Automation Events Api Automations  Automation Id  Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/telegram": {
       "get": {
         "summary": "Telegram Status",
@@ -3892,6 +4255,37 @@
   },
   "components": {
     "schemas": {
+      "Action": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "notify",
+              "agent"
+            ],
+            "title": "Kind",
+            "default": "agent"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Prompt",
+            "default": ""
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Tools",
+            "description": "Herramientas MCP de solo lectura que puede usar"
+          }
+        },
+        "type": "object",
+        "title": "Action",
+        "description": "`notify`: avisa sin usar el modelo. `agent`: Yarbis lo lee y te avisa."
+      },
       "AppIconStatus": {
         "properties": {
           "custom": {
@@ -4559,6 +4953,434 @@
         ],
         "title": "AttachmentInfo"
       },
+      "AutomationActivate": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "La que el usuario tiene delante: si cambio, no se activa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "AutomationActivate"
+      },
+      "AutomationEventInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "automation_id": {
+            "type": "string",
+            "title": "Automation Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "payload": {
+            "type": "string",
+            "title": "Payload",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "skipped",
+              "interrupted"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test",
+            "default": false
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "automation_id",
+          "summary",
+          "status",
+          "created_at"
+        ],
+        "title": "AutomationEventInfo"
+      },
+      "AutomationInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "trigger": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HookTrigger"
+              },
+              {
+                "$ref": "#/components/schemas/FolderTrigger"
+              },
+              {
+                "$ref": "#/components/schemas/StartupTrigger"
+              },
+              {
+                "$ref": "#/components/schemas/WatchTrigger"
+              }
+            ],
+            "title": "Trigger",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "folder": "#/components/schemas/FolderTrigger",
+                "hook": "#/components/schemas/HookTrigger",
+                "startup": "#/components/schemas/StartupTrigger",
+                "watch": "#/components/schemas/WatchTrigger"
+              }
+            }
+          },
+          "condition": {
+            "$ref": "#/components/schemas/Condition"
+          },
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "active",
+              "paused"
+            ],
+            "title": "Status",
+            "default": "proposed"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 1
+          },
+          "created_by": {
+            "type": "string",
+            "enum": [
+              "user",
+              "yarbis"
+            ],
+            "title": "Created By",
+            "default": "user"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "next_check_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Check At"
+          },
+          "last_fired_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fired At"
+          },
+          "last_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Result"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "failures": {
+            "type": "integer",
+            "title": "Failures",
+            "default": 0
+          },
+          "has_secret": {
+            "type": "boolean",
+            "title": "Has Secret",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "trigger",
+          "action",
+          "id",
+          "created_at"
+        ],
+        "title": "AutomationInfo"
+      },
+      "AutomationSecret": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "secret"
+        ],
+        "title": "AutomationSecret",
+        "description": "Solo se ve al crearlo: Yarbis guarda su huella, no el secreto."
+      },
+      "AutomationSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Pausa general de todas las automatizaciones",
+            "default": true
+          },
+          "max_per_hour": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Max Per Hour",
+            "description": "Ejecuciones con modelo por hora y regla",
+            "default": 6
+          },
+          "hook_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1024.0,
+            "title": "Hook Port",
+            "description": "Puerto local de los webhooks",
+            "default": 8767
+          }
+        },
+        "type": "object",
+        "title": "AutomationSettings",
+        "description": "Reglas por eventos (las reglas viven en su propia tabla)."
+      },
+      "AutomationSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "trigger": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HookTrigger"
+              },
+              {
+                "$ref": "#/components/schemas/FolderTrigger"
+              },
+              {
+                "$ref": "#/components/schemas/StartupTrigger"
+              },
+              {
+                "$ref": "#/components/schemas/WatchTrigger"
+              }
+            ],
+            "title": "Trigger",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "folder": "#/components/schemas/FolderTrigger",
+                "hook": "#/components/schemas/HookTrigger",
+                "startup": "#/components/schemas/StartupTrigger",
+                "watch": "#/components/schemas/WatchTrigger"
+              }
+            }
+          },
+          "condition": {
+            "$ref": "#/components/schemas/Condition"
+          },
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "trigger",
+          "action"
+        ],
+        "title": "AutomationSpec"
+      },
+      "AutomationTool": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "server": {
+            "type": "string",
+            "title": "Server"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "server",
+          "tool"
+        ],
+        "title": "AutomationTool"
+      },
+      "AutomationsStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "description": "Este motor es el que atiende las automatizaciones"
+          },
+          "hook_url": {
+            "type": "string",
+            "title": "Hook Url",
+            "description": "Base de los webhooks: se le anade el id de la regla"
+          },
+          "hook_listening": {
+            "type": "boolean",
+            "title": "Hook Listening"
+          },
+          "hook_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hook Error"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/AutomationTool"
+            },
+            "type": "array",
+            "title": "Tools",
+            "description": "Herramientas MCP de solo lectura conectadas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "running",
+          "hook_url",
+          "hook_listening",
+          "tools"
+        ],
+        "title": "AutomationsStatus"
+      },
       "Body_put_app_icon_api_appearance_icon_put": {
         "properties": {
           "file": {
@@ -4758,6 +5580,29 @@
           "label"
         ],
         "title": "CatalogInput"
+      },
+      "Condition": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "any",
+              "contains",
+              "above",
+              "below"
+            ],
+            "title": "Op",
+            "default": "any"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Value",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Condition"
       },
       "ContextCompacted": {
         "properties": {
@@ -5215,6 +6060,41 @@
         ],
         "title": "FileChange"
       },
+      "FolderTrigger": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "folder",
+            "title": "Kind",
+            "default": "folder"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Pattern",
+            "description": "p. ej. *.pdf",
+            "default": "*"
+          },
+          "recursive": {
+            "type": "boolean",
+            "title": "Recursive",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "FolderTrigger",
+        "description": "Archivo nuevo o cambiado en una carpeta."
+      },
       "FollowupCreate": {
         "properties": {
           "instruction": {
@@ -5614,6 +6494,19 @@
           "idle"
         ],
         "title": "Health"
+      },
+      "HookTrigger": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "hook",
+            "title": "Kind",
+            "default": "hook"
+          }
+        },
+        "type": "object",
+        "title": "HookTrigger",
+        "description": "Otra app o script llama a Yarbis (POST /hooks/<id> en este equipo)."
       },
       "ImageBlock": {
         "properties": {
@@ -7660,6 +8553,9 @@
           "proactive": {
             "$ref": "#/components/schemas/ProactiveSettings"
           },
+          "automations": {
+            "$ref": "#/components/schemas/AutomationSettings"
+          },
           "telegram": {
             "$ref": "#/components/schemas/TelegramSettings"
           },
@@ -7744,6 +8640,19 @@
           "text"
         ],
         "title": "SpeakRequest"
+      },
+      "StartupTrigger": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "startup",
+            "title": "Kind",
+            "default": "startup"
+          }
+        },
+        "type": "object",
+        "title": "StartupTrigger",
+        "description": "Yarbis arranca (con el inicio automatico: al entrar en la sesion)."
       },
       "SubagentEvent": {
         "properties": {
@@ -8514,6 +9423,60 @@
           "heard"
         ],
         "title": "WakeResult"
+      },
+      "WatchTrigger": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "watch",
+            "title": "Kind",
+            "default": "watch"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "web",
+              "mcp"
+            ],
+            "title": "Source",
+            "default": "web"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Url",
+            "default": ""
+          },
+          "tool": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Tool",
+            "description": "Herramienta MCP de solo lectura",
+            "default": ""
+          },
+          "args": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Args"
+          },
+          "every_minutes": {
+            "type": "integer",
+            "maximum": 10080.0,
+            "minimum": 1.0,
+            "title": "Every Minutes",
+            "default": 15
+          },
+          "match_line": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Match Line",
+            "description": "Solo las lineas con este texto",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "WatchTrigger",
+        "description": "Repite una consulta de lectura y dispara si cambia el resultado."
       },
       "WebSettings": {
         "properties": {

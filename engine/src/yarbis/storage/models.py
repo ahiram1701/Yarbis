@@ -141,6 +141,51 @@ class FollowupRow(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class AutomationRow(Base):
+    """Regla «si pasa esto, haz aquello» (ver yarbis.automations)."""
+
+    __tablename__ = "automations"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    spec_json: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by: Mapped[str] = mapped_column(String(10), default="user")
+    conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    cursor_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    secret_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    next_check_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    last_fired_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    last_result: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class AutomationEventRow(Base):
+    """Algo que disparo una regla: cola de trabajo e historial."""
+
+    __tablename__ = "automation_events"
+    __table_args__ = (
+        Index("ix_automation_events_key", "automation_id", "dedupe_key", unique=True),
+        Index("ix_automation_events_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    automation_id: Mapped[str] = mapped_column(ForeignKey("automations.id", ondelete="CASCADE"))
+    dedupe_key: Mapped[str] = mapped_column(String(200))
+    summary: Mapped[str] = mapped_column(String(300))
+    payload: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    test: Mapped[bool] = mapped_column(Boolean, default=False)
+    batch: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(nullable=True)
+
+
 class MemoryVectorRow(Base):
     __tablename__ = "memory_vectors"
 

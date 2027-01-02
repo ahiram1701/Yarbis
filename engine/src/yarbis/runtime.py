@@ -30,6 +30,7 @@ from yarbis.attachments import (
     prepare_image,
     text_windows,
 )
+from yarbis.automations import Automations
 from yarbis.browser import BrowserManager
 from yarbis.channels.telegram import TOKEN_SECRET, TelegramChannel
 from yarbis.checkpoints import CheckpointStore
@@ -137,6 +138,7 @@ class Runtime:
     notifier: Notifier = field(init=False)
     push: PushService = field(init=False)
     scheduler: Scheduler = field(init=False)
+    automations: Automations = field(init=False)
     telegram: TelegramChannel | None = field(init=False, default=None)
     background: bool = field(init=False, default=False)
     remote_token: str | None = field(init=False, default=None)
@@ -180,6 +182,7 @@ class Runtime:
         self.interpreter = Interpreter(self.home)
         self.notifier.sinks.append(self.push.deliver)
         self.scheduler = Scheduler(self)
+        self.automations = Automations(self)
         self.runs.listeners.append(self.notifier.on_event)
         self.remote_token = self.optional_secret(REMOTE_TOKEN_SECRET)
 
@@ -343,6 +346,7 @@ class Runtime:
             except Exception:  # se reintenta en el proximo arranque; lo demas tiene que arrancar
                 log.exception("No se pudo borrar el chat temporal %s", conversation_id)
         self.scheduler.start()
+        await self.automations.start()
         await self.apply_telegram()
         site = bundled_site_packages()
         if site is not None:
@@ -505,6 +509,7 @@ class Runtime:
             self._remote_retry.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._remote_retry
+        await self.automations.stop()
         await self.scheduler.stop()
         await self.notifier.close()
         if self._lock is not None:
@@ -716,6 +721,7 @@ class Runtime:
         forced_mode: str | None = None,
         voice: bool = False,
         research: bool = False,
+        tools: frozenset[str] | None = None,
     ) -> tuple[AgentRunner, ToolContext]:
         info = await self.store.get_conversation(conversation_id)
         conv, project = await self.conversation_context(info.settings if info else {})
@@ -730,6 +736,11 @@ class Runtime:
             mode = Mode(forced_mode)
         workspace = WorkspaceGuard(self.workspace_path(conv))
         rules = self.settings.permissions.rules()
+        if tools is not None:
+            # Automatizacion: lo aprobado en la regla y nada mas. Los «Permitir siempre» que diste
+            # estando delante no valen aqui; lo que prohibiste, si.
+            rules = [r for r in rules if r.action == "deny"]
+            rules += [Rule("allow", name) for name in tools]
         policy = PermissionPolicy(mode=mode, rules=rules)
         if forced_mode is None:
             # El permiso de controlar el equipo vale un rato en toda la conversacion (en el
@@ -756,19 +767,21 @@ class Runtime:
             registry = ToolRegistry(
                 d
                 for n in registry.names()
-                if (d := registry.get(n)) is not None and d.category not in ("memory", "followups")
+                if (d := registry.get(n)) is not None
+                and d.category not in ("memory", "followups", "automations")
             )
-        executor = ToolExecutor(
-            registry, policy, approver=approver, audit=audit, on_remember=self.remember_permission
-        )
-        skills = self.skills(workspace.primary)
+        if tools is not None:
+            registry = registry.subset(tools)
+        remember = self.remember_permission if tools is None else None
+        executor = ToolExecutor(registry, policy, approver=approver, audit=audit, on_remember=remember)
+        skills = self.skills(workspace.primary) if tools is None else {}
         base_prompt = system_prompt(
             workspace=str(workspace.primary),
             custom_instructions=self.settings.custom_instructions,
             name=self.settings.appearance.assistant_name,
             extra=prompt_section(skills)
             + (await self.project_prompt(project) if project else "")
-            + (TEMPORARY_PROMPT if temporary else self._followup_prompt())
+            + (TEMPORARY_PROMPT if temporary else self._followup_prompt() if tools is None else "")
             + (VOICE_PROMPT if voice else "")
             + (RESEARCH_PROMPT if research else ""),
         )
@@ -827,6 +840,7 @@ class Runtime:
                     "followup_settings": lambda: self.settings.proactive,
                     "attachments": self,
                     "interpreter": self.interpreter,
+                    "automations": self.automations,
                     "images": lambda: (self.settings, self.secrets),
                     "web": lambda: (self.settings.web, self.secrets),
                 },
@@ -854,6 +868,7 @@ class Runtime:
                 "followup_settings": lambda: self.settings.proactive,
                 "attachments": self,
                 "interpreter": self.interpreter,
+                "automations": self.automations,
                 "images": lambda: (self.settings, self.secrets),
                 "web": lambda: (self.settings.web, self.secrets),
             },

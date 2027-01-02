@@ -244,6 +244,32 @@ class FollowupPatch(BaseModel):
     until_done: bool | None = None
 
 
+class AutomationActivate(BaseModel):
+    version: int = Field(ge=1, description="La que el usuario tiene delante: si cambio, no se activa")
+
+
+class AutomationTool(BaseModel):
+    name: str
+    server: str
+    tool: str
+
+
+class AutomationsStatus(BaseModel):
+    enabled: bool
+    running: bool = Field(description="Este motor es el que atiende las automatizaciones")
+    hook_url: str = Field(description="Base de los webhooks: se le anade el id de la regla")
+    hook_listening: bool
+    hook_error: str | None = None
+    tools: list[AutomationTool] = Field(description="Herramientas MCP de solo lectura conectadas")
+
+
+class AutomationSecret(BaseModel):
+    """Solo se ve al crearlo: Yarbis guarda su huella, no el secreto."""
+
+    url: str
+    secret: str
+
+
 class PresenceUpdate(BaseModel):
     """Latido de una ventana de la app: que conversacion tiene delante el usuario."""
 
