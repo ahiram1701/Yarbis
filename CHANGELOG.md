@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.26.1](https://github.com/ahiram1701/Yarbis/compare/v2.26.0...v2.26.1) (2027-01-02)
+
+
+### Correcciones
+
+* **permisos:** «Todo permitido» no pregunta nada ([#156](https://github.com/ahiram1701/Yarbis/issues/156)) ([60ae585](https://github.com/ahiram1701/Yarbis/commit/60ae58569f9fdb2feef9e00d56456d3a86572050))
+
 ## [2.26.0](https://github.com/ahiram1701/Yarbis/compare/v2.25.0...v2.26.0) (2027-01-02)
 
 
