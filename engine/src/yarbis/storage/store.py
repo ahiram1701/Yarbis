@@ -18,6 +18,7 @@ from sqlalchemy import CursorResult, delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from yarbis.core.messages import ContentBlock, Message
+from yarbis.storage.automations import AutomationQueries
 from yarbis.storage.models import (
     ArtifactDataRow,
     ArtifactRow,
@@ -330,7 +331,7 @@ def _audit_hash(prev_hash: str, kind: str, payload_json: str) -> str:
     return hashlib.sha256(f"{prev_hash}|{kind}|{payload_json}".encode()).hexdigest()
 
 
-class Store:
+class Store(AutomationQueries):
     def __init__(self, engine: AsyncEngine) -> None:
         self.engine = engine
         self._session = async_sessionmaker(engine, expire_on_commit=False)

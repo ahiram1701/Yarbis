@@ -196,7 +196,7 @@ class TestScheduler:
         assert await runtime.scheduler.run_followup(info) is None
         assert await runtime.scheduler.run_followup(info) is None
         del runtime.runs._active[conv.id]
-        assert await runtime.scheduler._budget_left(datetime.now().astimezone())  # intacto
+        assert await runtime.scheduler.reserve_run(datetime.now().astimezone())  # intacto
 
     @pytest.mark.parametrize("mode", [Mode.AUTO, Mode.FULL])
     async def test_followups_always_run_in_proactive_mode(self, make_runtime, mode):

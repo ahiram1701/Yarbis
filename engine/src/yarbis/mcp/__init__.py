@@ -469,6 +469,22 @@ class McpManager:
     def status(self) -> list[McpServerStatus]:
         return [c.status() for c in self.connections.values()]
 
+    def read_only_tools(self) -> dict[str, tuple[str, str]]:
+        """Las que su servidor declara de solo lectura: nombre completo -> (servidor, herramienta)."""
+        return {
+            tool_name(name, t.name): (name, t.name)
+            for name, conn in self.connections.items()
+            if conn.state == "connected"
+            for t in conn.tools
+            if t.annotations and t.annotations.read_only_hint
+        }
+
+    async def read(self, server: str, tool: str, arguments: dict[str, Any]) -> str:
+        """Consulta sin modelo ni permiso por llamada (la regla ya esta aprobada): solo lectura."""
+        if (server, tool) not in self.read_only_tools().values():
+            raise ToolError(f"{tool} no esta conectada o no es de solo lectura.")
+        return await self.connections[server].call(tool, arguments)
+
     def definitions(self) -> list[ToolDefinition]:
         out: list[ToolDefinition] = []
         for conn in self.connections.values():

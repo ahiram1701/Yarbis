@@ -27,6 +27,10 @@ from yarbis.api.schemas import (
     ArtifactData,
     ArtifactPatch,
     ArtifactShare,
+    AutomationActivate,
+    AutomationSecret,
+    AutomationsStatus,
+    AutomationTool,
     ConversationCreate,
     ConversationDetail,
     ConversationFork,
@@ -70,6 +74,8 @@ from yarbis.api.schemas import (
 from yarbis.api.security import DEFAULT_ORIGINS, LocalSecurityMiddleware, new_token
 from yarbis.app_updates import UpdateReport, UpdateStatus, UpdateUnavailableError
 from yarbis.attachments import IMAGE_TYPES, MAX_UPLOAD_BYTES, AttachmentError
+from yarbis.automation_specs import AutomationEventInfo, AutomationInfo, AutomationSpec
+from yarbis.automations import AutomationError
 from yarbis.channels.telegram import PAIRING_SECONDS, TOKEN_SECRET
 from yarbis.checkpoints import CheckpointError, FileChange
 from yarbis.config import Settings
@@ -102,6 +108,7 @@ from yarbis.storage import (
     ProjectInfo,
     SearchHit,
 )
+from yarbis.tools.base import ToolError
 from yarbis.voice import VoiceError, VoiceStatus, WakeResult, WakeUnavailableError
 from yarbis.webpush import PushError
 
@@ -681,6 +688,104 @@ def create_app(
         if run_id is None:
             raise HTTPException(409, "No se pudo lanzar (presupuesto diario agotado)")
         return RunRef(run_id=run_id)
+
+    # ---------------------------------------------------------- automatizaciones
+
+    async def _automation(automation_id: str) -> AutomationInfo:
+        rule = await runtime.store.get_automation(automation_id)
+        if rule is None:
+            raise HTTPException(404, "Automatización no encontrada")
+        return rule
+
+    def _hook_url() -> str:
+        return f"http://127.0.0.1:{runtime.settings.automations.hook_port}/hooks"
+
+    @app.get("/api/automations")
+    async def list_automations() -> list[AutomationInfo]:
+        return await runtime.store.list_automations()
+
+    @app.get("/api/automations/status")
+    async def automations_status() -> AutomationsStatus:
+        engine = runtime.automations
+        return AutomationsStatus(
+            enabled=runtime.settings.automations.enabled,
+            running=runtime.background,
+            hook_url=_hook_url(),
+            hook_listening=engine.hooks.port is not None,
+            hook_error=engine.hooks.error,
+            tools=[
+                AutomationTool(name=name, server=server, tool=tool)
+                for name, (server, tool) in sorted(engine.read_tools().items())
+            ],
+        )
+
+    @app.post("/api/automations", status_code=201)
+    async def create_automation(body: AutomationSpec) -> AutomationInfo:
+        try:
+            return await runtime.automations.create(body)
+        except AutomationError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.put("/api/automations/{automation_id}")
+    async def replace_automation(automation_id: str, body: AutomationSpec) -> AutomationInfo:
+        """Cambiarla la deja propuesta: hay que volver a activarla."""
+        try:
+            runtime.automations.check(body)
+        except AutomationError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        rule = await runtime.store.replace_automation(automation_id, body)
+        if rule is None:
+            raise HTTPException(404, "Automatización no encontrada")
+        return rule
+
+    @app.delete("/api/automations/{automation_id}", status_code=204)
+    async def delete_automation(automation_id: str) -> Response:
+        await _automation(automation_id)
+        await runtime.store.delete_automation(automation_id)
+        runtime.automations.wake()
+        return Response(status_code=204)
+
+    @app.post("/api/automations/{automation_id}/activate")
+    async def activate_automation(automation_id: str, body: AutomationActivate) -> AutomationInfo:
+        await _automation(automation_id)
+        try:
+            rule = await runtime.automations.activate(automation_id, body.version)
+        except AutomationError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if rule is None:
+            raise HTTPException(409, "La regla cambió: revísala otra vez antes de activarla")
+        return rule
+
+    @app.post("/api/automations/{automation_id}/pause")
+    async def pause_automation(automation_id: str) -> AutomationInfo:
+        rule = await _automation(automation_id)
+        if rule.status != "active":
+            return rule
+        return await runtime.automations.pause(rule) or rule
+
+    @app.post("/api/automations/{automation_id}/test", status_code=202)
+    async def test_automation(automation_id: str) -> Response:
+        rule = await _automation(automation_id)
+        if not runtime.background:
+            raise HTTPException(409, "Otro Yarbis está atendiendo las automatizaciones en este equipo")
+        try:
+            await runtime.automations.test(rule)
+        except (AutomationError, ToolError, OSError, httpx.HTTPError) as exc:
+            raise HTTPException(422, str(exc) or "No pude hacer la consulta") from exc
+        return Response(status_code=202)
+
+    @app.post("/api/automations/{automation_id}/secret")
+    async def renew_automation_secret(automation_id: str) -> AutomationSecret:
+        rule = await _automation(automation_id)
+        if rule.trigger.kind != "hook":
+            raise HTTPException(409, "Esa automatización no usa webhook")
+        secret = await runtime.automations.new_secret(rule)
+        return AutomationSecret(url=f"{_hook_url()}/{rule.id}", secret=secret)
+
+    @app.get("/api/automations/{automation_id}/events")
+    async def automation_events(automation_id: str) -> list[AutomationEventInfo]:
+        await _automation(automation_id)
+        return await runtime.store.list_automation_events(automation_id)
 
     @app.get("/api/telegram")
     async def telegram_status() -> TelegramStatus:

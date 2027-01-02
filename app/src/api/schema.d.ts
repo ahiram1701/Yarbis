@@ -625,6 +625,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Automations */
+        get: operations["list_automations_api_automations_get"];
+        put?: never;
+        /** Create Automation */
+        post: operations["create_automation_api_automations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/automations/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Automations Status */
+        get: operations["automations_status_api_automations_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/automations/{automation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace Automation
+         * @description Cambiarla la deja propuesta: hay que volver a activarla.
+         */
+        put: operations["replace_automation_api_automations__automation_id__put"];
+        post?: never;
+        /** Delete Automation */
+        delete: operations["delete_automation_api_automations__automation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/automations/{automation_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate Automation */
+        post: operations["activate_automation_api_automations__automation_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/automations/{automation_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause Automation */
+        post: operations["pause_automation_api_automations__automation_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/automations/{automation_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Automation */
+        post: operations["test_automation_api_automations__automation_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/automations/{automation_id}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renew Automation Secret */
+        post: operations["renew_automation_secret_api_automations__automation_id__secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/automations/{automation_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Automation Events */
+        get: operations["automation_events_api_automations__automation_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/telegram": {
         parameters: {
             query?: never;
@@ -1566,6 +1707,28 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Action
+         * @description `notify`: avisa sin usar el modelo. `agent`: Yarbis lo lee y te avisa.
+         */
+        Action: {
+            /**
+             * Kind
+             * @default agent
+             * @enum {string}
+             */
+            kind: "notify" | "agent";
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
+            /**
+             * Tools
+             * @description Herramientas MCP de solo lectura que puede usar
+             */
+            tools?: string[];
+        };
         /** AppIconStatus */
         AppIconStatus: {
             /** Custom */
@@ -1904,6 +2067,183 @@ export interface components {
              */
             created_at: string;
         };
+        /** AutomationActivate */
+        AutomationActivate: {
+            /**
+             * Version
+             * @description La que el usuario tiene delante: si cambio, no se activa
+             */
+            version: number;
+        };
+        /** AutomationEventInfo */
+        AutomationEventInfo: {
+            /** Id */
+            id: number;
+            /** Automation Id */
+            automation_id: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Payload
+             * @default
+             */
+            payload: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "done" | "failed" | "skipped" | "interrupted";
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /**
+             * Test
+             * @default false
+             */
+            test: boolean;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /** AutomationInfo */
+        AutomationInfo: {
+            /** Name */
+            name: string;
+            /** Trigger */
+            trigger: components["schemas"]["HookTrigger"] | components["schemas"]["FolderTrigger"] | components["schemas"]["StartupTrigger"] | components["schemas"]["WatchTrigger"];
+            condition?: components["schemas"]["Condition"];
+            action: components["schemas"]["Action"];
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @default proposed
+             * @enum {string}
+             */
+            status: "proposed" | "active" | "paused";
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /**
+             * Created By
+             * @default user
+             * @enum {string}
+             */
+            created_by: "user" | "yarbis";
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /** Next Check At */
+            next_check_at?: string | null;
+            /** Last Fired At */
+            last_fired_at?: string | null;
+            /** Last Result */
+            last_result?: string | null;
+            /** Last Error */
+            last_error?: string | null;
+            /**
+             * Failures
+             * @default 0
+             */
+            failures: number;
+            /**
+             * Has Secret
+             * @default false
+             */
+            has_secret: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * AutomationSecret
+         * @description Solo se ve al crearlo: Yarbis guarda su huella, no el secreto.
+         */
+        AutomationSecret: {
+            /** Url */
+            url: string;
+            /** Secret */
+            secret: string;
+        };
+        /**
+         * AutomationSettings
+         * @description Reglas por eventos (las reglas viven en su propia tabla).
+         */
+        AutomationSettings: {
+            /**
+             * Enabled
+             * @description Pausa general de todas las automatizaciones
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Max Per Hour
+             * @description Ejecuciones con modelo por hora y regla
+             * @default 6
+             */
+            max_per_hour: number;
+            /**
+             * Hook Port
+             * @description Puerto local de los webhooks
+             * @default 8767
+             */
+            hook_port: number;
+        };
+        /** AutomationSpec */
+        AutomationSpec: {
+            /** Name */
+            name: string;
+            /** Trigger */
+            trigger: components["schemas"]["HookTrigger"] | components["schemas"]["FolderTrigger"] | components["schemas"]["StartupTrigger"] | components["schemas"]["WatchTrigger"];
+            condition?: components["schemas"]["Condition"];
+            action: components["schemas"]["Action"];
+        };
+        /** AutomationTool */
+        AutomationTool: {
+            /** Name */
+            name: string;
+            /** Server */
+            server: string;
+            /** Tool */
+            tool: string;
+        };
+        /** AutomationsStatus */
+        AutomationsStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Running
+             * @description Este motor es el que atiende las automatizaciones
+             */
+            running: boolean;
+            /**
+             * Hook Url
+             * @description Base de los webhooks: se le anade el id de la regla
+             */
+            hook_url: string;
+            /** Hook Listening */
+            hook_listening: boolean;
+            /** Hook Error */
+            hook_error?: string | null;
+            /**
+             * Tools
+             * @description Herramientas MCP de solo lectura conectadas
+             */
+            tools: components["schemas"]["AutomationTool"][];
+        };
         /** Body_put_app_icon_api_appearance_icon_put */
         Body_put_app_icon_api_appearance_icon_put: {
             /**
@@ -2018,6 +2358,20 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /** Condition */
+        Condition: {
+            /**
+             * Op
+             * @default any
+             * @enum {string}
+             */
+            op: "any" | "contains" | "above" | "below";
+            /**
+             * Value
+             * @default
+             */
+            value: string;
         };
         /**
          * ContextCompacted
@@ -2195,6 +2549,30 @@ export interface components {
             diff: string;
         };
         /**
+         * FolderTrigger
+         * @description Archivo nuevo o cambiado en una carpeta.
+         */
+        FolderTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "folder";
+            /** Path */
+            path: string;
+            /**
+             * Pattern
+             * @description p. ej. *.pdf
+             * @default *
+             */
+            pattern: string;
+            /**
+             * Recursive
+             * @default false
+             */
+            recursive: boolean;
+        };
+        /**
          * FollowupCreate
          * @description Seguimiento creado desde la app (fechas ISO 8601; sin zona = hora local del motor).
          */
@@ -2369,6 +2747,17 @@ export interface components {
             version: string;
             /** Idle */
             idle: boolean;
+        };
+        /**
+         * HookTrigger
+         * @description Otra app o script llama a Yarbis (POST /hooks/<id> en este equipo).
+         */
+        HookTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "hook";
         };
         /** ImageBlock */
         ImageBlock: {
@@ -3348,6 +3737,7 @@ export interface components {
             disabled_skills?: string[];
             memory?: components["schemas"]["MemorySettings"];
             proactive?: components["schemas"]["ProactiveSettings"];
+            automations?: components["schemas"]["AutomationSettings"];
             telegram?: components["schemas"]["TelegramSettings"];
             remote?: components["schemas"]["RemoteSettings"];
             appearance?: components["schemas"]["AppearanceSettings"];
@@ -3376,6 +3766,17 @@ export interface components {
         SpeakRequest: {
             /** Text */
             text: string;
+        };
+        /**
+         * StartupTrigger
+         * @description Yarbis arranca (con el inicio automatico: al entrar en la sesion).
+         */
+        StartupTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "startup";
         };
         /**
          * SubagentEvent
@@ -3795,6 +4196,49 @@ export interface components {
              * @default false
              */
             other_voice: boolean;
+        };
+        /**
+         * WatchTrigger
+         * @description Repite una consulta de lectura y dispara si cambia el resultado.
+         */
+        WatchTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "watch";
+            /**
+             * Source
+             * @default web
+             * @enum {string}
+             */
+            source: "web" | "mcp";
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /**
+             * Tool
+             * @description Herramienta MCP de solo lectura
+             * @default
+             */
+            tool: string;
+            /** Args */
+            args?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Every Minutes
+             * @default 15
+             */
+            every_minutes: number;
+            /**
+             * Match Line
+             * @description Solo las lineas con este texto
+             * @default
+             */
+            match_line: string;
         };
         /**
          * WebSettings
@@ -5027,6 +5471,302 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_automations_api_automations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationInfo"][];
+                };
+            };
+        };
+    };
+    create_automation_api_automations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationSpec"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    automations_status_api_automations_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationsStatus"];
+                };
+            };
+        };
+    };
+    replace_automation_api_automations__automation_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationSpec"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_automation_api_automations__automation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_automation_api_automations__automation_id__activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationActivate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_automation_api_automations__automation_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_automation_api_automations__automation_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_automation_secret_api_automations__automation_id__secret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationSecret"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    automation_events_api_automations__automation_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationEventInfo"][];
                 };
             };
             /** @description Validation Error */

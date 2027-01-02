@@ -82,6 +82,7 @@ class Scheduler:
         self._next: dict[str, tuple[str, datetime]] = {}
         self._task: asyncio.Task[None] | None = None
         self._watching: set[asyncio.Task[None]] = set()
+        self._budget_lock = asyncio.Lock()
 
     # ------------------------------------------------------------- calendario
 
@@ -139,7 +140,7 @@ class Scheduler:
             # presupuesto.
             await store.update_followup(followup.id, due_at=now + BUSY_RETRY)
             return None
-        if not await self._budget_left(now):
+        if not await self.reserve_run(now):
             await store.update_followup(followup.id, due_at=now + timedelta(hours=1))
             return None
         hours = self.runtime.settings.proactive.approval_hours
@@ -149,10 +150,11 @@ class Scheduler:
                 Message.user(trigger_text(followup)),
                 approval_timeout=hours * 3600,
                 mode="proactive",
-                on_done=self._forget_if_silent,
+                on_done=self.forget_if_silent,
             )
         except ConversationBusyError:
             # Estas hablando en ese chat (o ya corre algo): se reintenta en un rato.
+            await self.refund_run(now)
             await store.update_followup(followup.id, due_at=now + BUSY_RETRY)
             return None
         following = next_due(followup, now)
@@ -168,7 +170,7 @@ class Scheduler:
         task.add_done_callback(self._watching.discard)
         return run_id
 
-    async def _forget_if_silent(self, state: RunState) -> None:
+    async def forget_if_silent(self, state: RunState) -> None:
         """Sin novedades: no deja rastro en el chat. Antes de soltar la conversacion, para que lo
         que escribas mientras tanto no arranque con esos mensajes a medio borrar."""
         if not is_silent(_last_answer(state)):
@@ -199,18 +201,29 @@ class Scheduler:
     async def _state(self) -> dict[str, dict[str, Any]]:
         return dict(await self.runtime.store.get_setting(STATE_KEY, {}) or {})
 
-    async def _budget_left(self, now: datetime) -> bool:
-        key = f"proactive_runs:{now.date().isoformat()}"
-        used = int(await self.runtime.store.get_setting(key, 0) or 0)
-        if used >= self.runtime.settings.proactive.max_runs_per_day:
-            return False
-        await self.runtime.store.set_setting(key, used + 1)
-        return True
+    async def reserve_run(self, now: datetime) -> bool:
+        """Aparta una ejecucion del presupuesto de hoy (tareas, seguimientos y automatizaciones)."""
+        key = f"proactive_runs:{now.astimezone().date().isoformat()}"
+        async with self._budget_lock:
+            used = int(await self.runtime.store.get_setting(key, 0) or 0)
+            if used >= self.runtime.settings.proactive.max_runs_per_day:
+                return False
+            await self.runtime.store.set_setting(key, used + 1)
+            return True
+
+    async def refund_run(self, now: datetime) -> None:
+        """Al final no arranco nada: se devuelve."""
+        key = f"proactive_runs:{now.astimezone().date().isoformat()}"
+        async with self._budget_lock:
+            used = int(await self.runtime.store.get_setting(key, 0) or 0)
+            await self.runtime.store.set_setting(key, max(0, used - 1))
+
+    last_answer = staticmethod(_last_answer)
 
     async def run_task(self, task: ScheduledTask, *, now: datetime | None = None) -> str | None:
         now = now or now_local()
         store = self.runtime.store
-        if not await self._budget_left(now):
+        if not await self.reserve_run(now):
             await self.runtime.notifier.notify(
                 "budget", "Presupuesto diario agotado", f"No se ejecuto la tarea «{task.name}» hoy."
             )
@@ -229,6 +242,7 @@ class Scheduler:
                 conversation_id, message, approval_timeout=hours * 3600, mode="proactive"
             )
         except ConversationBusyError:
+            await self.refund_run(now)
             log.info("La tarea %s sigue en curso; se salta esta vez", task.id)
             return None
         state[task.id] = {"conversation_id": conversation_id, "last_run": now.isoformat(), "run_id": run_id}

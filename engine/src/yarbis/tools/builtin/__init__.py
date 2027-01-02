@@ -4,6 +4,7 @@ from yarbis.tools.base import ToolDefinition, ToolRegistry
 from yarbis.tools.builtin.agents import list_agents, spawn_agent, wait_agents
 from yarbis.tools.builtin.artifacts import artifact
 from yarbis.tools.builtin.attachments import attachment_read, attachment_search
+from yarbis.tools.builtin.automations import automation_list, automation_pause, automation_propose
 from yarbis.tools.builtin.browser import (
     browser_click,
     browser_navigate,
@@ -62,6 +63,9 @@ BUILTIN_TOOLS: tuple[ToolDefinition, ...] = (
     followup_update,
     followup_cancel,
     followup_complete,
+    automation_propose,
+    automation_list,
+    automation_pause,
     spawn_agent,
     wait_agents,
     list_agents,
