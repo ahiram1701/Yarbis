@@ -132,8 +132,15 @@ def watch_fires(condition: Condition, before: str, after: str, added: str) -> bo
 # --------------------------------------------------------------------------- carpetas
 
 
+def require_approved_folder(trigger: FolderTrigger) -> None:
+    """La ruta se guardo ya resuelta: si ahora lleva a otro sitio (un enlace), no es la aprobada."""
+    if os.path.realpath(trigger.path) != trigger.path:
+        raise AutomationError("La carpeta vigilada ahora es un enlace a otro sitio: revisa la regla.")
+
+
 def scan_folder(trigger: FolderTrigger) -> dict[str, list[int]]:
     """Archivos que casan -> [tamano, fecha]. OSError si la carpeta no se puede leer."""
+    require_approved_folder(trigger)
     root = Path(trigger.path)
     found: dict[str, list[int]] = {}
 
@@ -260,6 +267,8 @@ class Automations:
     async def test(self, rule: AutomationInfo) -> None:
         """Encola un evento de prueba; en las consultas, con lo que devuelven ahora mismo."""
         trigger = rule.trigger
+        if isinstance(trigger, FolderTrigger):
+            require_approved_folder(trigger)
         self.check(rule)
         summary, payload = "Prueba", "Evento de prueba lanzado desde Ajustes."
         if isinstance(trigger, WatchTrigger):
@@ -540,6 +549,8 @@ class Automations:
 
     async def _run_agent(self, rule: AutomationInfo, events: list[AutomationEventInfo], now: datetime) -> str:
         store = self.runtime.store
+        if isinstance(rule.trigger, FolderTrigger):
+            require_approved_folder(rule.trigger)
         conversation_id = rule.conversation_id
         if not conversation_id or await store.get_conversation(conversation_id) is None:
             settings: dict[str, Any] = {"origin": "schedule"}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+import sys
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -162,6 +163,36 @@ async def test_folder_unavailable_keeps_its_place(make_runtime, tmp_path):
     info = await runtime.store.get_automation(rule.id)
     assert info and info.last_error is None
     assert await statuses(runtime, rule) == []
+
+
+def link_folder(link: Path, target: Path) -> None:
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))  # no pide permisos de administrador
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+async def test_folder_swapped_for_a_link_is_not_read(make_runtime, tmp_path):
+    seen: list[ModelRequest] = []
+
+    def script(request: ModelRequest):
+        seen.append(request)
+        return [PTextDelta(text="leido")]
+
+    runtime = await make_runtime(FakeProvider(script))
+    folder = tmp_path / "entrada"
+    folder.mkdir()
+    rule = await active(runtime, spec({"kind": "folder", "path": str(folder)}))
+    await step(runtime)
+    await runtime.store.add_automation_events(rule.id, [NewEvent("k", "Archivo nuevo")])
+    folder.rmdir()
+    link_folder(folder, runtime.home)
+    await step(runtime)
+    assert seen == [] and await statuses(runtime, rule) == ["failed"]
+    with pytest.raises(AutomationError, match="enlace"):
+        await runtime.automations.test(rule)
 
 
 async def test_internal_folders_are_rejected(make_runtime, tmp_path):
