@@ -119,6 +119,14 @@ Yarbis guarda lo importante con `memory_save` y lo recupera solo. En **Ajustes �
   - corre en su propia conversación con el modo proactivo;
   - un presupuesto diario limita cuántas ejecuciones hay;
   - "Ejecutar ahora" la lanza al momento.
+- **Automatizaciones** (Ajustes → Automatizaciones): cuando pasa algo, Yarbis lo lee y te avisa, también con la ventana cerrada (en la bandeja).
+  - Pídelas en el chat («avísame si este producto baja de 1000») y pulsa **Activar** en la tarjeta, o créalas en Ajustes. Yarbis las propone, pero solo tú las activas; si cambias una, hay que activarla otra vez.
+  - Qué puede dispararlas: una página que cambia, algo nuevo en un conector (correo, agenda, tareas…), un archivo en una carpeta, otra app de este equipo (webhook) o el arranque de Yarbis.
+  - Los webhooks avisan al instante y las carpetas, en segundos. Las páginas y los conectores se miran cada cierto tiempo (mínimo 1 minuto), y eso no gasta modelo.
+  - Solo leen y avisan: no escriben ni envían nada, aunque tengas permisos dados con «Permitir siempre».
+  - Hay un límite por hora y regla (6), además del presupuesto diario. Lo que llegue de más espera y se cuenta junto. Una regla que falla 5 veces seguidas o recibe demasiado se pausa sola.
+  - **Webhook**: al activarlo se muestran la dirección, el secreto y un ejemplo para PowerShell. El secreto solo se ve esa vez; puedes renovarlo.
+  - «Probar» la ejecuta ya y cuenta para los límites. No funcionan con el equipo apagado o suspendido.
 - **Avisos**: la campana de la barra lateral muestra los resultados, los fallos y las aprobaciones pendientes. En las horas de silencio llegan sin sonido.
 - **Telegram**:
   1. Crea un bot con @BotFather y guarda su token en Ajustes → Claves como `telegram-bot-token`. También puedes usar `yarbis secret set telegram-bot-token`.

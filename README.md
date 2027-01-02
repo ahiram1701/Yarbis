@@ -13,6 +13,7 @@ Yarbis es un **asistente personal que corre en tu equipo**: chatea, usa herramie
 - **Subagentes**: delega tareas en paralelo (`explorer`, `coder`, `researcher`…), con presupuesto compartido.
 - **Forja**: Yarbis escribe herramientas nuevas con sus tests; quedan en cuarentena hasta que las apruebas.
 - **Ecosistema**: cliente y servidor **MCP**, skills (`SKILL.md`) y plugins.
+- **Automatizaciones**: cuando cambia una web, llega un correo o un archivo, u otra app llama a Yarbis, lo lee y te avisa.
 - **Modo proactivo**: tareas programadas (cron), avisos con horas de silencio y **Telegram** con aprobaciones por botones.
 - **Móvil**: úsalo desde el teléfono en tu red o por Tailscale, emparejado con un QR.
 - **Servicio 24/7**: `yarbis service install` lo deja funcionando sin la app, siempre como tu usuario.
