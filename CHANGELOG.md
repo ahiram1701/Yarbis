@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.26.0](https://github.com/ahiram1701/Yarbis/compare/v2.25.0...v2.26.0) (2027-01-02)
+
+
+### Novedades
+
+* **automatizaciones:** motor de reglas por eventos ([#153](https://github.com/ahiram1701/Yarbis/issues/153)) ([04b1b18](https://github.com/ahiram1701/Yarbis/commit/04b1b184b8df619f8070f5c8a67bf1544b6d451e))
+* **automatizaciones:** pantalla en Ajustes y activación desde el chat ([#154](https://github.com/ahiram1701/Yarbis/issues/154)) ([1d23af1](https://github.com/ahiram1701/Yarbis/commit/1d23af1606b4017a83424f72cd73cc27903b1812))
+
 ## [2.25.0](https://github.com/ahiram1701/Yarbis/compare/v2.24.2...v2.25.0) (2026-12-24)
 
 
