@@ -73,7 +73,7 @@ export function ProactiveSection({
       <h3 className="pt-2 text-sm font-medium">Tareas programadas</h3>
       <p className="text-xs text-muted">
         Yarbis ejecuta estas tareas solo, con el modo proactivo: lee y te avisa; lo demás queda aparcado hasta que lo apruebes (aquí o en
-        Telegram).
+        Telegram). Si el modo por defecto o el de la conversación de la tarea es «Todo permitido», no pregunta.
       </p>
       <ul className="space-y-3" aria-label="Tareas programadas">
         {proactive.tasks.map((task, index) => {

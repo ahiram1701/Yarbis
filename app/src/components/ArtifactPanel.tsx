@@ -235,7 +235,8 @@ export function ArtifactPanel({
       delete: (key) => api.deleteArtifactData(artifactId, key),
       keys: () => api.artifactDataKeys(artifactId),
       ask: async (prompt, system) => {
-        if (!current.current?.ai_allowed) {
+        // Con el panel abierto pudo cambiar el modo (en «Todo permitido» no se pregunta).
+        if (!current.current?.ai_allowed && !(await api.getArtifact(artifactId)).ai_allowed) {
           const ok = await new Promise<boolean>((resolve) => setAskConsent({ resolve }));
           setAskConsent(null);
           if (!ok) throw new Error("El usuario no permitió que esta app use la IA");

@@ -62,10 +62,10 @@ export function AutomationCard({ api, id }: { api: ApiClient; id: string }) {
     return api.onEngineEvent((e) => (e.type === "automation.changed" || e.type === "resync") && void load());
   }, [api, load]);
 
-  const activate = async () => {
+  const run = async (action: () => Promise<AutomationSecret | null>) => {
     setError(null);
     try {
-      setSecret(await activateRule(api, rule!));
+      setSecret(await action());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -83,13 +83,19 @@ export function AutomationCard({ api, id }: { api: ApiClient; id: string }) {
       {rule && <AutomationSummary rule={rule} />}
       {rule?.status === "proposed" && (
         <div className="flex gap-2">
-          <button type="button" className="btn-primary" onClick={() => void activate()}>
+          <button type="button" className="btn-primary" onClick={() => void run(() => activateRule(api, rule))}>
             Activar
           </button>
           <button type="button" className="btn" onClick={() => void api.deleteAutomation(rule.id).then(load, (e: unknown) => setError(String(e)))}>
             Descartar
           </button>
         </div>
+      )}
+      {/* Activada sola («Todo permitido»): el secreto lo ves tu aqui, nunca pasa por el modelo. */}
+      {rule?.status === "active" && rule.trigger.kind === "hook" && !rule.has_secret && !secret && (
+        <button type="button" className="btn-primary" onClick={() => void run(() => api.automationSecret(rule.id))}>
+          Crear secreto
+        </button>
       )}
       {secret && <SecretBox value={secret} />}
       {error && <p className="text-sm text-danger">{error}</p>}

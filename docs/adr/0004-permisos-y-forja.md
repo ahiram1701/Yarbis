@@ -11,8 +11,11 @@
   + notificar; lo demas queda aparcado para aprobacion), `full` (todo
   permitido, tambien `external`/`critical`; las herramientas de archivos
   siguen limitadas al workspace por `WorkspaceGuard`;
-  solo lo frenan las reglas `deny`/`ask`; las ejecuciones desatendidas nunca
-  lo usan: se fuerzan a `proactive`).
+  solo lo frenan las reglas `deny`/`ask`; los seguimientos y
+  tareas lo respetan, y con cualquier otro modo salvo `plan` se fuerzan a
+  `proactive`; tambien aprueba solas las herramientas forjadas que pasan sus
+  tests. Cambio de 2027-01-02, a peticion del usuario: se acepta que actue sin
+  nadie delante).
 - Reglas `allow`/`ask`/`deny` con patron sobre la herramienta y su argumento
   principal, p. ej. `shell(git status*)`, `edit_file(src/**)`. `deny` gana.
 - «Permitir siempre» guarda la regla exacta, salvo en herramientas con sujeto
@@ -35,7 +38,7 @@
   prohibidos segun las capacidades declaradas), `runner.py` (proceso hijo solo
   con stdlib) y `sandbox.py`.
 - Ciclo real: `draft` (no pasa checks/tests) -> `quarantined` (tests OK en el
-  sandbox) -> `approved` (el usuario, en Ajustes) -> `revoked`. Solo las
+  sandbox) -> `approved` (el usuario, en Ajustes, o el modo `full`) -> `revoked`. Solo las
   aprobadas se registran como `forged_<nombre>`, con riesgo derivado de sus
   capacidades (subprocess=execute, red=external, escritura=write, si no read),
   asi que pasan por la politica de permisos como cualquier otra.

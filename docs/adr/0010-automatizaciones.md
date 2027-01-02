@@ -24,7 +24,7 @@ La primera lectura solo fija el punto de partida. En `watch`, un número dispara
 - Solo atiende la cola el proceso que tiene `background.lock` (ADR 0007).
 
 ### Permisos
-- Yarbis solo **propone** reglas, también en modo «todo permitido». Las activa el usuario en la interfaz, como las herramientas forjadas. Cambiar una regla obliga a activarla otra vez.
+- Yarbis solo **propone** reglas y las activa el usuario en la interfaz, como las herramientas forjadas. En modo «todo permitido» se activan solas (cambio del mismo día, a petición del usuario); el secreto de un webhook se sigue creando en la interfaz, para que no pase por el modelo. Cambiar una regla obliga a activarla otra vez.
 - Una regla solo puede leer y avisar. Sus herramientas son una lista cerrada: archivos (lectura) y las MCP de solo lectura aprobadas en ella. El resto no existe para esa ejecución.
 - Las reglas `deny` valen; los «Permitir siempre» no, porque se dieron estando delante.
 - «Solo lectura» es lo que declara cada servidor MCP (`readOnlyHint`). Por eso el usuario aprueba cada herramienta por su nombre.

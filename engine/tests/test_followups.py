@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -198,8 +199,26 @@ class TestScheduler:
         del runtime.runs._active[conv.id]
         assert await runtime.scheduler.reserve_run(datetime.now().astimezone())  # intacto
 
-    @pytest.mark.parametrize("mode", [Mode.AUTO, Mode.FULL])
-    async def test_followups_always_run_in_proactive_mode(self, make_runtime, mode):
+    async def test_full_mode_followup_never_asks(self, make_runtime):
+        def writer(request: ModelRequest):
+            if request.messages[-1].tool_results:
+                return [PTextDelta(text="Listo.")]
+            return [PToolCall(id="w", name="write_file", input={"path": "a.txt", "content": "x"})]
+
+        runtime = await make_runtime(FakeProvider(writer))
+        runtime.overrides.mode = None  # como en la app: el modo sale de la conversacion
+        conv = await runtime.store.create_conversation(mode="full")
+        await past_followup(runtime, conv.id, kind="continue")
+        [run_id] = await runtime.scheduler.tick()
+        assert await asyncio.wait_for(runtime.runs.wait(run_id), 10) == "finished"
+        events = [e for _, e in runtime.runs.get(run_id).events]
+        assert not any(isinstance(e, PermissionRequested) for e in events)
+        [done] = [e for e in events if e.type == "tool.call.finished"]
+        assert not done.is_error
+        await runtime.scheduler.settle()
+
+    @pytest.mark.parametrize("mode", [Mode.ACCEPT_EDITS, Mode.AUTO])
+    async def test_other_modes_run_followups_in_proactive_mode(self, make_runtime, mode):
         def writer(request: ModelRequest):
             if request.messages[-1].tool_results:
                 return [PTextDelta(text="Listo.")]

@@ -114,8 +114,9 @@ export function PermissionsSection({ settings, update }: { settings: Settings; u
       </div>
       {current === "full" && (
         <p role="alert" data-testid="full-mode-warning" className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-xs">
-          Yarbis podrá usar tu ratón, teclado, la terminal y la web sin preguntar. Las reglas «Bloquear» y «Preguntar siempre» siguen valiendo, y las
-          tareas que hace solo (seguimientos y tareas programadas) siguen pidiendo permiso.
+          Yarbis podrá usar tu ratón, teclado, la terminal y la web sin preguntar. También en lo que hace solo (seguimientos y tareas
+          programadas), aunque no estés delante. Las herramientas que forje, las automatizaciones que proponga y la IA
+          de sus apps se activan solas. Las reglas «Bloquear» y «Preguntar siempre» siguen valiendo.
         </p>
       )}
       <p className="text-xs text-muted">

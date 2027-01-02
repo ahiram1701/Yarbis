@@ -177,6 +177,10 @@ class ToolExecutor:
         # Subagentes en paralelo pidiendo el mismo permiso de tarea: uno pregunta y los
         # demas esperan su respuesta (si lo concede, ya no vuelven a preguntar).
         async with self.policy.grant_lock(grant):
+            # Mientras esperaba el turno pudo cambiar el modo (p. ej. a «Todo permitido»).
+            decision = self.policy.decide(definition.name, definition.risk, subject, inside_workspace=inside)
+            if decision.action != "ask":
+                return decision.action == "allow", decision.reason
             if grant in self.policy.grants:
                 return True, "permitido para esta tarea"
             return await self._ask(definition, call, ctx, emit, decision.reason, None, grant)

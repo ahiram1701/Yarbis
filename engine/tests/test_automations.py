@@ -343,8 +343,21 @@ async def test_event_text_is_fenced_as_data(make_runtime):
     assert await runtime.store.load_messages(info.conversation_id) == []
 
 
-async def test_propose_tool_cannot_activate(make_runtime):
+async def test_full_mode_activates_what_yarbis_proposes(make_runtime):
     runtime = await make_runtime(mode=Mode.FULL)
+    conv = await runtime.store.create_conversation()
+    _, ctx = await runtime._runner_factory(conv.id, None)  # type: ignore[arg-type]
+    definition = runtime.tool_registry().get("automation_propose")
+    assert definition
+    args = definition.args_model.model_validate({"name": "Aviso", "trigger": "hook", "instructions": "x"})
+    out = str(await definition.call(args, ctx))
+    [rule] = await runtime.store.list_automations()
+    assert rule.status == "active" and f"activada (id={rule.id})" in out
+    assert not rule.has_secret and "Crear secreto" in out  # el secreto no pasa por el modelo
+
+
+async def test_propose_tool_cannot_activate(make_runtime):
+    runtime = await make_runtime(mode=Mode.AUTO)
     conv = await runtime.store.create_conversation()
     _, ctx = await runtime._runner_factory(conv.id, None)  # type: ignore[arg-type]
     registry = runtime.tool_registry()

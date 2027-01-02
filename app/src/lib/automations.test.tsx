@@ -66,4 +66,15 @@ describe("automatizaciones", () => {
     expect(activateAutomation).toHaveBeenCalledWith(ID, 3);
     expect(screen.queryByRole("button", { name: "Activar" })).toBeNull();
   });
+
+  it("un webhook activado solo ofrece crear su secreto", async () => {
+    const rule = { ...RULE, status: "active", trigger: { kind: "hook" } };
+    const automationSecret = vi.fn(async () => ({ url: "http://127.0.0.1:8767/hooks/x", secret: "s3cr3t" }));
+    const api = { listAutomations: async () => [rule], onEngineEvent: () => () => {}, automationSecret } as unknown as ApiClient;
+    const output = `Automatizacion activada (id=${ID}): «Precio».`;
+    render(<ToolCard api={api} tool={{ id: "t", name: "automation_propose", input: {}, status: "done", output } as never} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Crear secreto" }));
+    expect((await screen.findByTestId("automation-secret")).textContent).toContain("s3cr3t");
+    expect(automationSecret).toHaveBeenCalledWith(ID);
+  });
 });

@@ -28,6 +28,12 @@ class ToolContext:
     extras: dict[str, Any] = field(default_factory=dict[str, Any])
     on_close: list[Callable[[], Awaitable[None]]] = field(default_factory=list[Callable[[], Awaitable[None]]])
 
+    @property
+    def full_mode(self) -> bool:
+        """Modo «Todo permitido» ahora mismo (puede cambiar durante la ejecucion)."""
+        check = self.extras.get("full_mode")
+        return check is not None and bool(check())
+
     def before_write(self, path: Path) -> None:
         """Llamar antes de modificar un archivo: guarda su checkpoint."""
         if self.checkpoints is not None:

@@ -39,9 +39,9 @@ El motor (`engine/`) también se puede usar sin la app (servidor o servicio): co
 ## Seguridad
 
 - El motor solo escucha en `127.0.0.1`, con un token por arranque y validación de `Host` y `Origin`. El acceso móvil es opcional, se limita a una IP que tú eliges y usa un token de dispositivo revocable.
-- **Permisos por modo** (plan, preguntar, aceptar ediciones, automático, proactivo) y reglas `allow/ask/deny` por patrón. Las acciones críticas siempre preguntan.
+- **Permisos por modo** (plan, preguntar, aceptar ediciones, automático, proactivo) y reglas `allow/ask/deny` por patrón. Las acciones críticas siempre preguntan, salvo en «Todo permitido», que no pregunta nada.
 - Auditoría append-only encadenada con hashes, checkpoints para deshacer ediciones y artefactos en un iframe aislado con CSP estricta.
-- Las herramientas forjadas no se usan sin tu aprobación. Se ejecutan fuera del proceso dentro de `yarbis-sandbox`, que las aísla con AppContainer en Windows, Landlock y seccomp en Linux y Seatbelt en macOS: sin acceso a tus archivos ni a la red, salvo lo que declare la herramienta.
+- Las herramientas forjadas no se usan sin tu aprobación (salvo en «Todo permitido»). Se ejecutan fuera del proceso dentro de `yarbis-sandbox`, que las aísla con AppContainer en Windows, Landlock y seccomp en Linux y Seatbelt en macOS: sin acceso a tus archivos ni a la red, salvo lo que declare la herramienta.
 
 ## Documentación
 

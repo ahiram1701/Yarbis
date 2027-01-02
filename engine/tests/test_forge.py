@@ -9,8 +9,10 @@ import pytest
 from yarbis.core.messages import Message
 from yarbis.forge import Capabilities, ForgeError, ForgeStore, static_check
 from yarbis.forge.sandbox import SandboxPolicy, run_sandboxed
+from yarbis.permissions import Mode
 from yarbis.providers.base import ModelRequest, PTextDelta, PToolCall
 from yarbis.providers.fake import FakeProvider
+from yarbis.tools.base import ToolError
 
 GOOD_CODE = "def run(text: str) -> str:\n    return text.upper()\n"
 GOOD_TESTS = "from tool import run\n\ndef test_upper():\n    assert run(text='ab') == 'AB'\n"
@@ -289,3 +291,28 @@ async def test_named_pipes_are_blocked(tmp_path: Path):
     with Listener(address, family="AF_PIPE"):
         reply = await run_code(tmp_path, f"def run():\n    open({address!r}, 'r+b', buffering=0)\n")
     assert not reply["ok"] and "no permitida" in reply["error"], reply
+
+
+@pytest.mark.parametrize("tests_pass", [True, False])
+async def test_full_mode_approves_only_what_passes_its_tests(make_runtime, tests_pass):
+    runtime = await make_runtime(mode=Mode.FULL)
+    conv = await runtime.store.create_conversation()
+    _, ctx = await runtime._runner_factory(conv.id, None)  # type: ignore[arg-type]
+    definition = runtime.tool_registry().get("forge_propose_tool")
+    assert definition
+    tests = GOOD_TESTS if tests_pass else "def test_mal():\n    assert False\n"
+    args = definition.args_model.model_validate(
+        {
+            "name": "shout",
+            "description": "Pasa texto a mayusculas",
+            "parameters": PARAMS,
+            "code": GOOD_CODE,
+            "tests": tests,
+        }
+    )
+    if tests_pass:
+        assert "APROBADA" in str(await definition.call(args, ctx))
+    else:
+        with pytest.raises(ToolError):
+            await definition.call(args, ctx)
+    assert ("forged_shout" in runtime.tool_registry().names()) is tests_pass
